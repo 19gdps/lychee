@@ -1,0 +1,102 @@
+package dev.xyze.lychee.plugins
+
+import io.ktor.server.auth.*
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.plugins.origin
+import dev.xyze.lychee.services.AccountsService
+import dev.xyze.lychee.services.UsersService
+
+data class GJUserPrincipal(val userId: Int, val accountId: Int?)
+
+data class GJAccountPrincipal(val accountId: Int)
+
+class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
+    private var usersService = config.usersService!!
+    private var accountsService = config.accountsService!!
+    private var optional = config.optional ?: false
+
+    override suspend fun onAuthenticate(context: AuthenticationContext) {
+        val call = context.call
+        val postParameters = runCatching { call.receiveNullable<Parameters>() }.getOrNull()
+        
+        var cause: AuthenticationFailedCause = AuthenticationFailedCause.InvalidCredentials
+        var principal: GJUserPrincipal? = null
+
+        val authorizationHeader = call.request.headers[HttpHeaders.Authorization]
+        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
+            val token = authorizationHeader.substringAfter("Bearer ")
+            val tokenCheck = accountsService.checkToken(token)
+            
+            if (tokenCheck != null) {
+                // the userid should be present for an ingame user, but good to have the fallback anyways
+                val userId = tokenCheck.userId
+                if (userId != null) {
+                    context.principal(name, GJUserPrincipal(userId, tokenCheck.accountId))
+                    return
+                }
+            }
+        }
+
+        // udid=%s&accountID=%i&userName=%s
+        val udid = postParameters?.get("udid")
+        val accountId = postParameters?.get("accountID")
+            ?.toIntOrNull()
+            ?.takeUnless { it == 0 }
+        val userName = postParameters?.get("userName")
+
+        if (accountId == null) {
+            if (udid.isNullOrBlank()) {
+                cause = AuthenticationFailedCause.NoCredentials
+            } else {
+                val result = usersService.getUser(udid, userName)
+                if (result != null && result.accountId == null) { // block registered users from unregistered auth
+                    // update username if name received in post is different
+                    if (!userName.isNullOrEmpty() && result.userName != userName) {
+                        usersService.updateUsername(result.userId, userName)
+                    }
+
+                    principal = GJUserPrincipal(result.userId, null)
+                }
+            }
+        } else {
+            val clientIp = call.request.origin.remoteAddress
+            val userId = accountsService.checkSession(accountId, clientIp)
+            if (userId != null) {
+                principal = GJUserPrincipal(userId, accountId)
+            }
+        }
+
+        if (principal != null) {
+            context.principal(name, principal)
+            return
+        }
+
+        context.challenge("GJAuth", cause) { challenge, cCall ->
+            if (!this.optional) {
+                cCall.respond("-1")
+                if (!challenge.completed) {
+                    challenge.complete()
+                }
+            }
+        }
+    }
+
+    class Config internal constructor(name: String?) : AuthenticationProvider.Config(name) {
+        var usersService: UsersService? = null
+        var accountsService: AccountsService? = null
+        var optional: Boolean? = null
+
+        internal fun build() = GJAuthenticationProvider(this)
+    }
+}
+
+fun AuthenticationConfig.gjauth(
+    name: String? = null,
+    configure: GJAuthenticationProvider.Config.() -> Unit
+) {
+    val provider = GJAuthenticationProvider.Config(name).apply(configure).build()
+    register(provider)
+}

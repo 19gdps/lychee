@@ -1,0 +1,313 @@
+package dev.xyze.lychee.services
+
+import dev.xyze.lychee.DatabaseManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.Users
+import org.jooq.lychee.tables.Sessions
+import org.jooq.lychee.tables.Tokens
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
+import org.springframework.security.crypto.keygen.KeyGenerators
+import java.security.MessageDigest
+import java.nio.file.Path
+import org.jooq.impl.DSL.*
+import kotlin.io.path.*
+import java.time.temporal.ChronoUnit
+import com.fasterxml.uuid.Generators
+import java.time.Instant
+import java.util.Base64
+
+@OptIn(kotlin.ExperimentalStdlibApi::class)
+private fun generateGJP2(password: String): String {
+    val md = MessageDigest.getInstance("SHA-1")
+    val salted = password + "mI29fmAnxgTs"
+    val bytes = salted.toByteArray(Charsets.UTF_8)
+
+    md.update(bytes, 0, bytes.size)
+    return md.digest().toHexString()
+}
+
+class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
+    data class AccountPair(val accountId: Int, val userId: Int?)
+
+    suspend fun registerAccount(username: String, password: String, email: String) {
+        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
+        val encodedPassword = encoder.encode(password)
+
+        val gjp2 = generateGJP2(password)
+        val encodedGJP2 = encoder.encode(gjp2)
+
+        database.dsl
+            .insertInto(Accounts.ACCOUNTS,
+                Accounts.ACCOUNTS.ACCOUNT_NAME,
+                Accounts.ACCOUNTS.ACCOUNT_PASSWORD,
+                Accounts.ACCOUNTS.ACCOUNT_GJP2,
+                Accounts.ACCOUNTS.ACCOUNT_EMAIL
+            )
+            .values(username, encodedPassword, encodedGJP2, email)
+            .execute()
+    }
+
+    fun checkPassword(password: String): Int {
+        if (password.length < 6) {
+            return -8
+        }
+
+        val validPassword = password.all { c ->
+            c.isLetterOrDigit() || "-_@.".contains(c)
+        }
+        if (password.length > 20 || !validPassword) {
+            return -5
+        }
+
+        return 1
+    }
+
+    suspend fun checkUsername(userName: String): Int {
+        if (userName.length < 3) {
+            return -9
+        }
+
+        val validUsername = userName.all { c ->
+            c.isLetterOrDigit() || c == ' '
+        }
+        if (userName.length > 20 || !validUsername) {
+            return -4
+        }
+
+        val usernameExists = withContext(Dispatchers.IO) {
+            database.dsl.fetchExists(
+                database.dsl.selectOne().from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.ACCOUNT_NAME.eq(userName)))
+        }
+        if (usernameExists) {
+            return -2
+        }
+
+        return 1
+    }
+
+    suspend fun checkLogin(userName: String, password: String): AccountPair? {
+        val userData = withContext(Dispatchers.IO) {
+            database.dsl.select(
+                Accounts.ACCOUNTS.ACCOUNT_ID,
+                Accounts.ACCOUNTS.ACCOUNT_USER_ID,
+                Accounts.ACCOUNTS.ACCOUNT_PASSWORD
+            ).from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_NAME.eq(userName))
+                .fetchOne()
+        } ?: return null
+
+        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
+
+        val encodedPassword = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_PASSWORD)
+        if (!encoder.matches(password, encodedPassword)) {
+            return null
+        }
+
+        return AccountPair(
+            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
+            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+        )
+    }
+
+    /**
+     * Determines if an account exists for a given userId
+     * 
+     * @return the accountId of the user, or null if none found
+     */
+    suspend fun accountForUser(userId: Int): Int? {
+        return withContext(Dispatchers.IO) {
+            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
+                .from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(userId))
+                .fetchOne()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
+        }
+    }
+
+    suspend fun userForAccount(accountId: Int): Int? {
+        return withContext(Dispatchers.IO) {
+            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+                .from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .fetchOne()?.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+        }
+    }
+
+    private suspend fun updateBackupFilename(accountId: Int, filename: String) {
+        withContext(Dispatchers.IO) {
+            database.dsl.update(Accounts.ACCOUNTS)
+                .set(Accounts.ACCOUNTS.ACCOUNT_BACKUP_FILENAME, filename)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .execute()
+        }
+    }
+
+    private suspend fun getBackupFilename(accountId: Int): String? {
+        return withContext(Dispatchers.IO) {
+            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_BACKUP_FILENAME)
+                .from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .fetchOne()?.value1()
+        }
+    }
+
+    private suspend fun deleteBackupData(filename: String) {
+        val savePath = saveBaseDir.resolve(filename)
+        savePath.deleteIfExists()
+    }
+
+    private suspend fun saveDataToFile(saveData: String): String {
+        val uuid = Generators.timeBasedEpochRandomGenerator().generate()
+        val filename = uuid.toString()
+
+        val savePath = saveBaseDir.resolve(filename)
+
+        withContext(Dispatchers.IO) {
+            savePath.toFile().writeText(saveData)
+        }
+
+        return filename
+    }
+
+    suspend fun backupSaveData(accountId: Int, saveData: String) {
+        val currentBackup = this.getBackupFilename(accountId)
+        val newFilename = this.saveDataToFile(saveData)
+        this.updateBackupFilename(accountId, newFilename)
+
+        if (currentBackup != null) {
+            this.deleteBackupData(currentBackup)
+        }
+    }
+
+    suspend fun getSaveData(accountId: Int): String? {
+        val filename = this.getBackupFilename(accountId) ?: return null
+        val savePath = saveBaseDir.resolve(filename)
+
+        return withContext(Dispatchers.IO) {
+            savePath.readText()
+        }
+    }
+
+    suspend fun updateAccountUser(accountId: Int, userId: Int) {
+        withContext(Dispatchers.IO) {
+            database.dsl.update(Accounts.ACCOUNTS)
+                .set(Accounts.ACCOUNTS.ACCOUNT_USER_ID, userId)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .execute()
+        }
+    }
+
+    suspend fun checkSession(accountId: Int, ip: String): Int? {
+        val sessionData = withContext(Dispatchers.IO) {
+            database.dsl.select(Sessions.SESSIONS.SESSION_CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
+                .join(Accounts.ACCOUNTS)
+                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.SESSION_ACCOUNT_ID))
+                .leftOuterJoin(Users.USERS)
+                .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.ACCOUNT_USER_ID))
+                .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
+                .and(Sessions.SESSIONS.SESSION_IP.eq(ip))
+                .fetchOne()
+        } ?: return null
+
+        val session = sessionData.value1() ?: return null
+
+        if (ChronoUnit.DAYS.between(session.toInstant(), Instant.now()) > 7L) {
+            // clear old session
+            withContext(Dispatchers.IO) {
+                database.dsl.deleteFrom(Sessions.SESSIONS)
+                    .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
+                    .and(Sessions.SESSIONS.SESSION_IP.eq(ip))
+                    .execute()
+            }
+            return null
+        }
+
+        return sessionData.value2()
+    }
+
+    suspend fun createSession(accountId: Int, ip: String) {
+        withContext(Dispatchers.IO) {
+            database.dsl.insertInto(Sessions.SESSIONS,
+                Sessions.SESSIONS.SESSION_ACCOUNT_ID,
+                Sessions.SESSIONS.SESSION_IP
+            )
+                .values(accountId, ip)
+                .onConflict()
+                .doUpdate()
+                .set(Sessions.SESSIONS.SESSION_CREATION, currentOffsetDateTime())
+                .execute()
+        }
+    }
+
+    suspend fun createToken(accountId: Int, ip: String): String {
+        val tokenGenerator = KeyGenerators.secureRandom(18)
+        val tokenBytes = tokenGenerator.generateKey()
+
+        val token = Base64.getEncoder().encodeToString(tokenBytes)
+
+        withContext(Dispatchers.IO) {
+            database.dsl.insertInto(Tokens.TOKENS,
+                Tokens.TOKENS.TOKEN_KEY,
+                Tokens.TOKENS.TOKEN_ACCOUNT_ID,
+                Tokens.TOKENS.TOKEN_ORIGIN_IP
+            )
+                .values(token, accountId, ip)
+                .execute()
+        }
+
+        return token
+    }
+
+    /**
+     * Checks if a token is linked to an account.
+     * 
+     * @return Pair of (accountId, userId) if account was found, otherwise null.
+     */
+    suspend fun checkToken(token: String): AccountPair? {
+        return withContext(Dispatchers.IO) {
+            database.dsl.select(Tokens.TOKENS.TOKEN_ACCOUNT_ID, Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+                .from(Tokens.TOKENS)
+                .join(Accounts.ACCOUNTS)
+                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.TOKEN_ACCOUNT_ID))
+                .where(Tokens.TOKENS.TOKEN_KEY.eq(token))
+                .fetchOne()?.run { AccountPair(value1()!!, value2()) }
+        }
+    }
+
+    suspend fun clearToken(token: String) {
+        withContext(Dispatchers.IO) {
+            database.dsl.deleteFrom(Tokens.TOKENS)
+                .where(Tokens.TOKENS.TOKEN_KEY.eq(token))
+                .execute()
+        }
+    }
+
+    suspend fun clearAllTokens(accountId: Int) {
+        withContext(Dispatchers.IO) {
+            database.dsl.deleteFrom(Tokens.TOKENS)
+                .where(Tokens.TOKENS.TOKEN_ACCOUNT_ID.eq(accountId))
+                .execute()
+        }
+    }
+
+    suspend fun checkForOwner(): Boolean {
+        return withContext(Dispatchers.IO) {
+            database.dsl.fetchExists(
+                database.dsl.selectOne()
+                    .from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.ACCOUNT_PERMISSION_LEVEL.eq(3))
+            )
+        }
+    }
+
+    suspend fun promoteAccount(accountId: Int, level: Int) {
+        withContext(Dispatchers.IO) {
+            database.dsl.update(Accounts.ACCOUNTS)
+                .set(Accounts.ACCOUNTS.ACCOUNT_PERMISSION_LEVEL, level)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .execute()
+        }
+    }
+}
