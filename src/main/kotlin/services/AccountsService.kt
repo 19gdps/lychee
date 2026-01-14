@@ -14,9 +14,10 @@ import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import kotlin.io.path.*
 import java.time.temporal.ChronoUnit
-import com.fasterxml.uuid.Generators
 import java.time.Instant
 import java.util.Base64
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 private fun generateGJP2(password: String): String {
     val md = MessageDigest.getInstance("SHA-1")
@@ -198,8 +199,9 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         savePath.deleteIfExists()
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     private suspend fun saveDataToFile(saveData: String): String {
-        val uuid = Generators.timeBasedEpochRandomGenerator().generate()
+        val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
         val savePath = saveBaseDir.resolve(filename)

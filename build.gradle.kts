@@ -122,7 +122,6 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.hikaricp)
-    implementation(libs.uuid.generator)
     implementation(libs.jcl.over.slf4j)
     implementation(libs.bouncycastle.crypto)
     implementation(libs.spring.security.crypto)

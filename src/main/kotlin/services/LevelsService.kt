@@ -9,15 +9,14 @@ import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Users
-import org.jooq.lychee.tables.records.LevelsRecord
 import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import org.jooq.*
-import com.fasterxml.uuid.Generators
-import kotlin.math.min
 import kotlin.io.path.readText
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 private fun formatDate(time: OffsetDateTime): String {
     val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss");
@@ -69,8 +68,9 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         }
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     suspend fun storeLevelData(levelData: String): String {
-        val uuid = Generators.timeBasedEpochRandomGenerator().generate()
+        val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
         val levelPath = levelBaseDir.resolve(filename)
@@ -284,7 +284,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         )
     }
 
-    suspend private fun getLevelData(filename: String): String {
+    private suspend fun getLevelData(filename: String): String {
         val levelPath = levelBaseDir.resolve(filename)
         return withContext(Dispatchers.IO) {
             levelPath.readText()
