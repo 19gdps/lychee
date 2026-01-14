@@ -9,17 +9,22 @@ import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.LevelActions
+import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.impl.DSL.*
-import org.jooq.*
 import kotlin.math.max
 import dev.xyze.lychee.gd.models.GJUser
 
 class UsersService(val database: DatabaseManager) {
-    data class UserPair(val userId: Int, val accountId: Int?, val userName: String)
+    data class UserPair(
+        val userId: Int,
+        val accountId: Int?,
+        val userName: String,
+        val system: Boolean,
+    )
 
     suspend fun getUser(udid: String, username: String?): UserPair? {
         return withContext(Dispatchers.IO) {
-            val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
+            val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID, Users.USERS.USER_SYSTEM)
                 .from(Users.USERS)
                 .leftOuterJoin(Accounts.ACCOUNTS)
                 .on(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(Users.USERS.USER_ID))
@@ -33,7 +38,7 @@ class UsersService(val database: DatabaseManager) {
                     .returning(Users.USERS.USER_ID)
                     .fetchOne()?.userId ?: return@withContext null
 
-                return@withContext UserPair(userId, null, username)
+                return@withContext UserPair(userId, null, username, false)
             }
 
             // user doesn't exist and no username provided, so we didn't create a user
@@ -41,8 +46,29 @@ class UsersService(val database: DatabaseManager) {
                 return@withContext null
             }
 
-            UserPair(user.value1()!!, user.value3(), user.value2())
+            UserPair(
+                userId = user.value1()!!,
+                accountId = user.value3(),
+                userName = user.value2()!!,
+                system = user.value4() == true
+            )
         }
+    }
+
+    suspend fun getUserFromID(userId: Int): UserPair? = withContext(Dispatchers.IO) {
+        val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID, Users.USERS.USER_SYSTEM)
+            .from(Users.USERS)
+            .leftOuterJoin(Accounts.ACCOUNTS)
+            .on(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(Users.USERS.USER_ID))
+            .where(Users.USERS.USER_ID.eq(userId))
+            .fetchOne() ?: return@withContext null
+
+        UserPair(
+            userId = user.value1()!!,
+            accountId = user.value3(),
+            userName = user.value2()!!,
+            system = user.value4() == true
+        )
     }
 
     data class UserStats(
@@ -325,7 +351,7 @@ class UsersService(val database: DatabaseManager) {
 
     suspend fun mergeUser(oldUserId: Int, newId: Int) {
         withContext(Dispatchers.IO) {
-            database.dsl.transaction({ trx ->
+            database.dsl.transactionCoroutine { trx ->
                 trx.dsl().update(UserStatGains.USER_STAT_GAINS)
                     .set(UserStatGains.USER_STAT_GAINS.GAIN_USER_ID, newId)
                     .where(UserStatGains.USER_STAT_GAINS.GAIN_USER_ID.eq(oldUserId))
@@ -350,7 +376,7 @@ class UsersService(val database: DatabaseManager) {
                 trx.dsl().delete(Users.USERS)
                     .where(Users.USERS.USER_ID.eq(oldUserId))
                     .execute()
-            })
+            }
         }
     }
 }

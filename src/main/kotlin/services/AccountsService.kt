@@ -129,6 +129,30 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         return 1
     }
 
+    suspend fun checkGJP2(accountId: Int, gjp2: String): AccountPair? {
+        val userData = withContext(Dispatchers.IO) {
+            database.dsl.select(
+                Accounts.ACCOUNTS.ACCOUNT_ID,
+                Accounts.ACCOUNTS.ACCOUNT_USER_ID,
+                Accounts.ACCOUNTS.ACCOUNT_GJP2
+            ).from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .fetchOne()
+        } ?: return null
+
+        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
+
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.ACCOUNT_GJP2)
+        if (!encoder.matches(gjp2, encodedPassword)) {
+            return null
+        }
+
+        return AccountPair(
+            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
+            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+        )
+    }
+
     suspend fun checkLogin(userName: String, password: String): AccountPair? {
         val userData = withContext(Dispatchers.IO) {
             database.dsl.select(
@@ -142,7 +166,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
 
         val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
-        val encodedPassword = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_PASSWORD)
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.ACCOUNT_PASSWORD)
         if (!encoder.matches(password, encodedPassword)) {
             return null
         }

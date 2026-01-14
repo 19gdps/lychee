@@ -46,13 +46,14 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
             ?.toIntOrNull()
             ?.takeUnless { it == 0 }
         val userName = postParameters?.get("userName")
+        val gjp2 = postParameters?.get("gjp2")
 
         if (accountId == null) {
             if (udid.isNullOrBlank()) {
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
                 val result = usersService.getUser(udid, userName)
-                if (result != null && result.accountId == null) { // block registered users from unregistered auth
+                if (result != null && result.accountId == null && !result.system) { // block registered users from unregistered auth
                     // update username if name received in post is different
                     if (!userName.isNullOrEmpty() && result.userName != userName) {
                         usersService.updateUsername(result.userId, userName)
@@ -62,10 +63,17 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 }
             }
         } else {
-            val clientIp = call.request.origin.remoteAddress
-            val userId = accountsService.checkSession(accountId, clientIp)
-            if (userId != null) {
-                principal = GJUserPrincipal(userId, accountId)
+            if (gjp2 != null) {
+                val result = accountsService.checkGJP2(accountId, gjp2)
+                if (result != null && result.userId != null) {
+                    principal = GJUserPrincipal(result.userId, result.accountId)
+                }
+            } else {
+                val clientIp = call.request.origin.remoteAddress
+                val userId = accountsService.checkSession(accountId, clientIp)
+                if (userId != null) {
+                    principal = GJUserPrincipal(userId, accountId)
+                }
             }
         }
 

@@ -25,7 +25,9 @@ CREATE TABLE users (
     user_icon_type INTEGER NOT NULL DEFAULT 0,
     user_coins INTEGER NOT NULL DEFAULT 0,
     user_special INTEGER NOT NULL DEFAULT 0,
-    user_stats_updated TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    user_stats_updated TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    user_system BOOLEAN NOT NULL DEFAULT FALSE -- user is blocked from authentication
 );
 
 CREATE UNIQUE INDEX users_device_id_idx ON users(user_device_id);
