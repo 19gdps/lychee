@@ -1,17 +1,17 @@
 package dev.xyze.lychee.format
 
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
+
 import kotlinx.serialization.*
-import kotlinx.serialization.json.*
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @Serializable
-data class ExampleBasicObject(val v1: String, val v2: Int)
+internal data class ExampleBasicObject(val v1: String, val v2: Int)
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
 @GJSeparator(",")
-data class ExampleAdvancedObject(
+internal data class ExampleAdvancedObject(
     val v1: String,
     @GJIndex(4)
     val v2: Boolean,
@@ -19,9 +19,9 @@ data class ExampleAdvancedObject(
 )
 
 @Serializable
-data class ExampleNullableObject(val v1: String, val v2: Int?, val v3: String?)
+internal data class ExampleNullableObject(val v1: String, val v2: Int?, val v3: String?)
 
-class RobtopEncoderTest {
+internal class RobtopEncoderTest {
     @Test
     @ExperimentalSerializationApi
     fun testBasicEncode() {

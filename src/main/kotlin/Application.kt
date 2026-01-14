@@ -15,8 +15,8 @@ fun main(args: Array<String>) {
 fun Application.module() {
     val databaseConfig = environment.config.config("database")
     val databaseManager = DatabaseManager(databaseConfig)
-    val currentDir = Paths.get("").toAbsolutePath().resolve("levels")
-    val saveDir = Paths.get("").toAbsolutePath().resolve("saves")
+    val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
+    val saveDir = Paths.get("").toAbsolutePath().resolve("data/saves")
 
     currentDir.createDirectories()
     saveDir.createDirectories()

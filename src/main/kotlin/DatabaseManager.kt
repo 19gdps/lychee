@@ -23,7 +23,7 @@ class DatabaseManager(val url: String, val user: String, val pass: String) {
         flyway.migrate()
     }
 
-    init {        
+    init {
         val hikariConfig = HikariConfig().apply {
             this.jdbcUrl = url
             this.username = user

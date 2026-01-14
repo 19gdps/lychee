@@ -11,9 +11,11 @@ plugins {
 group = "dev.xyze.lychee"
 version = "0.0.1"
 
-tasks.withType<Test> {
-    this.testLogging {
-        this.showStandardStreams = true
+tasks.test {
+    useJUnitPlatform()
+
+    testLogging {
+        showStandardStreams = true
     }
 }
 
@@ -22,16 +24,16 @@ tasks.register("tc-start") {
         val db = PostgreSQLContainer("postgres:18-alpine")
         db.start()
 
-        System.setProperty("jooq.codegen.jdbc.url", db.getJdbcUrl())
-        System.setProperty("jooq.codegen.jdbc.username", db.getUsername())
-        System.setProperty("jooq.codegen.jdbc.password", db.getPassword())
-        System.setProperty("testcontainer.containerid", db.getContainerId())
-        System.setProperty("testcontainer.imageName", db.getDockerImageName())
+        System.setProperty("jooq.codegen.jdbc.url", db.jdbcUrl)
+        System.setProperty("jooq.codegen.jdbc.username", db.username)
+        System.setProperty("jooq.codegen.jdbc.password", db.password)
+        System.setProperty("testcontainer.containerid", db.containerId)
+        System.setProperty("testcontainer.imageName", db.dockerImageName)
 
         Class.forName("org.postgresql.Driver")
 
         val flyway = Flyway.configure()
-            .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
+            .dataSource(db.getJdbcUrl(), db.username, db.password)
             .locations("filesystem:./src/main/resources/db/migration")
             .load()
         flyway.migrate()
@@ -119,6 +121,8 @@ dependencies {
     implementation(libs.h2)
     implementation(libs.logback.classic)
     implementation(libs.jooq)
+    implementation(libs.jooq.kotlin)
+    implementation(libs.jooq.kotlin.coroutines)
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.hikaricp)
@@ -130,7 +134,11 @@ dependencies {
     jooqCodegen(libs.postgresql)
 
     testImplementation(libs.ktor.server.test.host)
-    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kotlin.test.junit5)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 buildscript {
