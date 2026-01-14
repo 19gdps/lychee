@@ -18,7 +18,6 @@ import com.fasterxml.uuid.Generators
 import java.time.Instant
 import java.util.Base64
 
-@OptIn(kotlin.ExperimentalStdlibApi::class)
 private fun generateGJP2(password: String): String {
     val md = MessageDigest.getInstance("SHA-1")
     val salted = password + "mI29fmAnxgTs"
@@ -31,25 +30,66 @@ private fun generateGJP2(password: String): String {
 class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     data class AccountPair(val accountId: Int, val userId: Int?)
 
-    suspend fun registerAccount(username: String, password: String, email: String) {
+    suspend fun registerAccount(username: String, password: String, email: String): Int? {
         val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
         val encodedPassword = encoder.encode(password)
 
         val gjp2 = generateGJP2(password)
         val encodedGJP2 = encoder.encode(gjp2)
 
-        database.dsl
-            .insertInto(Accounts.ACCOUNTS,
-                Accounts.ACCOUNTS.ACCOUNT_NAME,
-                Accounts.ACCOUNTS.ACCOUNT_PASSWORD,
-                Accounts.ACCOUNTS.ACCOUNT_GJP2,
-                Accounts.ACCOUNTS.ACCOUNT_EMAIL
-            )
-            .values(username, encodedPassword, encodedGJP2, email)
-            .execute()
+        return withContext(Dispatchers.IO) {
+            database.dsl
+                .insertInto(
+                    Accounts.ACCOUNTS,
+                    Accounts.ACCOUNTS.ACCOUNT_NAME,
+                    Accounts.ACCOUNTS.ACCOUNT_PASSWORD,
+                    Accounts.ACCOUNTS.ACCOUNT_GJP2,
+                    Accounts.ACCOUNTS.ACCOUNT_EMAIL
+                )
+                .values(username, encodedPassword, encodedGJP2, email)
+                .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
+                .fetchOne(Accounts.ACCOUNTS.ACCOUNT_ID)
+        }
     }
 
-    fun checkPassword(password: String): Int {
+    suspend fun checkAccountDetails(username: String, password: String, email: String): Int {
+        val passCheck = checkPassword(password)
+        if (passCheck < 0) {
+            return passCheck
+        }
+
+        val nameCheck = checkUsername(username)
+        if (nameCheck < 0) {
+            return nameCheck
+        }
+
+        val emailCheck = checkEmail(email)
+        if (emailCheck < 0) {
+            return emailCheck
+        }
+
+        return 0
+    }
+
+    private suspend fun checkEmail(email: String): Int {
+        // email validation is weird and it doesn't really matter
+        if (!email.contains('@') || !email.contains('.')) {
+            return -6
+        }
+
+        val emailExists = withContext(Dispatchers.IO) {
+            database.dsl.fetchExists(
+                database.dsl.selectOne().from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.ACCOUNT_EMAIL.eq(email)))
+        }
+        if (emailExists) {
+            return -3
+        }
+
+        return 0
+    }
+
+    private fun checkPassword(password: String): Int {
         if (password.length < 6) {
             return -8
         }
@@ -64,7 +104,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         return 1
     }
 
-    suspend fun checkUsername(userName: String): Int {
+    private suspend fun checkUsername(userName: String): Int {
         if (userName.length < 3) {
             return -9
         }

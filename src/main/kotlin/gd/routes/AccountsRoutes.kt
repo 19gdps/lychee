@@ -1,39 +1,23 @@
 package dev.xyze.lychee.gd.routes
 
 import io.ktor.server.application.*
-import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
-import dev.xyze.lychee.format.*
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.UsersService
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.*
-import io.ktor.server.plugins.origin
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
-    val validEmail = email.all { c ->
-        c.isLetterOrDigit() || "-_@.".contains(c)
+    val detailsCheck = accountsService.checkAccountDetails(userName, password, email)
+    if (detailsCheck < 0) {
+        return detailsCheck
     }
 
-    if (email.isEmpty() || !validEmail) {
-        return -6
+    // promote the first account created to the highest permissions level
+    val accountId = accountsService.registerAccount(userName, password, email)!!
+    if (!accountsService.checkForOwner()) {
+        accountsService.promoteAccount(accountId, 3)
     }
-
-    // error -3: email in use
-
-    val passCheck = accountsService.checkPassword(password)
-    if (passCheck < 0) {
-        return passCheck
-    }
-
-    val nameCheck = accountsService.checkUsername(userName)
-    if (nameCheck < 0) {
-        return nameCheck
-    }
-
-    accountsService.registerAccount(userName, password, email)
 
     return 1
 }
@@ -65,26 +49,30 @@ suspend fun loginAccount(call: RoutingCall, accountsService: AccountsService, us
     val udid = formParameters["udid"]!!
     val password = formParameters["password"]!!
 
-    val (baseUserId, existingAccount, nickname) = usersService.getUser(udid, userName)!!
+    val baseAccount = usersService.getUser(udid, userName)!!
 
     val (accountId, userId) = accountsService.checkLogin(userName, password)
         ?: return "-1"
 
-    if (existingAccount != null && accountId != existingAccount) {
+    if (baseAccount.system) {
+        return "-10"
+    }
+
+    if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
         return "-10"
     }
 
     if (userId == null) {
-        accountsService.updateAccountUser(accountId, baseUserId)
-        return "$accountId,$baseUserId"
+        accountsService.updateAccountUser(accountId, baseAccount.userId)
+        return "$accountId,${baseAccount.userId}"
     }
 
-    if (baseUserId != userId) {
-        usersService.mergeUser(baseUserId, userId)
+    if (baseAccount.userId != userId) {
+        usersService.mergeUser(baseAccount.userId, userId)
     }
 
     // update user's name to reflect account name, if they don't match
-    if (nickname != userName) {
+    if (baseAccount.userName != userName) {
         usersService.updateUsername(userId, userName)
     }
 
