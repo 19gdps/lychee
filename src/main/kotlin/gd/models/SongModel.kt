@@ -11,8 +11,8 @@ data class GJSong(
 	val artistId: Int,
 	val artistName: String,
 	val size: Float,
-	val youtube: String,
-	val artistYoutube: String,
+	val youtube: String?,
+	val artistYoutube: String?,
 	val artistApproved: Boolean,
 	val priority: Int,
 	val download: String

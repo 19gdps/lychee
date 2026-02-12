@@ -54,16 +54,13 @@ suspend fun loginAccount(call: RoutingCall, accountsService: AccountsService, us
     val (accountId, userId) = accountsService.checkLogin(userName, password)
         ?: return "-1"
 
-    if (baseAccount.system) {
-        return "-10"
-    }
-
     if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
         return "-10"
     }
 
     if (userId == null) {
         accountsService.updateAccountUser(accountId, baseAccount.userId)
+        usersService.clearUserDevice(baseAccount.userId)
         return "$accountId,${baseAccount.userId}"
     }
 

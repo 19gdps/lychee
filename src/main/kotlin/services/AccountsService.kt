@@ -12,6 +12,8 @@ import org.springframework.security.crypto.keygen.KeyGenerators
 import java.security.MessageDigest
 import java.nio.file.Path
 import org.jooq.impl.DSL.*
+import org.jooq.postgres.extensions.types.Inet
+import java.net.InetAddress
 import kotlin.io.path.*
 import java.time.temporal.ChronoUnit
 import java.time.Instant
@@ -265,7 +267,9 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         }
     }
 
-    suspend fun checkSession(accountId: Int, ip: String): Int? {
+    suspend fun checkSession(accountId: Int, ip: InetAddress): Int? {
+        val inet = Inet.inet(ip)
+
         val sessionData = withContext(Dispatchers.IO) {
             database.dsl.select(Sessions.SESSIONS.SESSION_CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
                 .join(Accounts.ACCOUNTS)
@@ -273,7 +277,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
                 .leftOuterJoin(Users.USERS)
                 .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.ACCOUNT_USER_ID))
                 .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
-                .and(Sessions.SESSIONS.SESSION_IP.eq(ip))
+                .and(Sessions.SESSIONS.SESSION_IP.eq(inet))
                 .fetchOne()
         } ?: return null
 
@@ -284,7 +288,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
             withContext(Dispatchers.IO) {
                 database.dsl.deleteFrom(Sessions.SESSIONS)
                     .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
-                    .and(Sessions.SESSIONS.SESSION_IP.eq(ip))
+                    .and(Sessions.SESSIONS.SESSION_IP.eq(inet))
                     .execute()
             }
             return null
@@ -293,13 +297,13 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         return sessionData.value2()
     }
 
-    suspend fun createSession(accountId: Int, ip: String) {
+    suspend fun createSession(accountId: Int, ip: InetAddress) {
         withContext(Dispatchers.IO) {
             database.dsl.insertInto(Sessions.SESSIONS,
                 Sessions.SESSIONS.SESSION_ACCOUNT_ID,
                 Sessions.SESSIONS.SESSION_IP
             )
-                .values(accountId, ip)
+                .values(accountId, Inet.inet(ip))
                 .onConflict()
                 .doUpdate()
                 .set(Sessions.SESSIONS.SESSION_CREATION, currentOffsetDateTime())

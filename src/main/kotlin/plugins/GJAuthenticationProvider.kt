@@ -2,12 +2,14 @@ package dev.xyze.lychee.plugins
 
 import io.ktor.server.auth.*
 import io.ktor.http.*
-import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.plugins.origin
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.UsersService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
 
 data class GJUserPrincipal(val userId: Int, val accountId: Int?)
 
@@ -53,7 +55,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
                 val result = usersService.getUser(udid, userName)
-                if (result != null && result.accountId == null && !result.system) { // block registered users from unregistered auth
+                if (result != null && result.accountId == null) { // block registered users from unregistered auth
                     // update username if name received in post is different
                     if (!userName.isNullOrEmpty() && result.userName != userName) {
                         usersService.updateUsername(result.userId, userName)
@@ -69,7 +71,10 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                     principal = GJUserPrincipal(result.userId, result.accountId)
                 }
             } else {
-                val clientIp = call.request.origin.remoteAddress
+                val clientIp = withContext(Dispatchers.IO) {
+                    InetAddress.getByName(call.request.origin.remoteAddress)
+                }
+
                 val userId = accountsService.checkSession(accountId, clientIp)
                 if (userId != null) {
                     principal = GJUserPrincipal(userId, accountId)

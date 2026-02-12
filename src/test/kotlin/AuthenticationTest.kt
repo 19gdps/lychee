@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.InetAddress
 import java.nio.file.Path
 
 
@@ -128,7 +129,10 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        accountsService.createSession(accountId, "1.2.3.4")
+        accountsService.createSession(
+            accountId,
+            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
+        )
 
         application {
             configureAuthentication(accountsService, usersService)
@@ -170,7 +174,10 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        accountsService.createSession(accountId, "1.2.3.4")
+        accountsService.createSession(
+            accountId,
+            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
+        )
 
         val secondaryAccountId = accountsService.registerAccount("test-name2", "test password", "test2@test.test")
         assertNotNull(secondaryAccountId)

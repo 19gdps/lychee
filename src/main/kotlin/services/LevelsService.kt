@@ -113,10 +113,11 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 Levels.LEVELS.LEVEL_ID, Levels.LEVELS.LEVEL_NAME, Levels.LEVELS.LEVEL_DESCRIPTION,
                 Levels.LEVELS.LEVEL_VERSION, Levels.LEVELS.LEVEL_AUTHOR_ID, Levels.LEVELS.LEVEL_DIFFICULTY,
                 Levels.LEVELS.LEVEL_DOWNLOADS, Levels.LEVELS.LEVEL_AUDIO_TRACK, Levels.LEVELS.LEVEL_GAME_VERSION,
-                Levels.LEVELS.LEVEL_LIKES, Levels.LEVELS.LEVEL_STARS, Levels.LEVELS.LEVEL_SCORE,
+                Levels.LEVELS.LEVEL_LIKES, Levels.LEVELS.LEVEL_STARS, Levels.LEVELS.LEVEL_RATING,
                 Levels.LEVELS.LEVEL_PASSWORD, Levels.LEVELS.LEVEL_UPLOAD_DATE, Levels.LEVELS.LEVEL_UPDATE_DATE,
                 Levels.LEVELS.LEVEL_ORIGINAL, Levels.LEVELS.LEVEL_TWO_PLAYER, Levels.LEVELS.LEVEL_SONG_ID,
-                Levels.LEVELS.LEVEL_EPIC, Levels.LEVELS.LEVEL_OBJECT_COUNT,
+                Levels.LEVELS.LEVEL_EPIC, Levels.LEVELS.LEVEL_OBJECT_COUNT, Levels.LEVELS.LEVEL_DIFFICULTY_DEMON,
+                Levels.LEVELS.LEVEL_DIFFICULTY_AUTO,
                 Songs.SONGS.SONG_TITLE, Songs.SONGS.SONG_ARTIST_ID, Songs.SONGS.SONG_ARTIST_NAME,
                 Songs.SONGS.SONG_SIZE, Songs.SONGS.SONG_VIDEO, Songs.SONGS.SONG_ARTIST_YOUTUBE,
                 Songs.SONGS.SONG_DOWNLOAD,
@@ -128,7 +129,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         query.addConditions(Levels.LEVELS.LEVEL_GAME_VERSION.lessOrEqual(params.gameVersion))
 
         if (params.featured) {
-            query.addConditions(Levels.LEVELS.LEVEL_SCORE.greaterThan(0))
+            query.addConditions(Levels.LEVELS.LEVEL_RATING.greaterThan(0))
         }
 
         if (params.original) {
@@ -232,10 +233,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 audioTrack = record.getValue(Levels.LEVELS.LEVEL_AUDIO_TRACK)!!,
                 gameVersion = record.getValue(Levels.LEVELS.LEVEL_GAME_VERSION)!!,
                 likes = record.getValue(Levels.LEVELS.LEVEL_LIKES)!!,
-                demon = chosenDifficulty == 6,
+                demon = record.getValue(Levels.LEVELS.LEVEL_DIFFICULTY_DEMON)!!,
                 stars = record.getValue(Levels.LEVELS.LEVEL_STARS)!!,
-                featureScore = record.getValue(Levels.LEVELS.LEVEL_SCORE)!!,
-                auto = chosenDifficulty == 1,
+                featureScore = record.getValue(Levels.LEVELS.LEVEL_RATING)!!,
+                auto = record.getValue(Levels.LEVELS.LEVEL_DIFFICULTY_AUTO)!!,
                 replay = null,
                 password = record.getValue(Levels.LEVELS.LEVEL_PASSWORD)!!,
                 uploadDate = record.getValue(Levels.LEVELS.LEVEL_UPLOAD_DATE)?.let { formatDate(it) },
@@ -258,8 +259,8 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                     artistId = record.getValue(Songs.SONGS.SONG_ARTIST_ID)!!,
                     artistName = record.getValue(Songs.SONGS.SONG_ARTIST_NAME)!!,
                     size = record.getValue(Songs.SONGS.SONG_SIZE)!!.toFloat(),
-                    youtube = record.getValue(Songs.SONGS.SONG_VIDEO)!!,
-                    artistYoutube = record.getValue(Songs.SONGS.SONG_ARTIST_YOUTUBE)!!,
+                    youtube = record.getValue(Songs.SONGS.SONG_VIDEO),
+                    artistYoutube = record.getValue(Songs.SONGS.SONG_ARTIST_YOUTUBE),
                     artistApproved = true,
                     priority = 0,
                     download = record.getValue(Songs.SONGS.SONG_DOWNLOAD)!!
@@ -312,10 +313,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             audioTrack = levelRecord.levelAudioTrack,
             gameVersion = levelRecord.levelGameVersion,
             likes = levelRecord.levelLikes ?: 0,
-            demon = false,
+            demon = levelRecord.levelDifficultyDemon ?: false,
             stars = levelRecord.levelStars ?: 0,
-            featureScore = levelRecord.levelScore ?: 0,
-            auto = false,
+            featureScore = levelRecord.levelRating ?: 0,
+            auto = levelRecord.levelDifficultyAuto ?: false,
             replay = levelRecord.levelReplay,
             password = levelRecord.levelPassword ?: 0,
             uploadDate = levelRecord.levelUploadDate?.let { formatDate(it) },

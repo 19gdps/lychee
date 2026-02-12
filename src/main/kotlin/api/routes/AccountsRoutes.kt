@@ -1,16 +1,14 @@
 package dev.xyze.lychee.api.routes
 
 import io.ktor.server.application.*
-import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
-import dev.xyze.lychee.format.*
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.UsersService
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
+import java.net.InetAddress
 
 fun Application.configureApiAccounts(accountsService: AccountsService, usersService: UsersService) {
     routing {
@@ -97,7 +95,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
                 return@post
             }
 
-            val clientIp = call.request.origin.remoteAddress
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
             accountsService.createSession(result.accountId, clientIp)
 
             call.respond(buildJsonObject {

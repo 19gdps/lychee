@@ -12,6 +12,10 @@
   - Planned: all 1.9 endpoints, authentication, friends, profiles
 - [ ] Improved authentication (2FA support)
 - [ ] Tools page infrastructure
-- [ ] Moderation functionality
+- [ ] Moderation functionality (reverting level deletes/updates)
 - [ ] Commands
 - [ ] Import from GMDPrivateServer install
+  - [ ] modactions
+  - [ ] actions (1, 2, 6, 8, 9)
+  - ℹ️ quests, blocks, friendreqs, friendships
+  - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles

@@ -64,6 +64,9 @@ jooq {
                     // only count the schema we define tables in
                     schema {
                         inputSchema = "public"
+
+                        // citext creates these it seems
+                        excludes = "public.regexp_matches|public.regexp_split_to_table"
                     }
                 }
             }
@@ -123,6 +126,7 @@ dependencies {
     implementation(libs.jooq)
     implementation(libs.jooq.kotlin)
     implementation(libs.jooq.kotlin.coroutines)
+    implementation(libs.jooq.postgres.extensions)
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.hikaricp)
@@ -132,6 +136,7 @@ dependencies {
     implementation(libs.postgresql)
 
     jooqCodegen(libs.postgresql)
+    jooqCodegen(libs.jooq.postgres.extensions)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.testcontainers.postgresql)

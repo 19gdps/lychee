@@ -13,18 +13,19 @@ import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.impl.DSL.*
 import kotlin.math.max
 import dev.xyze.lychee.gd.models.GJUser
+import org.jooq.lychee.tables.Chests
+import org.jooq.lychee.tables.CommentActions
 
 class UsersService(val database: DatabaseManager) {
     data class UserPair(
         val userId: Int,
         val accountId: Int?,
         val userName: String,
-        val system: Boolean,
     )
 
     suspend fun getUser(udid: String, username: String?): UserPair? {
         return withContext(Dispatchers.IO) {
-            val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID, Users.USERS.USER_SYSTEM)
+            val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
                 .from(Users.USERS)
                 .leftOuterJoin(Accounts.ACCOUNTS)
                 .on(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(Users.USERS.USER_ID))
@@ -38,7 +39,7 @@ class UsersService(val database: DatabaseManager) {
                     .returning(Users.USERS.USER_ID)
                     .fetchOne()?.userId ?: return@withContext null
 
-                return@withContext UserPair(userId, null, username, false)
+                return@withContext UserPair(userId, null, username)
             }
 
             // user doesn't exist and no username provided, so we didn't create a user
@@ -49,14 +50,13 @@ class UsersService(val database: DatabaseManager) {
             UserPair(
                 userId = user.value1()!!,
                 accountId = user.value3(),
-                userName = user.value2()!!,
-                system = user.value4() == true
+                userName = user.value2()!!
             )
         }
     }
 
     suspend fun getUserFromID(userId: Int): UserPair? = withContext(Dispatchers.IO) {
-        val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID, Users.USERS.USER_SYSTEM)
+        val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.USER_NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(Users.USERS.USER_ID))
@@ -67,7 +67,6 @@ class UsersService(val database: DatabaseManager) {
             userId = user.value1()!!,
             accountId = user.value3(),
             userName = user.value2()!!,
-            system = user.value4() == true
         )
     }
 
@@ -372,11 +371,28 @@ class UsersService(val database: DatabaseManager) {
                     .where(LevelActions.LEVEL_ACTIONS.LEVEL_ACTION_USER.eq(oldUserId))
                     .execute()
 
+                trx.dsl().update(CommentActions.COMMENT_ACTIONS)
+                    .set(CommentActions.COMMENT_ACTIONS.COMMENT_ACTION_USER, newId)
+                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ACTION_USER.eq(oldUserId))
+                    .execute()
+
+                trx.dsl().update(Chests.CHESTS)
+                    .set(Chests.CHESTS.CHEST_USER_ID, newId)
+                    .where(Chests.CHESTS.CHEST_USER_ID.eq(oldUserId))
+                    .execute()
+
                 // at this point, all ties should be removed
                 trx.dsl().delete(Users.USERS)
                     .where(Users.USERS.USER_ID.eq(oldUserId))
                     .execute()
             }
         }
+    }
+
+    suspend fun clearUserDevice(userId: Int) = withContext(Dispatchers.IO) {
+        database.dsl.update(Users.USERS)
+            .setNull(Users.USERS.USER_DEVICE_ID)
+            .where(Users.USERS.USER_ID.eq(userId))
+            .execute()
     }
 }
