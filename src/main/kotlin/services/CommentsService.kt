@@ -18,8 +18,8 @@ class CommentsService(val database: DatabaseManager) {
     suspend fun getComments(levelId: Int, page: Int): CommentsResponse {
         val count = withContext(Dispatchers.IO) {
             database.dsl.selectCount().from(Comments.COMMENTS)
-                .where(Comments.COMMENTS.COMMENT_LEVEL_ID.eq(levelId))
-                .and(Comments.COMMENTS.COMMENT_HIDDEN.eq(false))
+                .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
+                .and(Comments.COMMENTS.HIDDEN.eq(false))
                 .fetchOne(0, Int::class.java)
         } ?: 0
 
@@ -33,22 +33,22 @@ class CommentsService(val database: DatabaseManager) {
 
         val records = withContext(Dispatchers.IO) {
             database.dsl.select(
-                Comments.COMMENTS.COMMENT_BODY,
-                Comments.COMMENTS.COMMENT_AUTHOR_ID,
-                Comments.COMMENTS.COMMENT_LIKES,
+                Comments.COMMENTS.BODY,
+                Comments.COMMENTS.AUTHOR_ID,
+                Comments.COMMENTS.LIKES,
                 Comments.COMMENTS.COMMENT_ID,
                 Accounts.ACCOUNTS.ACCOUNT_ID,
-                Users.USERS.USER_NAME
+                Users.USERS.NAME
             )
             .from(Comments.COMMENTS
                 .leftOuterJoin(Users.USERS)
-                .on(Users.USERS.USER_ID.eq(Comments.COMMENTS.COMMENT_AUTHOR_ID))
+                .on(Users.USERS.USER_ID.eq(Comments.COMMENTS.AUTHOR_ID))
                 .leftOuterJoin(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(Comments.COMMENTS.COMMENT_AUTHOR_ID))
+                .on(Accounts.ACCOUNTS.USER_ID.eq(Comments.COMMENTS.AUTHOR_ID))
             )
-            .where(Comments.COMMENTS.COMMENT_LEVEL_ID.eq(levelId))
-            .and(Comments.COMMENTS.COMMENT_HIDDEN.eq(false))
-            .orderBy(Comments.COMMENTS.COMMENT_TIMESTAMP.desc())
+            .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
+            .and(Comments.COMMENTS.HIDDEN.eq(false))
+            .orderBy(Comments.COMMENTS.TIMESTAMP.desc())
             .limit(10)
             .offset(page * 10)
             .fetch()
@@ -60,9 +60,9 @@ class CommentsService(val database: DatabaseManager) {
         for (record in records) {
             val comment = GJComment(
                 levelId = levelId,
-                comment = record.getValue(Comments.COMMENTS.COMMENT_BODY)!!,
-                authorId = record.getValue(Comments.COMMENTS.COMMENT_AUTHOR_ID)!!,
-                likes = record.getValue(Comments.COMMENTS.COMMENT_LIKES)!!,
+                comment = record.getValue(Comments.COMMENTS.BODY)!!,
+                authorId = record.getValue(Comments.COMMENTS.AUTHOR_ID)!!,
+                likes = record.getValue(Comments.COMMENTS.LIKES)!!,
                 id = record.getValue(Comments.COMMENTS.COMMENT_ID)!!.toInt(),
                 hidden = false,
                 authorAccountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID) ?: 0
@@ -72,7 +72,7 @@ class CommentsService(val database: DatabaseManager) {
 
             if (!users.contains(comment.authorId)) {
                 val accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
-                val userName = record.getValue(Users.USERS.USER_NAME)!!
+                val userName = record.getValue(Users.USERS.NAME)!!
 
                 users[comment.authorId] = Triple(comment.authorId, userName, accountId)
             }
@@ -84,7 +84,7 @@ class CommentsService(val database: DatabaseManager) {
     suspend fun uploadComment(levelId: Int, authorId: Int, comment: String) {
         withContext(Dispatchers.IO) {
             database.dsl.insertInto(Comments.COMMENTS,
-                Comments.COMMENTS.COMMENT_LEVEL_ID, Comments.COMMENTS.COMMENT_AUTHOR_ID, Comments.COMMENTS.COMMENT_BODY
+                Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID, Comments.COMMENTS.BODY
             )
             .values(levelId, authorId, comment)
             .execute()

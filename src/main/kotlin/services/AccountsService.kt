@@ -44,10 +44,10 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
             database.dsl
                 .insertInto(
                     Accounts.ACCOUNTS,
-                    Accounts.ACCOUNTS.ACCOUNT_NAME,
-                    Accounts.ACCOUNTS.ACCOUNT_PASSWORD,
-                    Accounts.ACCOUNTS.ACCOUNT_GJP2,
-                    Accounts.ACCOUNTS.ACCOUNT_EMAIL
+                    Accounts.ACCOUNTS.NAME,
+                    Accounts.ACCOUNTS.PASSWORD,
+                    Accounts.ACCOUNTS.GJP2,
+                    Accounts.ACCOUNTS.EMAIL
                 )
                 .values(username, encodedPassword, encodedGJP2, email)
                 .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
@@ -83,7 +83,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val emailExists = withContext(Dispatchers.IO) {
             database.dsl.fetchExists(
                 database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.ACCOUNT_EMAIL.eq(email)))
+                    .where(Accounts.ACCOUNTS.EMAIL.eq(email)))
         }
         if (emailExists) {
             return -3
@@ -122,7 +122,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val usernameExists = withContext(Dispatchers.IO) {
             database.dsl.fetchExists(
                 database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.ACCOUNT_NAME.eq(userName)))
+                    .where(Accounts.ACCOUNTS.NAME.eq(userName)))
         }
         if (usernameExists) {
             return -2
@@ -135,8 +135,8 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val userData = withContext(Dispatchers.IO) {
             database.dsl.select(
                 Accounts.ACCOUNTS.ACCOUNT_ID,
-                Accounts.ACCOUNTS.ACCOUNT_USER_ID,
-                Accounts.ACCOUNTS.ACCOUNT_GJP2
+                Accounts.ACCOUNTS.USER_ID,
+                Accounts.ACCOUNTS.GJP2
             ).from(Accounts.ACCOUNTS)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .fetchOne()
@@ -144,14 +144,14 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
 
         val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
-        val encodedPassword = userData.get(Accounts.ACCOUNTS.ACCOUNT_GJP2)
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.GJP2)
         if (!encoder.matches(gjp2, encodedPassword)) {
             return null
         }
 
         return AccountPair(
             userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
-            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+            userData.getValue(Accounts.ACCOUNTS.USER_ID)
         )
     }
 
@@ -159,23 +159,23 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val userData = withContext(Dispatchers.IO) {
             database.dsl.select(
                 Accounts.ACCOUNTS.ACCOUNT_ID,
-                Accounts.ACCOUNTS.ACCOUNT_USER_ID,
-                Accounts.ACCOUNTS.ACCOUNT_PASSWORD
+                Accounts.ACCOUNTS.USER_ID,
+                Accounts.ACCOUNTS.PASSWORD
             ).from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_NAME.eq(userName))
+                .where(Accounts.ACCOUNTS.NAME.eq(userName))
                 .fetchOne()
         } ?: return null
 
         val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
-        val encodedPassword = userData.get(Accounts.ACCOUNTS.ACCOUNT_PASSWORD)
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.PASSWORD)
         if (!encoder.matches(password, encodedPassword)) {
             return null
         }
 
         return AccountPair(
             userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
-            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+            userData.getValue(Accounts.ACCOUNTS.USER_ID)
         )
     }
 
@@ -188,24 +188,24 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         return withContext(Dispatchers.IO) {
             database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
                 .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_USER_ID.eq(userId))
+                .where(Accounts.ACCOUNTS.USER_ID.eq(userId))
                 .fetchOne()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
         }
     }
 
     suspend fun userForAccount(accountId: Int): Int? {
         return withContext(Dispatchers.IO) {
-            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+            database.dsl.select(Accounts.ACCOUNTS.USER_ID)
                 .from(Accounts.ACCOUNTS)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .fetchOne()?.getValue(Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+                .fetchOne()?.getValue(Accounts.ACCOUNTS.USER_ID)
         }
     }
 
     private suspend fun updateBackupFilename(accountId: Int, filename: String) {
         withContext(Dispatchers.IO) {
             database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.ACCOUNT_BACKUP_FILENAME, filename)
+                .set(Accounts.ACCOUNTS.BACKUP_FILENAME, filename)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .execute()
         }
@@ -213,7 +213,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
 
     private suspend fun getBackupFilename(accountId: Int): String? {
         return withContext(Dispatchers.IO) {
-            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_BACKUP_FILENAME)
+            database.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
                 .from(Accounts.ACCOUNTS)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .fetchOne()?.value1()
@@ -261,7 +261,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     suspend fun updateAccountUser(accountId: Int, userId: Int) {
         withContext(Dispatchers.IO) {
             database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.ACCOUNT_USER_ID, userId)
+                .set(Accounts.ACCOUNTS.USER_ID, userId)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .execute()
         }
@@ -271,13 +271,13 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val inet = Inet.inet(ip)
 
         val sessionData = withContext(Dispatchers.IO) {
-            database.dsl.select(Sessions.SESSIONS.SESSION_CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
+            database.dsl.select(Sessions.SESSIONS.CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
                 .join(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.SESSION_ACCOUNT_ID))
+                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.ACCOUNT_ID))
                 .leftOuterJoin(Users.USERS)
-                .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.ACCOUNT_USER_ID))
-                .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
-                .and(Sessions.SESSIONS.SESSION_IP.eq(inet))
+                .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.USER_ID))
+                .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
+                .and(Sessions.SESSIONS.IP.eq(inet))
                 .fetchOne()
         } ?: return null
 
@@ -287,8 +287,8 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
             // clear old session
             withContext(Dispatchers.IO) {
                 database.dsl.deleteFrom(Sessions.SESSIONS)
-                    .where(Sessions.SESSIONS.SESSION_ACCOUNT_ID.eq(accountId))
-                    .and(Sessions.SESSIONS.SESSION_IP.eq(inet))
+                    .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
+                    .and(Sessions.SESSIONS.IP.eq(inet))
                     .execute()
             }
             return null
@@ -300,13 +300,13 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     suspend fun createSession(accountId: Int, ip: InetAddress) {
         withContext(Dispatchers.IO) {
             database.dsl.insertInto(Sessions.SESSIONS,
-                Sessions.SESSIONS.SESSION_ACCOUNT_ID,
-                Sessions.SESSIONS.SESSION_IP
+                Sessions.SESSIONS.ACCOUNT_ID,
+                Sessions.SESSIONS.IP
             )
                 .values(accountId, Inet.inet(ip))
                 .onConflict()
                 .doUpdate()
-                .set(Sessions.SESSIONS.SESSION_CREATION, currentOffsetDateTime())
+                .set(Sessions.SESSIONS.CREATION, currentOffsetDateTime())
                 .execute()
         }
     }
@@ -319,9 +319,9 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
 
         withContext(Dispatchers.IO) {
             database.dsl.insertInto(Tokens.TOKENS,
-                Tokens.TOKENS.TOKEN_KEY,
-                Tokens.TOKENS.TOKEN_ACCOUNT_ID,
-                Tokens.TOKENS.TOKEN_ORIGIN_IP
+                Tokens.TOKENS.KEY,
+                Tokens.TOKENS.ACCOUNT_ID,
+                Tokens.TOKENS.ORIGIN_IP
             )
                 .values(token, accountId, ip)
                 .execute()
@@ -337,11 +337,11 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
      */
     suspend fun checkToken(token: String): AccountPair? {
         return withContext(Dispatchers.IO) {
-            database.dsl.select(Tokens.TOKENS.TOKEN_ACCOUNT_ID, Accounts.ACCOUNTS.ACCOUNT_USER_ID)
+            database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID)
                 .from(Tokens.TOKENS)
                 .join(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.TOKEN_ACCOUNT_ID))
-                .where(Tokens.TOKENS.TOKEN_KEY.eq(token))
+                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
+                .where(Tokens.TOKENS.KEY.eq(token))
                 .fetchOne()?.run { AccountPair(value1()!!, value2()) }
         }
     }
@@ -349,7 +349,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     suspend fun clearToken(token: String) {
         withContext(Dispatchers.IO) {
             database.dsl.deleteFrom(Tokens.TOKENS)
-                .where(Tokens.TOKENS.TOKEN_KEY.eq(token))
+                .where(Tokens.TOKENS.KEY.eq(token))
                 .execute()
         }
     }
@@ -357,7 +357,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     suspend fun clearAllTokens(accountId: Int) {
         withContext(Dispatchers.IO) {
             database.dsl.deleteFrom(Tokens.TOKENS)
-                .where(Tokens.TOKENS.TOKEN_ACCOUNT_ID.eq(accountId))
+                .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
                 .execute()
         }
     }
@@ -367,7 +367,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
             database.dsl.fetchExists(
                 database.dsl.selectOne()
                     .from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.ACCOUNT_PERMISSION_LEVEL.eq(3))
+                    .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
             )
         }
     }
@@ -375,7 +375,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
     suspend fun promoteAccount(accountId: Int, level: Int) {
         withContext(Dispatchers.IO) {
             database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.ACCOUNT_PERMISSION_LEVEL, level)
+                .set(Accounts.ACCOUNTS.PERMISSION_LEVEL, level)
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .execute()
         }

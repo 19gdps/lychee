@@ -39,51 +39,51 @@ def gj_b64decode(s: str):
 
 def map_user(user, system_account):
     """
-    isRegistered -> users.user_device_id=NULL
+    isRegistered -> users.device_id=NULL
     userID -> users.user_id
-    extID -> users.user_device_id if !isRegistered
-    userName -> users.user_name
-    stars -> users.user_stars
-    demons -> users.user_demons
-    icon -> users.user_icon
-    color1 -> users.user_color1
-    color2 -> users.user_color2
-    color3 -> users.user_color3
-    iconType -> users.user_icon_type
-    coins -> users.user_coins
+    extID -> users.device_id if !isRegistered
+    userName -> users.name
+    stars -> users.stars
+    demons -> users.demons
+    icon -> users.icon
+    color1 -> users.color1
+    color2 -> users.color2
+    color3 -> users.color3
+    iconType -> users.icon_type
+    coins -> users.coins
     userCoins -> ❌
-    special -> users.user_special
-    gameVersion -> users.user_stats_version
+    special -> users.special
+    gameVersion -> users.stats_version
     secret -> ❌
-    accIcon -> users.user_cube
-    accShip -> users.user_ship
-    accBall -> users.user_ball
-    accBird -> users.user_ufo
-    accDart -> users.user_wave
-    accRobot -> users.user_robot
-    accGlow -> users.user_special=2
-    accSwing -> users.user_swing
-    accJetpack -> users.user_jetpack
-    dinfo -> users.user_demon_info
-    sinfo -> users.user_star_info
+    accIcon -> users.cube
+    accShip -> users.ship
+    accBall -> users.ball
+    accBird -> users.ufo
+    accDart -> users.wave
+    accRobot -> users.robot
+    accGlow -> users.special=2
+    accSwing -> users.swing
+    accJetpack -> users.jetpack
+    dinfo -> users.demon_info
+    sinfo -> users.star_info
     pinfo -> ❌
-    creatorPoints -> users.user_points
-    IP -> users.user_updated_ip
-    lastPlayed -> users.user_stats_updated
-    diamonds -> users.user_diamonds
+    creatorPoints -> users.points
+    IP -> users.stats_ip
+    lastPlayed -> users.stats_updated
+    diamonds -> users.diamonds
     moons -> ❌
     orbs -> ❌
     completedLvls -> ❌
-    accSpider -> users.user_spider
-    accExplosion -> users.user_explosion
-    chest1time -> chests.chest_time WHERE chests.chest_type=1
-    chest2time -> chests.chest_time WHERE chests.chest_type=2
-    chest1count -> chests.chest_count WHERE chests.chest_type=1
-    chest2count -> chests.chest_count WHERE chests.chest_type=2
-    isBanned -> bans.ban_type='leaderboard'
-    isCreatorBanned bans.ban_type='creator'
-    isCommentBanned bans.ban_type='comment'
-    banReason -> bans.ban_reason WHERE bans.ban_type='leaderboard'
+    accSpider -> users.spider
+    accExplosion -> users.explosion
+    chest1time -> chests.time WHERE chests.type=1
+    chest2time -> chests.time WHERE chests.type=2
+    chest1count -> chests.count WHERE chests.type=1
+    chest2count -> chests.count WHERE chests.type=2
+    isBanned -> bans.type='leaderboard'
+    isCreatorBanned bans.type='creator'
+    isCommentBanned bans.type='comment'
+    banReason -> bans.reason WHERE bans.type='leaderboard'
     """
 
     if user["isRegistered"]:
@@ -155,13 +155,13 @@ def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.
                 return reupload_user_id, reupload_acc_id
 
             cur.execute(t"""INSERT INTO accounts
-                    (account_id, account_name, account_password, account_gjp2, account_email)
+                    (account_id, name, password, gjp2, email)
                 OVERRIDING SYSTEM VALUE
                 VALUES
                     ({reupload_acc_id}, 'Reupload', '', '', '')""")
 
             cur.execute(t"""INSERT INTO users
-                    (user_id, user_name, user_system)
+                    (user_id, name, system)
                 OVERRIDING SYSTEM VALUE
                 VALUES
                     ({reupload_user_id}, 'Reupload', TRUE)""")
@@ -172,26 +172,26 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY users (
-                user_id, user_device_id, user_name, user_stars,
-                user_demons, user_icon, user_color1, user_color2,
-                user_color3, user_icon_type, user_coins, user_special,
-                user_stats_version, user_cube, user_ship, user_ball,
-                user_ufo, user_wave, user_robot, user_swing,
-                user_jetpack, user_demon_info, user_star_info, user_points,
-                user_updated_ip, user_stats_updated, user_diamonds, user_spider,
-                user_explosion
+                user_id, device_id, name, stars,
+                demons, icon, color1, color2,
+                color3, icon_type, coins, special,
+                stats_version, cube, ship, ball,
+                ufo, wave, robot, swing,
+                jetpack, demon_info, star_info, points,
+                stats_ip, stats_updated, diamonds, spider,
+                explosion
             ) FROM STDIN""") as copy:
                 for row in users:
                     copy.write_row(row)
 
             with curr.copy("""COPY chests
-                (chest_user_id, chest_type, chest_count, chest_time)
+                (user_id, type, count, time)
             FROM STDIN""") as copy:
                 for row in chests:
                     copy.write_row(row)
 
             with curr.copy("""COPY bans
-                (ban_user_id, ban_type, ban_created_by, ban_reason)
+                (user_id, type, created_by, reason)
             FROM STDIN""") as copy:
                 for row in bans:
                     copy.write_row(row)
@@ -225,35 +225,35 @@ def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
 
 def map_account(account, system_account):
     """
-    userName -> accounts.account_name
-    password -> accounts.account_password
-    gjp2 -> accounts.account_gjp2
-    email -> accounts.account_email
+    userName -> accounts.name
+    password -> accounts.password
+    gjp2 -> accounts.gjp2
+    email -> accounts.email
     accountID -> accounts.account_id
-    isAdmin -> accounts.account_permission_level=2
-    isHeadAdmin -> accounts.account_permission_level=1
+    isAdmin -> accounts.permission_level=2
+    isHeadAdmin -> accounts.permission_level=1
     isListMod -> ❌
     helperBanned -> bans.ban_type='send'
     shadowBanned -> ❌
-    mS -> accounts.account_message_status
-    frS -> accounts.account_friend_status
-    cS -> accounts.account_comment_status
-    legacyAccToken -> accounts.account_legacy_token
-    legacyAccGJP2 -> accounts.account_legacy_gjp2
-    youtubeurl -> accounts.account_youtube
-    twitter -> accounts.account_twitter
-    twitch -> accounts.account_twitch
+    mS -> accounts.message_status
+    frS -> accounts.friend_status
+    cS -> accounts.comment_status
+    legacyAccToken -> accounts.legacy_token
+    legacyAccGJP2 -> accounts.legacy_gjp2
+    youtubeurl -> accounts.youtube
+    twitter -> accounts.twitter
+    twitch -> accounts.twitch
     salt -> ❌
-    registerDate -> accounts.account_registration
+    registerDate -> accounts.registration
     friendsCount -> ❌
     discordID -> ❌
     discordLinkReq -> ❌
-    isActive -> !accounts.account_disabled
-    ip -> accounts.account_last_ip
-    passwordResetKey -> accounts.account_reset_key
-    passwordResetTime -> accounts.account_reset_time
+    isActive -> !accounts.disabled
+    ip -> accounts.last_ip
+    passwordResetKey -> accounts.reset_key
+    passwordResetTime -> accounts.reset_time
 
-    userID -> accounts.account_user_id (added from join)
+    userID -> accounts.user_id (added from join)
     """
 
     accounts = []
@@ -299,9 +299,9 @@ def map_account(account, system_account):
 def map_session(session):
     """
     loginId -> ❌
-    accountID -> session_account_id
-    ip -> session_ip
-    sessionStart -> session_creation
+    accountID -> account_id
+    ip -> ip
+    sessionStart -> creation
     """
     session_time = datetime.datetime.fromtimestamp(session["sessionStart"], datetime.timezone.utc)
     return (session["accountID"], session["ip"], session_time)
@@ -309,10 +309,10 @@ def map_session(session):
 def map_token(token):
     """
     authid -> ❌
-    accountid -> token_account_id
-    authkey -> token_key
-    created -> token_creation
-    ip -> token_origin_ip
+    accountid -> account_id
+    authkey -> key
+    created -> creation
+    ip -> origin_ip
     """
     token_time = datetime.datetime.fromtimestamp(token["created"], datetime.timezone.utc)
     return (token["accountid"], token["authkey"], token_time, token["ip"])
@@ -321,31 +321,31 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY accounts (
-                account_name, account_password, account_gjp2,
-                account_email, account_id, account_permission_level,
-                account_message_status, account_friend_status, account_comment_status,
-                account_legacy_token, account_legacy_gjp2, account_youtube,
-                account_twitter, account_twitch, account_registration,
-                account_disabled, account_last_ip, account_reset_key,
-                account_reset_time, account_user_id, account_backup_filename
+                name, password, gjp2,
+                email, account_id, permission_level,
+                message_status, friend_status, comment_status,
+                legacy_token, legacy_gjp2, youtube,
+                twitter, twitch, registration,
+                disabled, last_ip, reset_key,
+                reset_time, user_id, backup_filename
             ) FROM STDIN""") as copy:
                 for row in accounts:
                     copy.write_row(row)
 
             with curr.copy("""COPY bans
-                (ban_user_id, ban_type, ban_created_by, ban_reason)
+                (user_id, type, created_by, reason)
             FROM STDIN""") as copy:
                 for row in bans:
                     copy.write_row(row)
 
             with curr.copy("""COPY sessions
-                (session_account_id, session_ip, session_creation)
+                (account_id, ip, creation)
             FROM STDIN""") as copy:
                 for row in sessions:
                     copy.write_row(row)
 
             with curr.copy("""COPY tokens
-                (token_account_id, token_key, token_creation, token_origin_ip)
+                (account_id, key, creation, origin_ip)
             FROM STDIN""") as copy:
                 for row in tokens:
                     copy.write_row(row)
@@ -414,15 +414,15 @@ def translate_account_data(pconn: psycopg.Connection, mconn: mysql.connector.MyS
 def map_song(song, is_reupload, system_acc):
     """
     ID -> songs.song_id
-    name -> songs.song_title
-    authorID -> songs.song_artist_id
-    authorName -> songs.song_artist_name
-    size -> songs.song_size
-    download -> songs.song_download
+    name -> songs.title
+    authorID -> songs.artist_id
+    authorName -> songs.artist_name
+    size -> songs.size
+    download -> songs.download
     hash -> ❌
     isDisabled -> ❌
     levelsCount -> ❌
-    reuploadTime -> reupload_songs.reupload_timestamp
+    reuploadTime -> reupload_songs.timestamp
     """
     songs = []
     reupload_songs = []
@@ -442,14 +442,14 @@ def copy_song_data(pconn: psycopg.Connection, songs, reupload_songs):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY songs (
-                song_id, song_title, song_artist_id,
-                song_artist_name, song_size, song_download
+                song_id, title, artist_id,
+                artist_name, size, download
             ) FROM STDIN""") as copy:
                 for row in songs:
                     copy.write_row(row)
 
             with curr.copy("""COPY reupload_songs
-                (reupload_song_id, reupload_song_account_id, reupload_timestamp)
+                (reupload_song_id, account_id, timestamp)
             FROM STDIN""") as copy:
                 for row in reupload_songs:
                     copy.write_row(row)
@@ -482,48 +482,48 @@ def translate_song_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
 
 def map_level(level, system_acc):
     """
-    gameVersion -> levels.level_game_version
+    gameVersion -> levels.game_version
     binaryVersion -> ❌
     userName -> ❌
     levelID -> levels.level_id
-    levelName -> levels.level_name
-    levelDesc -> levels.level_description
-    levelVersion -> levels.level_version
-    levelLength -> levels.level_length
-    audioTrack -> levels.level_audio_track
-    auto -> levels.level_auto
-    password -> levels.level_password
-    original -> levels.level_original
-    twoPlayer -> levels.level_two_player
-    songID -> levels.level_song_id
+    levelName -> levels.name
+    levelDesc -> levels.description
+    levelVersion -> levels.version
+    levelLength -> levels.length
+    audioTrack -> levels.audio_track
+    auto -> levels.auto
+    password -> levels.password
+    original -> levels.original
+    twoPlayer -> levels.two_player
+    songID -> levels.song_id
     songIDs -> ❌
     sfxIDs -> ❌
-    objects -> levels.level_object_count
+    objects -> levels.object_count
     coins -> ❌
     requestedStars -> ❌
-    extraString -> levels.level_capacity_string
-    levelString -> levels.level_data_filename={id}
-    levelInfo -> levels.level_replay
+    extraString -> levels.capacity_string
+    levelString -> levels.data_filename={id}
+    levelInfo -> levels.replay
     secret -> ❌
-    starDifficulty -> levels.level_difficulty
-    downloads -> levels.level_downloads
-    likes -> levels.level_likes
+    starDifficulty -> levels.difficulty
+    downloads -> levels.downloads
+    likes -> levels.likes
     starDemon -> level.level_difficulty_demon
-    starAuto -> levels.level_difficulty_auto
-    starStars -> levels.level_stars
-    uploadDate -> levels.level_upload_date
-    updateDate -> levels.level_update_date
-    rateDate -> levels.level_rate_date
+    starAuto -> levels.difficulty_auto
+    starStars -> levels.stars
+    uploadDate -> levels.upload_date
+    updateDate -> levels.update_date
+    rateDate -> levels.rate_date
     starCoins -> ❌
-    starFeatured -> levels.level_rating=1
+    starFeatured -> levels.rating=1
     starHall -> ❌
-    starEpic -> levels.level_rating=2
+    starEpic -> levels.rating=2
     starDemonDiff -> ❌
-    userID -> levels.level_author_id
+    userID -> levels.author_id
     extID -> ❌
-    unlisted -> levels.level_unlisted
+    unlisted -> levels.unlisted
     originalReup -> actions.action_value_1, actions.action_on={level_id}, actions.action_type='level_reupload'
-    hostname -> levels.level_upload_ip
+    hostname -> levels.upload_ip
     isCPShared -> ❌
     isDeleted -> ❌
     isLDM -> ❌
@@ -532,7 +532,7 @@ def map_level(level, system_acc):
     wt2 -> ❌
     ts -> ❌
     settingsString -> ❌
-    giveNoCP -> levels.level_disable_points
+    giveNoCP -> levels.disable_points
     """
     actions = []
     levels = []
@@ -576,22 +576,22 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY levels (
-                level_game_version, level_id, level_name,
-                level_description, level_version, level_length,
-                level_audio_track, level_auto, level_password,
-                level_original, level_two_player, level_song_id,
-                level_object_count, level_capacity_string, level_data_filename,
-                level_replay, level_difficulty, level_downloads,
-                level_likes, level_difficulty_demon, level_difficulty_auto,
-                level_stars, level_upload_date, level_update_date,
-                level_rate_date, level_rating, level_author_id,
-                level_unlisted, level_upload_ip, level_disable_points
+                game_version, level_id, name,
+                description, version, length,
+                audio_track, auto, password,
+                original, two_player, song_id,
+                object_count, capacity_string, data_filename,
+                replay, difficulty, downloads,
+                likes, difficulty_demon, difficulty_auto,
+                stars, upload_date, update_date,
+                rate_date, rating, author_id,
+                unlisted, upload_ip, disable_points
             ) FROM STDIN""") as copy:
                 for row in levels:
                     copy.write_row(row)
 
             with curr.copy("""COPY actions
-                (action_by, action_type, action_on, action_value1)
+                (by_account, type, on_id, value1)
             FROM STDIN""") as copy:
                 for row in actions:
                     copy.write_row(row)
@@ -624,16 +624,16 @@ def translate_level_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQL
 
 def map_comment(comment):
     """
-    userID -> comments.comment_author_id
+    userID -> comments.author_id
     userName -> ❌
-    comment -> comments.comment_body
+    comment -> comments.body
     secret -> ❌
-    levelID -> comments.comment_level_id
+    levelID -> comments.evel_id
     commentID -> comments.comment_id
-    timestamp -> comments.comment_timestamp
-    likes -> comments.comment_likes
-    percent -> comments.comment_percent
-    isSpam -> comments.comment_hidden
+    timestamp -> comments.timestamp
+    likes -> comments.likes
+    percent -> comments.percent
+    isSpam -> comments.hidden
     """
 
     body = gj_b64decode(comment["comment"])
@@ -648,9 +648,9 @@ def copy_comment_data(pconn: psycopg.Connection, comments):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY comments (
-                comment_author_id, comment_body, comment_level_id,
-                comment_id, comment_timestamp, comment_likes,
-                comment_percent, comment_hidden
+                author_id, body, level_id,
+                comment_id, timestamp, likes,
+                percent, hidden
             ) FROM STDIN""") as copy:
                 for row in comments:
                     copy.write_row(row)
@@ -733,15 +733,15 @@ def copy_action_data(pconn: psycopg.Connection, level_actions, comment_actions):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY level_actions (
-                level_action_level, level_action_ip, level_action_timestamp,
-                level_action_value, level_action_type
+                level_id, ip, timestamp,
+                value, type
             ) FROM STDIN""") as copy:
                 for row in level_actions:
                     copy.write_row(row)
 
             with curr.copy("""COPY comment_actions (
-                comment_action_comment, comment_action_ip,
-                comment_action_timestamp, comment_action_like
+                comment_id, ip,
+                timestamp, is_like
             ) FROM STDIN""") as copy:
                 for row in comment_actions:
                     copy.write_row(row)
@@ -854,9 +854,9 @@ def copy_suggest_data(pconn: psycopg.Connection, sends):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY level_sends (
-                send_account, send_level, send_difficulty,
-                send_stars, send_rating, send_auto,
-                send_demon, send_timestamp
+                account_id, level_id, difficulty,
+                stars, rating, auto,
+                demon, timestamp
             ) FROM STDIN""") as copy:
                 for row in sends:
                     copy.write_row(row)
@@ -888,8 +888,8 @@ def translate_sends(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConne
 def map_share(share):
     """
     shareID -> ❌
-    levelID -> share_level
-    userID -> share_user
+    levelID -> level_id
+    userID -> user_id
     """
     return (share["levelID"], share["userID"])
 
@@ -897,7 +897,7 @@ def copy_share_data(pconn: psycopg.Connection, shares):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY point_shares (
-                share_level, share_user
+                level_id, user_id
             ) FROM STDIN""") as copy:
                 for row in shares:
                     copy.write_row(row)
@@ -954,9 +954,9 @@ def copy_pack_data(pconn: psycopg.Connection, packs):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY map_packs (
-                pack_id, pack_name, pack_levels,
-                pack_stars, pack_coins, pack_difficulty,
-                pack_text_color, pack_bar_color
+                pack_id, name, levels,
+                stars, coins, difficulty,
+                text_color, bar_color
             ) FROM STDIN""") as copy:
                 for row in packs:
                     copy.write_row(row)
