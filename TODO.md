@@ -1,7 +1,6 @@
 # TODO List
 
 ## 1.9 Compatibility
-- [ ] Songs
 - [ ] Finish search filters (type)
 - [ ] Liking comments/levels
 - [ ] Rating levels
@@ -15,6 +14,6 @@
 - [ ] Commands
 - [ ] Import from GMDPrivateServer install
   - [ ] modactions
-  - [ ] actions (1, 2, 6, 8, 9)
+  - [ ] actions (types 1, 2, 6, 8, 9)
   - ℹ️ quests, blocks, friendreqs, friendships
   - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles

@@ -121,7 +121,10 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.config.yaml)
-    implementation(libs.h2)
+
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
+
     implementation(libs.logback.classic)
     implementation(libs.jooq)
     implementation(libs.jooq.kotlin)

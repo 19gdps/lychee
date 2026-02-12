@@ -25,6 +25,7 @@ fun Application.module() {
     val usersService = UsersService(databaseManager)
     val commentsService = CommentsService(databaseManager)
     val accountsService = AccountsService(databaseManager, saveDir)
+    val songsService = SongsService(databaseManager)
 
     configureSerialization()
     configureRouting()
@@ -34,6 +35,7 @@ fun Application.module() {
     configureComments(commentsService)
     configureUsers(usersService)
     configureAccounts(accountsService, usersService)
-    
+    configureSongs(songsService)
+
     configureApiAccounts(accountsService, usersService)
 }
