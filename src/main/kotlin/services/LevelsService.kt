@@ -3,6 +3,7 @@ package dev.xyze.lychee.services
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
+import dev.xyze.lychee.gd.models.GJMapPack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jooq.lychee.tables.Levels
@@ -12,6 +13,7 @@ import org.jooq.lychee.tables.Users
 import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import org.jooq.*
+import org.jooq.lychee.tables.MapPacks
 import kotlin.io.path.readText
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -84,13 +86,14 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
     data class SearchLevelData(
         val query: String,
-        val type: Int,
+        val type: SearchLevelType,
         val diff: Int?,
         val len: Int?,
         val page: Int,
         val total: Int,
         val uncompleted: Boolean,
         val featured: Boolean,
+        val epic: Boolean,
         val original: Boolean,
         val twoPlayer: Boolean,
         val gameVersion: Int,
@@ -100,6 +103,33 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val customSong: Boolean,
         val completedLevels: List<Int>?,
     )
+
+    enum class SearchLevelType() {
+        SEARCH_STRING, MOST_DOWNLOADED, MOST_LIKED,
+        TRENDING, RECENT, USER_LEVELS, FEATURED, MAGIC, MAP_PACK,
+        AWARDED, FOLLOWED, FRIENDS, SUPER, REPORTED, LIST, SENT;
+
+        companion object {
+            fun fromInt(type: Int) = when (type) {
+                1 -> MOST_DOWNLOADED
+                2 -> MOST_LIKED
+                3 -> TRENDING
+                4 -> RECENT
+                5 -> USER_LEVELS
+                6 -> FEATURED
+                7 -> MAGIC
+                10 -> MAP_PACK
+                11 -> AWARDED
+                12 -> FOLLOWED
+                13 -> FRIENDS
+                16 -> SUPER
+                24 -> REPORTED
+                26 -> LIST
+                27 -> SENT
+                else -> SEARCH_STRING
+            }
+        }
+    }
 
     private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean): SelectQuery<Record> {
         val query = database.dsl.selectQuery()
@@ -128,7 +158,9 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
         query.addConditions(Levels.LEVELS.GAME_VERSION.lessOrEqual(params.gameVersion))
 
-        if (params.featured) {
+        if (params.epic || params.type == SearchLevelType.SUPER) {
+            query.addConditions(Levels.LEVELS.RATING.greaterThan(1))
+        } else if (params.featured || params.type == SearchLevelType.FEATURED) {
             query.addConditions(Levels.LEVELS.RATING.greaterThan(0))
         }
 
@@ -137,12 +169,34 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         }
 
         if (params.query.isNotEmpty()) {
-            val possibleId = params.query.toIntOrNull()
-            query.addConditions(Levels.LEVELS.NAME.like("${params.query}%"))
-                .takeIf { possibleId != null }
-                ?.apply {
-                    or(Levels.LEVELS.LEVEL_ID.equal(possibleId))
+            when (params.type) {
+                SearchLevelType.SEARCH_STRING -> {
+                    val possibleId = params.query.toIntOrNull()
+                    query.addConditions(Levels.LEVELS.NAME.like("${params.query}%"))
+                        .takeIf { possibleId != null }
+                        ?.apply {
+                            or(Levels.LEVELS.LEVEL_ID.equal(possibleId))
+                        }
                 }
+                SearchLevelType.USER_LEVELS -> {
+                    val userId = params.query.toIntOrNull() ?: 0
+                    query.addConditions(Levels.LEVELS.AUTHOR_ID.equal(userId))
+                }
+                SearchLevelType.MAP_PACK -> {
+                    val levels = params.query.split(',')
+                        // matching the behavior of php's int to string by trimming whitespace and then stopping at first invalid
+                        .takeLast(100)
+                        .mapNotNull { s -> s
+                            .trimStart()
+                            .takeWhile { it.isDigit() }
+                            .toIntOrNull()
+                        }
+                    query.addConditions(
+                        Levels.LEVELS.LEVEL_ID.`in`(levels)
+                    )
+                }
+                else -> {}
+            }
         }
 
         if (params.twoPlayer) {
@@ -153,7 +207,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             query.addConditions(Levels.LEVELS.STARS.eq(0))
         }
 
-        if (params.star) {
+        if (params.star || params.type == SearchLevelType.AWARDED) {
             query.addConditions(Levels.LEVELS.STARS.notEqual(0))
         }
 
@@ -178,6 +232,22 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
             val total = 10 // gd is weird with this value, fix to 10 levels
             val offset = params.page * total
+
+            when (params.type) {
+                SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
+                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc())
+                }
+                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS -> {
+                    query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc())
+                }
+                SearchLevelType.MOST_DOWNLOADED -> {
+                    query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
+                }
+                SearchLevelType.MOST_LIKED -> {
+                    query.addOrderBy(Levels.LEVELS.LIKES.desc())
+                }
+                else -> {}
+            }
 
             query.addOffset(offset)
             query.addLimit(total)
@@ -328,5 +398,63 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             epic = levelRecord.epic ?: 0,
             objects = levelRecord.objectCount
         )
+    }
+
+    data class MapPacksResponse(
+        val packs: List<GJMapPack>,
+        val offset: Int,
+        val count: Int,
+    )
+
+    suspend fun getAllMapPacks(): MapPacksResponse {
+        val packRecords = withContext(Dispatchers.IO) {
+            database.dsl.selectFrom(MapPacks.MAP_PACKS).fetch().map {
+                GJMapPack(
+                    packId = it.packId!!,
+                    packName = it.name,
+                    levels = it.levels,
+                    stars = it.stars,
+                    coins = it.coins,
+                    difficulty = it.difficulty,
+                    textColor = it.textColor,
+                    barColor = it.barColor,
+                )
+            }
+        }
+
+        return MapPacksResponse(
+            packs = packRecords,
+            offset = 0,
+            count = packRecords.size
+        )
+    }
+
+    suspend fun getMapPacks(page: Int): MapPacksResponse {
+        val packRecords = withContext(Dispatchers.IO) {
+            database.dsl.selectFrom(MapPacks.MAP_PACKS)
+                .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
+                .offset(page * 10)
+                .limit(10)
+                .fetch()
+                .map {
+                    GJMapPack(
+                        packId = it.packId!!,
+                        packName = it.name,
+                        levels = it.levels,
+                        stars = it.stars,
+                        coins = it.coins,
+                        difficulty = it.difficulty,
+                        textColor = it.textColor,
+                        barColor = it.barColor,
+                    )
+                }
+        }
+
+        val packCount = withContext(Dispatchers.IO) {
+            database.dsl.selectCount().from(MapPacks.MAP_PACKS)
+                .fetchOne()?.value1()
+        } ?: 0
+
+        return MapPacksResponse(packRecords, page * 10, packCount)
     }
 }

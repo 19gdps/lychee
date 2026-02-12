@@ -75,15 +75,18 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
 
     val gameVersion = min(requireNotNull(formParameters["gameVersion"]?.toIntOrNull()), 19)
 
+    val typeParam = requireNotNull(formParameters["type"]?.toIntOrNull())
+
     val params = LevelsService.SearchLevelData(
         query = requireNotNull(formParameters["str"]),
-        type = requireNotNull(formParameters["type"]?.toIntOrNull()),
+        type = LevelsService.SearchLevelType.fromInt(typeParam),
         diff = formParameters["diff"]?.toIntOrNull(),
         len = formParameters["len"]?.toIntOrNull(),
         page = requireNotNull(formParameters["page"]?.toIntOrNull()),
         total = requireNotNull(formParameters["total"]?.toIntOrNull()),
         uncompleted = formParameters["uncompleted"] == "1",
         featured = formParameters["featured"] == "1",
+        epic = formParameters["epic"] == "1",
         original = formParameters["original"] == "1",
         twoPlayer = formParameters["twoPlayer"] == "1",
         gameVersion = gameVersion,
@@ -128,12 +131,40 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
     }
 
     val id = requireNotNull(formParameters["levelID"]?.toIntOrNull())
-    val level = levelsService.downloadLevel(id)
-    if (level == null) {
+    val level = levelsService.downloadLevel(id) ?: return "-1"
+
+    return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+suspend fun listMapPacks(call: RoutingCall, levelsService: LevelsService): String {
+    // page=%i&gameVersion=19&binaryVersion=25&secret=Wmfd2893gb7
+    // page=0&gameVersion=19&isVerify=1&secret=Wmfd2893gb7
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw IllegalArgumentException("invalid secret")
+    }
+
+    val gameVersion = requireNotNull(formParameters["gameVersion"]?.toIntOrNull())
+    if (gameVersion != 19) {
         return "-1"
     }
 
-    return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
+    val page = formParameters["page"]?.toIntOrNull()!!
+    val isVerify = formParameters["isVerify"]?.toIntOrNull() == 1
+
+    val response = if (isVerify)
+        levelsService.getAllMapPacks()
+    else levelsService.getMapPacks(page)
+
+    val packString = response.packs.joinToString("|") { pack ->
+        encodeToGJFormat(pack, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
+    }
+
+    val pageString = "${response.count}:${response.offset}:${response.packs.size}"
+
+    return "$packString#$pageString"
 }
 
 fun Application.configureLevels(levelsService: LevelsService) {
@@ -160,6 +191,13 @@ fun Application.configureLevels(levelsService: LevelsService) {
             try {
                 val level = downloadLevel(call, levelsService)
                 call.respondText(level)
+            } catch (e: IllegalArgumentException) {
+                call.respondText("-1")
+            }
+        }
+        post("/getGJMapPacks.php") {
+            try {
+                call.respondText(listMapPacks(call, levelsService))
             } catch (e: IllegalArgumentException) {
                 call.respondText("-1")
             }

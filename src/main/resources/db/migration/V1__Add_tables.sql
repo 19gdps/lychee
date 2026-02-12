@@ -206,9 +206,18 @@ CREATE TABLE map_packs (
     added TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX map_packs_order_idx ON map_packs(difficulty, added);
+CREATE INDEX map_packs_order_idx ON map_packs(stars ASC, added ASC);
 
-CREATE TYPE action_types AS ENUM('level_update', 'level_reupload', 'level_delete');
+CREATE TYPE action_types AS ENUM(
+    'level_update',
+    'level_edit',
+    'pack_edit',
+    'level_reupload',
+    'level_delete',
+    'self_level_delete',
+    'share_points',
+    'delete_all_shared'
+);
 
 CREATE TABLE actions (
     action_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
@@ -233,8 +242,7 @@ CREATE TABLE auth_attempts (
     timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     type auth_attempt_types NOT NULL,
-    username CITEXT NOT NULL,
-    successful BOOLEAN NOT NULL
+    username CITEXT NOT NULL
 );
 
 CREATE TABLE reupload_songs (

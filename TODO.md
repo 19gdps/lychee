@@ -2,7 +2,6 @@
 
 ## 1.9 Compatibility
 - [ ] Songs
-- [ ] Map packs
 - [ ] Finish search filters (type)
 - [ ] Liking comments/levels
 - [ ] Rating levels
