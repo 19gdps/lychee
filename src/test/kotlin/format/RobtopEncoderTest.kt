@@ -1,5 +1,6 @@
 package dev.xyze.lychee.format
 
+import dev.xyze.lychee.gd.models.GJSong
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.*
 
@@ -41,5 +42,23 @@ internal class RobtopEncoderTest {
     fun testNullableEncode() {
         val encoded = encodeToGJFormat(ExampleNullableObject("baa3", null, "hi"))
         assertEquals(encoded, "1:baa3:3:hi")
+    }
+
+    @Test
+    @ExperimentalSerializationApi
+    fun testSongEncode() {
+        val decoded = encodeToGJFormat(GJSong(
+            id = 1,
+            title = "Chilled 1",
+            artistId = 8,
+            artistName = "Recoil",
+            size = 0.07f,
+            download = "http://audio.ngfiles.com/0/1_newgrounds_consin.mp3",
+            youtube = "",
+            artistYoutube = null,
+            artistApproved = null,
+            priority = null
+        ))
+        assertEquals(decoded, "1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3")
     }
 }

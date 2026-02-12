@@ -2,6 +2,23 @@ package dev.xyze.lychee.gd.models
 
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
+import kotlinx.serialization.descriptors.*
+import kotlinx.serialization.encoding.*
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+internal class UrlEncodedString : KSerializer<String> {
+	override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("dev.xyze.lychee.UrlEncodedString", PrimitiveKind.STRING)
+	override fun serialize(encoder: Encoder, value: String) {
+		val encoded = URLEncoder.encode(value, StandardCharsets.UTF_8.toString())
+		encoder.encodeString(encoded)
+	}
+	override fun deserialize(decoder: Decoder): String {
+		val encoded = decoder.decodeString()
+		return URLDecoder.decode(encoded, StandardCharsets.UTF_8.toString())
+	}
+}
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
@@ -16,5 +33,7 @@ data class GJSong(
 	val artistYoutube: String?,
 	val artistApproved: Boolean?,
 	val priority: Int?,
+
+	@Serializable(with = UrlEncodedString::class)
 	val download: String
 )

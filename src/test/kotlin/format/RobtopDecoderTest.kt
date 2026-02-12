@@ -39,7 +39,7 @@ internal class RobtopDecoderTest {
             artistId = 8,
             artistName = "Recoil",
             size = 0.07f,
-            download = "http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3",
+            download = "http://audio.ngfiles.com/0/1_newgrounds_consin.mp3",
             youtube = "",
             artistYoutube = null,
             artistApproved = null,
