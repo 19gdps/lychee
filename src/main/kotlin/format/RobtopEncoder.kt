@@ -38,17 +38,13 @@ class RobtopEncoder(val options: GJEncoderOptions? = null) : AbstractEncoder() {
     }
 
     override fun beginStructure(descriptor: SerialDescriptor): CompositeEncoder {
-        if (options?.overrideSeparator != null) {
-            separator = options.overrideSeparator
+        separator = if (options?.overrideSeparator != null) {
+            options.overrideSeparator
         } else {
             val definedSeparator = descriptor.annotations
                 .firstNotNullOfOrNull { it as? GJSeparator }
 
-            if (definedSeparator != null) {
-                separator = definedSeparator.value
-            } else {
-                separator = ":"
-            }
+            definedSeparator?.value ?: ":"
         }
 
         return this
@@ -79,7 +75,7 @@ class RobtopEncoder(val options: GJEncoderOptions? = null) : AbstractEncoder() {
         out.append(separator)
     }
 
-    fun buildString() = out.substring(0, out.length - 1)
+    fun buildString(): String = out.substring(0, out.length - separator.length)
 }
 
 @ExperimentalSerializationApi
@@ -91,3 +87,106 @@ fun <T> encodeToGJFormat(serializer: SerializationStrategy<T>, value: T, options
 
 @ExperimentalSerializationApi
 inline fun <reified T> encodeToGJFormat(value: T, options: GJEncoderOptions? = null) = encodeToGJFormat(serializer(), value, options)
+
+data class GJDecoderOptions(
+    val overrideSeparator: String? = null,
+)
+
+@ExperimentalSerializationApi
+class RobtopDecoder(val input: String, val options: GJDecoderOptions? = null) : AbstractDecoder() {
+    var separator = ":"
+    var data = ArrayDeque<String>()
+
+    override val serializersModule: SerializersModule = EmptySerializersModule()
+
+    var mappingCache = HashMap<Int, Int>()
+    var cachedDescriptor: SerialDescriptor? = null
+
+    val requiredNullables = mutableSetOf<Int>()
+    var remainingNull = false
+
+    override fun decodeString() = data.removeFirst()
+    override fun decodeBoolean(): Boolean {
+        val next = data.removeFirst()
+        return !(next == "0" || next == "false")
+    }
+    override fun decodeInt() = data.removeFirst().toInt()
+    override fun decodeFloat() = data.removeFirst().toFloat()
+
+    override fun decodeNotNullMark(): Boolean = !remainingNull
+
+    fun checkNullableValue(): Int? {
+        remainingNull = true
+        return requiredNullables.firstOrNull()
+    }
+
+    private fun buildCache(descriptor: SerialDescriptor) {
+        cachedDescriptor = descriptor
+
+        var decodedIndex = 0
+        for (i in 0..<descriptor.elementsCount) {
+            val overrideIndex = descriptor.getElementAnnotations(i)
+                .firstNotNullOfOrNull { it as? GJIndex }
+
+            if (overrideIndex != null) {
+                decodedIndex = overrideIndex.value
+            } else {
+                decodedIndex++
+            }
+
+            if (descriptor.getElementDescriptor(i).isNullable) {
+                requiredNullables.add(i)
+            }
+
+            mappingCache[decodedIndex] = i
+        }
+    }
+
+    override fun decodeElementIndex(descriptor: SerialDescriptor): Int {
+        var elementIndex: Int? = null
+        while (elementIndex == null) {
+            val index = data.removeFirstOrNull()?.toIntOrNull()
+
+            // if we're at the end of the structure and there's a nullable value remaining,
+            // select them to clear until none remain
+            elementIndex =
+                if (index == null)
+                    checkNullableValue()
+                        ?: return CompositeDecoder.DECODE_DONE
+                else mappingCache[index]
+        }
+
+        requiredNullables.remove(elementIndex)
+
+        return elementIndex
+    }
+
+    override fun beginStructure(descriptor: SerialDescriptor): CompositeDecoder {
+        if (cachedDescriptor != descriptor) {
+            buildCache(descriptor)
+        }
+
+        separator = if (options?.overrideSeparator != null) {
+            options.overrideSeparator
+        } else {
+            val definedSeparator = descriptor.annotations
+                .firstNotNullOfOrNull { it as? GJSeparator }
+
+            definedSeparator?.value ?: ":"
+        }
+
+        data = ArrayDeque(input.split(separator))
+
+        return this
+    }
+}
+
+@ExperimentalSerializationApi
+fun <T> decodeFromGJFormat(input: String, options: GJDecoderOptions? = null, deserializer: DeserializationStrategy<T>): T {
+    val decoder = RobtopDecoder(input, options)
+    return decoder.decodeSerializableValue(deserializer)
+}
+
+@ExperimentalSerializationApi
+inline fun <reified T> decodeFromGJFormat(input: String, options: GJDecoderOptions? = null): T =
+    decodeFromGJFormat(input, options, serializer())

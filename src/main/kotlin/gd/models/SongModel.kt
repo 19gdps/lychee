@@ -5,6 +5,7 @@ import dev.xyze.lychee.format.*
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
+@GJSeparator("~|~")
 data class GJSong(
 	val id: Int,
 	val title: String,
@@ -13,7 +14,7 @@ data class GJSong(
 	val size: Float,
 	val youtube: String?,
 	val artistYoutube: String?,
-	val artistApproved: Boolean,
-	val priority: Int,
+	val artistApproved: Boolean?,
+	val priority: Int?,
 	val download: String
 )
