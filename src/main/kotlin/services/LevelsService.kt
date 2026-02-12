@@ -219,10 +219,11 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             if (params.customSong) {
                 query.addConditions(Levels.LEVELS.SONG_ID.equal(params.audioTrack))
             } else {
-                query.addConditions(Levels.LEVELS.AUDIO_TRACK.equal(params.audioTrack))
+                query.addConditions(Levels.LEVELS.AUDIO_TRACK.equal(params.audioTrack - 1)
+                    .and(Levels.LEVELS.SONG_ID.eq(inline(0))))
             }
         } else if (params.customSong) {
-            query.addConditions(Levels.LEVELS.SONG_ID.notEqual(0))
+            query.addConditions(Levels.LEVELS.SONG_ID.notEqual(inline(0)))
         }
 
         if (!isCount) {
@@ -235,7 +236,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
             when (params.type) {
                 SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
-                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc())
+                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc(), Levels.LEVELS.UPLOAD_DATE.desc())
                 }
                 SearchLevelType.RECENT, SearchLevelType.USER_LEVELS -> {
                     query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc())

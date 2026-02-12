@@ -13,6 +13,8 @@ import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.impl.DSL.*
 import kotlin.math.max
 import dev.xyze.lychee.gd.models.GJUser
+import org.jooq.lychee.enums.BanTypes
+import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
 
@@ -138,11 +140,14 @@ class UsersService(val database: DatabaseManager) {
         val rankField = rowNumber()
             .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
-        val rankFieldNamed = field("GEN_USER_RANKING")
 
         // only keep the device id if it is necessary for the user
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
+
+        val banFilter = if (creators)
+            Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.creator))
+            else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.leaderboard))
 
         val users = withContext(Dispatchers.IO) {
             database.dsl.select(
@@ -163,8 +168,9 @@ class UsersService(val database: DatabaseManager) {
             )
                 .from(Users.USERS)
                 .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
-                .where(orderField.gt(0))
-                .orderBy(rankFieldNamed)
+                .leftOuterJoin(Bans.BANS).on(banFilter)
+                .where(orderField.gt(inline(0)).and(Bans.BANS.USER_ID.isNull()))
+                .orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc())
                 .limit(count)
                 .fetch()
         }
@@ -199,17 +205,17 @@ class UsersService(val database: DatabaseManager) {
         val rankField = rowNumber()
             .over(orderBy(Users.USERS.STARS.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
-        val rankFieldNamed = field("GEN_USER_RANKING")
+        val rankFieldNamed = field("\"GEN_USER_RANKING\"", Int::class.java)
 
         // only keep the device id if it is necessary for the user
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
             .`as`("GEN_USER_KEPT_ID")
-        val deviceIdFieldNamed = field("GEN_USER_KEPT_ID")
+        val deviceIdFieldNamed = field("\"GEN_USER_KEPT_ID\"", String::class.java)
 
         // this is more to avoid repeating ourselves, the alias is necessary for the cte (idk why)
         val accountIdField = Accounts.ACCOUNTS.ACCOUNT_ID.`as`("GEN_USER_ACC_ID")
-        val accountIdFieldNamed = field("GEN_USER_ACC_ID")
+        val accountIdFieldNamed = field("\"GEN_USER_ACC_ID\"", Int::class.java)
 
         val rankExpr = name("r").`as`(database.dsl.select(
             Users.USERS.USER_ID,
@@ -229,6 +235,10 @@ class UsersService(val database: DatabaseManager) {
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .leftOuterJoin(Bans.BANS)
+            .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)
+                .and(Bans.BANS.TYPE.eq(BanTypes.leaderboard)))
+            .where(Bans.BANS.USER_ID.isNull())
         )
 
         val currentExpr = name("c").`as`(
@@ -248,10 +258,12 @@ class UsersService(val database: DatabaseManager) {
                 .where(rankFieldNamed.between(
                     database.dsl
                         .select(rankFieldNamed.sub(countBelow))
-                        .from(currentExpr),
+                        .from(currentExpr)
+                        .asField(),
                     database.dsl
                         .select(rankFieldNamed.add(countAbove))
                         .from(currentExpr)
+                        .asField()
                 ))
                 .orderBy(rankFieldNamed)
                 .fetch()
@@ -279,44 +291,59 @@ class UsersService(val database: DatabaseManager) {
 
     suspend fun getTopWeek(keepId: String?, count: Int): List<GJUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
+        val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
+            .`as`("DEMONS_GAIN")
+        val coinsSumField = sum(UserStatGains.USER_STAT_GAINS.COINS)
+            .`as`("COINS_GAIN")
 
         val rankField = rowNumber()
             // seems like the database isn't aware of the aliased field, but can still order by the aggregate
             .over(orderBy(sumField.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
-        val rankFieldNamed = field("GEN_USER_RANKING")
+        val rankFieldNamed = field("\"GEN_USER_RANKING\"")
 
         // only keep the device id if it is necessary for the user
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
 
         val users = withContext(Dispatchers.IO) {
-            database.dsl.select(
+            val innerQuery = database.dsl.select(
                 sumField,
                 rankField,
 
                 Users.USERS.USER_ID,
                 deviceIdField,
                 Users.USERS.NAME,
-                Users.USERS.DEMONS,
+                demonsSumField,
                 Users.USERS.POINTS,
                 Users.USERS.ICON,
                 Users.USERS.COLOR1,
                 Users.USERS.COLOR2,
                 Users.USERS.ICON_TYPE,
-                Users.USERS.COINS,
+                coinsSumField,
                 Users.USERS.SPECIAL,
-                Accounts.ACCOUNTS.ACCOUNT_ID,
             )
                 .from(UserStatGains.USER_STAT_GAINS)
                 .join(Users.USERS)
                 .on(Users.USERS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID))
-                .leftOuterJoin(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
-                .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP.ge(currentOffsetDateTime().sub(7)))
-                .groupBy(UserStatGains.USER_STAT_GAINS.USER_ID)
+                .leftOuterJoin(Bans.BANS)
+                .on(Bans.BANS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID)
+                    .and(Bans.BANS.TYPE.eq(BanTypes.leaderboard)))
+                .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP
+                    .ge(currentOffsetDateTime().sub(7))
+                    .and(Bans.BANS.USER_ID.isNull()))
+                .groupBy(Users.USERS.USER_ID)
                 .orderBy(rankFieldNamed)
                 .limit(count)
+                .asTable("WEEK_INNER")
+
+            database.dsl.select(
+                asterisk(),
+                Accounts.ACCOUNTS.ACCOUNT_ID
+            )
+                .from(innerQuery)
+                .leftOuterJoin(Accounts.ACCOUNTS)
+                .on(Accounts.ACCOUNTS.USER_ID.eq(innerQuery.field(Users.USERS.USER_ID)))
         }
 
         return users.map { user ->
@@ -324,14 +351,14 @@ class UsersService(val database: DatabaseManager) {
                 userName = user.getValue(Users.USERS.NAME)!!,
                 userId = user.getValue(Users.USERS.USER_ID)!!,
                 stars = user.getValue(sumField)!!.intValueExact(),
-                demons = user.getValue(Users.USERS.DEMONS)!!,
+                demons = user.getValue(demonsSumField)!!.intValueExact(),
                 rank = user.getValue(rankField)!!,
                 deviceId = user.getValue(deviceIdField),
                 creatorPoints = user.getValue(Users.USERS.POINTS)!!,
                 icon = user.getValue(Users.USERS.ICON)!!,
                 color = user.getValue(Users.USERS.COLOR1)!!,
                 color2 = user.getValue(Users.USERS.COLOR2)!!,
-                coins = user.getValue(Users.USERS.COINS)!!,
+                coins = user.getValue(coinsSumField)!!.intValueExact(),
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
