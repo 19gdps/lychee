@@ -17,7 +17,7 @@ args = parser.parse_args()
 postgresql_url = args.postgresql_url
 mysql_url = args.mysql_url
 
-# the servers were hacked in 2017 and caused two users to be permanently deleted
+# the servers were hacked in 2017 and caused some users to be permanently deleted
 deleted_users = (2484, 2482)
 
 def connect_mysql_url(url: str):
@@ -43,7 +43,7 @@ def map_user(user, system_account):
     userID -> users.user_id
     extID -> users.device_id if !isRegistered
     userName -> users.name
-    stars -> users.stars
+    stars -> users.stars AND users.stars_max
     demons -> users.demons
     icon -> users.icon
     color1 -> users.color1
@@ -110,7 +110,7 @@ def map_user(user, system_account):
         user["accBird"], user["accDart"], user["accRobot"], user["accSwing"],
         user["accJetpack"], user["dinfo"], user["sinfo"], int(user["creatorPoints"]),
         user["IP"], last_played, user["diamonds"], user["accSpider"],
-        user["accExplosion"]
+        user["accExplosion"], user["stars"]
     )]
 
     chests = []
@@ -137,6 +137,37 @@ def map_user(user, system_account):
         bans.append((user["userID"], 'creator', system_account, 'ban migrated from gmdprivateserver'))
 
     return users, chests, bans
+
+def map_stat_gain(action):
+    """
+    account -> user_id
+    value -> stars, stars_max
+    value2 -> coins
+    value3 -> demons
+    value4 (user coins) -> ❌
+    value5 (diamonds) -> ❌
+    value6 (moons) -> ❌
+    timestamp -> timestamp
+    """
+    timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
+
+    # the fact that someone did this makes things harder
+    # even if invalid we will try our best
+    invalid_filter = ("1.0E+65", "1.0E+130")
+
+    stars = action["value"]
+    if stars in invalid_filter:
+        stars = 2147483647
+
+    coins = action["value2"]
+    if coins in invalid_filter:
+        coins = 2147483647
+
+    demons = action["value3"]
+    if demons in invalid_filter:
+        demons = 2147483647
+
+    return (action["account"], stars, stars, coins, demons, timestamp)
 
 def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.Connection):
     with mconn.cursor(dictionary=True) as cur:
@@ -168,7 +199,7 @@ def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.
 
     return reupload_user_id, reupload_acc_id
 
-def copy_user_data(pconn: psycopg.Connection, users, chests, bans):
+def copy_user_data(pconn: psycopg.Connection, users, chests, bans, stat_gains):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY users (
@@ -179,7 +210,7 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans):
                 ufo, wave, robot, swing,
                 jetpack, demon_info, star_info, points,
                 stats_ip, stats_updated, diamonds, spider,
-                explosion
+                explosion, stars_max
             ) FROM STDIN""") as copy:
                 for row in users:
                     copy.write_row(row)
@@ -196,18 +227,30 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans):
                 for row in bans:
                     copy.write_row(row)
 
+            with curr.copy("""COPY user_stat_gains
+                (user_id, stars, stars_max, coins, demons, timestamp)
+            FROM STDIN""") as copy:
+                for row in stat_gains:
+                    copy.write_row(row)
+
 def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_user, reupload_id):
     translated_users = 0
+    translated_stat_gains = 0
 
     users = []
     chests = []
     bans = []
+    stat_gains = []
 
     print("fetching users")
 
     with mconn.cursor(dictionary=True) as mysql_cursor:
+        known_users = set()
+
         mysql_cursor.execute("SELECT * FROM users")
         for user in mysql_cursor:
+            known_users.add(user["userID"])
+
             # skip reupload
             if user["userID"] == reupload_user:
                 continue
@@ -219,8 +262,17 @@ def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
 
             translated_users += 1
 
-    print(f"copying {translated_users} users")
-    copy_user_data(pconn, users, chests, bans)
+        mysql_cursor.execute("SELECT * FROM actions WHERE type='9'")
+        for action in mysql_cursor:
+            # according to the records about 400 users were removed. these were likely previously registered users?
+            if action["account"] not in known_users:
+                continue
+
+            stat_gains.append(map_stat_gain(action))
+            translated_stat_gains += 1
+
+    print(f"copying {translated_users} users, {translated_stat_gains} stat gains")
+    copy_user_data(pconn, users, chests, bans, stat_gains)
     return translated_users
 
 def map_account(account, system_account):

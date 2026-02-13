@@ -13,7 +13,7 @@
 - [ ] Moderation functionality (reverting level deletes/updates)
 - [ ] Commands
 - [ ] Import from GMDPrivateServer install
-  - [ ] modactions
-  - [ ] actions (types 1, 2, 6, 8, 9)
+  - [ ] modactions (types 1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 22)
+  - [ ] actions (types 1, 2, 6, 8)
   - ℹ️ quests, blocks, friendreqs, friendships
   - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles

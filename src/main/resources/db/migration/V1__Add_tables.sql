@@ -57,15 +57,18 @@ CREATE INDEX users_stars_order_idx ON users(stars DESC, stats_updated);
 CREATE INDEX users_points_order_idx ON users(points DESC, stats_updated);
 
 CREATE TABLE user_stat_gains (
+    stat_gain_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
+
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     stars INTEGER NOT NULL,
     demons INTEGER NOT NULL,
     coins INTEGER NOT NULL,
     stars_max INTEGER NOT NULL DEFAULT 0,
-    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    PRIMARY KEY (user_id, timestamp)
+    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX user_stat_gains_timestamp_idx ON user_stat_gains(timestamp DESC);
+CREATE INDEX user_stat_gains_user_idx ON user_stat_gains(user_id DESC);
 
 CREATE TABLE accounts (
     account_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
