@@ -369,7 +369,24 @@ def map_token(token):
     token_time = datetime.datetime.fromtimestamp(token["created"], datetime.timezone.utc)
     return (token["accountid"], token["authkey"], token_time, token["ip"])
 
-def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, tokens):
+def map_login_action(action):
+    """
+    ID -> ❌
+    type -> '1' || '6' => successful = false, '2'=> successful = true
+    value -> username
+    timestamp -> timestamp
+    value2 -> ip
+    """
+    successful = False
+    if action["type"] == 2:
+        successful = True
+
+    timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
+    ip = action["value2"].split(",")[0]
+
+    return (successful, action["value"], timestamp, ip)
+
+def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, tokens, logins):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY accounts (
@@ -402,15 +419,23 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
                 for row in tokens:
                     copy.write_row(row)
 
+            with curr.copy("""COPY auth_attempts
+                (successful, username, timestamp, ip)
+            FROM STDIN""") as copy:
+                for row in logins:
+                    copy.write_row(row)
+
 def translate_account_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_acc):
     translated_accounts = 0
     translated_sessions = 0
     translated_tokens = 0
+    translated_logins = 0
 
     accounts = []
     bans = []
     sessions = []
     tokens = []
+    logins = []
 
     known_accounts = set()
 
@@ -459,8 +484,13 @@ def translate_account_data(pconn: psycopg.Connection, mconn: mysql.connector.MyS
             tokens.append(map_token(token))
             translated_tokens += 1
 
-    print(f"copying {translated_accounts} accounts, {translated_sessions} sessions, {translated_tokens} tokens")
-    copy_account_data(pconn, accounts, bans, sessions, tokens)
+        mysql_cursor.execute("SELECT * FROM actions WHERE type IN (1,2,6)")
+        for login in mysql_cursor:
+            logins.append(map_login_action(login))
+            translated_logins += 1
+
+    print(f"copying {translated_accounts} accounts, {translated_sessions} sessions, {translated_tokens} tokens, {translated_logins} login attempts")
+    copy_account_data(pconn, accounts, bans, sessions, tokens, logins)
     return translated_accounts
 
 def map_song(song, is_reupload, system_acc):
@@ -1013,7 +1043,6 @@ def copy_pack_data(pconn: psycopg.Connection, packs):
                 for row in packs:
                     copy.write_row(row)
 
-
 def translate_map_packs(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection):
     print("fetching map packs")
 
@@ -1036,7 +1065,7 @@ def clear_tables(pconn: psycopg.Connection):
             cur.execute("""TRUNCATE TABLE
                 sessions, accounts, reupload_songs, songs, comments, bans, chests,
                 users, levels, tokens, actions, user_stat_gains, level_actions,
-                comment_actions, level_sends, point_shares, map_packs;
+                comment_actions, level_sends, point_shares, map_packs, auth_attempts;
             """)
 
 with psycopg.connect(postgresql_url, row_factory=dict_row) as pconn:

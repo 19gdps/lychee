@@ -14,6 +14,6 @@
 - [ ] Commands
 - [ ] Import from GMDPrivateServer install
   - [ ] modactions (types 1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 22)
-  - [ ] actions (types 1, 2, 6, 8)
+  - [ ] actions (type 8)
   - ℹ️ quests, blocks, friendreqs, friendships
   - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles

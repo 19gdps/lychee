@@ -14,6 +14,7 @@ import org.jooq.impl.DSL.*
 import kotlin.math.max
 import dev.xyze.lychee.gd.models.GJUser
 import org.jooq.lychee.enums.BanTypes
+import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
@@ -406,6 +407,11 @@ class UsersService(val database: DatabaseManager) {
                 trx.dsl().update(Chests.CHESTS)
                     .set(Chests.CHESTS.USER_ID, newId)
                     .where(Chests.CHESTS.USER_ID.eq(oldUserId))
+                    .execute()
+
+                trx.dsl().update(Actions.ACTIONS)
+                    .set(Actions.ACTIONS.BY_USER, newId)
+                    .where(Actions.ACTIONS.BY_USER.eq(oldUserId))
                     .execute()
 
                 // at this point, all ties should be removed

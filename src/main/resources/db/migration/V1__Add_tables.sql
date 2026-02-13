@@ -60,6 +60,7 @@ CREATE TABLE user_stat_gains (
     stat_gain_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
 
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    ip INET,
     stars INTEGER NOT NULL,
     demons INTEGER NOT NULL,
     coins INTEGER NOT NULL,
@@ -212,19 +213,20 @@ CREATE TABLE map_packs (
 CREATE INDEX map_packs_order_idx ON map_packs(stars ASC, added ASC);
 
 CREATE TYPE action_types AS ENUM(
+    'level_rate',
     'level_update',
     'level_edit',
     'pack_edit',
     'level_reupload',
     'level_delete',
-    'self_level_delete',
     'share_points',
-    'delete_all_shared'
+    'clear_shared_points'
 );
 
 CREATE TABLE actions (
     action_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
     by_account INTEGER REFERENCES accounts(account_id) ON DELETE SET NULL,
+    by_user INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
     ip INET,
     timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -237,14 +239,12 @@ CREATE TABLE actions (
 CREATE INDEX actions_type_ip_idx ON actions(ip, type);
 CREATE INDEX actions_type_on_idx ON actions(type, on_id);
 
-CREATE TYPE auth_attempt_types AS ENUM('gjp_check', 'login');
-
 CREATE TABLE auth_attempts (
     auth_attempt_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
     ip INET,
     timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    type auth_attempt_types NOT NULL,
+    successful BOOLEAN NOT NULL,
     username CITEXT NOT NULL
 );
 
