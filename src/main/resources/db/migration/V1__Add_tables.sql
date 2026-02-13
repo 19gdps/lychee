@@ -143,7 +143,6 @@ CREATE TABLE levels (
     song_id INTEGER NOT NULL,
     capacity_string TEXT,
     object_count INTEGER NOT NULL,
-    epic INTEGER NOT NULL DEFAULT 0,
     unlisted BOOLEAN NOT NULL DEFAULT FALSE,
     disable_points BOOLEAN NOT NULL DEFAULT FALSE,
     upload_ip INET,
@@ -216,11 +215,14 @@ CREATE TYPE action_types AS ENUM(
     'level_rate',
     'level_update',
     'level_edit',
-    'pack_edit',
+    'level_publicity',
+    'legacy_pack_edit',
     'level_reupload',
     'level_delete',
-    'share_points',
-    'clear_shared_points'
+    'legacy_level_account',
+    'legacy_share_points',
+    'clear_shared_points',
+    'share_points'
 );
 
 CREATE TABLE actions (

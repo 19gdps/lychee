@@ -5,6 +5,7 @@ import urllib.parse
 import datetime
 import base64
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 # logging.basicConfig(level=logging.DEBUG, format="%(asctime)s %(levelname)s %(message)s")
 # logging.getLogger("psycopg").setLevel(logging.DEBUG)
@@ -1059,6 +1060,150 @@ def translate_map_packs(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
     copy_pack_data(pconn, packs)
     return translated_packs
 
+def map_delete_action(action):
+    """
+    value -> on_id
+    value2 -> by_user
+    timestamp -> timestamp
+
+    type => 'level_delete'
+    """
+    timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
+    return (None, action["value2"], timestamp, 'level_delete', action["value"], None, None)
+
+def map_mod_action(action):
+    """
+    the big one
+
+    account -> by_account
+    timestamp -> timestamp
+    """
+
+    value_dict = None
+    action_type = None
+
+    match action["type"]:
+        case 1:
+            on_id = action["value3"]
+            normalized_difficulty = "na"
+            match action["value"]:
+                case "auto": normalized_difficulty = "auto"
+                case "insane": normalized_difficulty = "insane"
+                case "easy": normalized_difficulty = "easy"
+                case "normal": normalized_difficulty = "normal"
+                case "hard": normalized_difficulty = "hard"
+                case "harder": normalized_difficulty = "harder"
+                case "insane": normalized_difficulty = "insane"
+                case "demon": normalized_difficulty = "demon"
+
+            stars = 0
+            try:
+                stars = int(action["value2"])
+            except:
+                pass
+
+            value_dict = {"stars": stars, "difficulty": normalized_difficulty}
+            action_type = "level_rate"
+        case 2:
+            on_id = action["value3"]
+            value_dict = {"feature": action["value"] == "1"}
+            action_type = "level_rate"
+        case 3: return None
+        case 4:
+            on_id = action["value3"]
+            value_dict = {"epic": action["value"] == "1"}
+            action_type = "level_rate"
+        case 6:
+            on_id = action["value3"]
+            action_type = "level_delete"
+        case 7:
+            on_id = action["value3"]
+            value_dict = action["value"]
+            action_type = "legacy_level_account"
+        case 8:
+            on_id = action["value3"]
+            value_dict = {"name": action["value"]}
+            action_type = "level_edit"
+        case 9:
+            on_id = action["value3"]
+            value_dict = {"password": int(action["value"])}
+            action_type = "level_edit"
+        case 11:
+            if action["value2"] == "0" and action["value4"] == "0" and action["value5"] == 0:
+                action_type = "legacy_share_points"
+                on_id = action["value3"]
+                value_dict = action["value"]
+            else:
+                action_type = "legacy_pack_edit"
+                on_id = -1
+                value_dict = {
+                    "name": action["value"], "levels": action["value2"], "stars": int(action["value3"]),
+                    "coins": int(action["value4"]), "color": action["value5"]
+                }
+        case 12:
+            on_id = action["value3"]
+            value_dict = action["value"] == "1"
+            action_type = "level_publicity"
+        case 13:
+            on_id = action["value3"]
+            value_dict = {"description": gj_b64decode(action["value"])}
+            action_type = "level_edit"
+        case 14:
+            on_id = action["value3"]
+            value_dict = {"give_points": action["value"] == "1"}
+            action_type = "level_edit"
+        case 16:
+            on_id = action["value3"]
+            value_dict = {"song_id": int(action["value"])}
+            action_type = "level_edit"
+        case 22:
+            on_id = action["value3"]
+            action_type = "clear_shared_points"
+        case _:
+            raise Exception(f"unknown action {action}")
+
+    timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
+    return (action["account"], None, timestamp, action_type, on_id, Jsonb(value_dict), None)
+
+def copy_mod_action(pconn: psycopg.Connection, actions):
+    with pconn.transaction():
+        with pconn.cursor() as curr:
+            with curr.copy("""COPY actions (
+                by_account, by_user, timestamp, type, on_id, value1, value2
+            ) FROM STDIN""") as copy:
+                for row in actions:
+                    copy.write_row(row)
+
+
+def translate_actions(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection):
+    print("fetching mod actions")
+
+    actions = []
+    translated_actions = 0
+
+    with mconn.cursor(dictionary=True) as mysql_cursor:
+        mysql_cursor.execute("SELECT * FROM actions WHERE type=8")
+        for action in mysql_cursor:
+            actions.append(map_delete_action(action))
+            translated_actions += 1
+
+        mysql_cursor.execute("SELECT accountID from accounts")
+        accounts_list = {x["accountID"] for x in mysql_cursor}
+
+        mysql_cursor.execute("SELECT * FROM modactions")
+        for action in mysql_cursor:
+            if action["account"] not in accounts_list:
+                action["account"] = None
+
+            maction = map_mod_action(action)
+            if maction:
+                actions.append(maction)
+                translated_actions += 1
+
+    print(f"copying {translated_actions} mod actions")
+    copy_mod_action(pconn, actions)
+    return translated_actions
+
 def clear_tables(pconn: psycopg.Connection):
     with pconn.transaction():
         with pconn.cursor() as cur:
@@ -1080,10 +1225,11 @@ with psycopg.connect(postgresql_url, row_factory=dict_row) as pconn:
         translate_account_data(pconn, mconn, reupload_id)
         translate_song_data(pconn, mconn, reupload_id)
         translate_level_data(pconn, mconn, reupload_id, reupload_user)
-        translate_sends(pconn, mconn)
         translate_comment_data(pconn, mconn, reupload_user)
+        translate_sends(pconn, mconn)
         translate_shares(pconn, mconn)
         translate_map_packs(pconn, mconn)
+        translate_actions(pconn, mconn)
         translate_level_actions_data(pconn, mconn)
 
 print(f"done! ❤️")

@@ -146,8 +146,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING,
                 Levels.LEVELS.PASSWORD, Levels.LEVELS.UPLOAD_DATE, Levels.LEVELS.UPDATE_DATE,
                 Levels.LEVELS.ORIGINAL, Levels.LEVELS.TWO_PLAYER, Levels.LEVELS.SONG_ID,
-                Levels.LEVELS.EPIC, Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON,
-                Levels.LEVELS.DIFFICULTY_AUTO,
+                Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
                 Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
                 Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
                 Songs.SONGS.DOWNLOAD,
@@ -291,6 +290,8 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         for (record in records) {
             // evil db -> record mapping logic
             val chosenDifficulty = record.getValue(Levels.LEVELS.DIFFICULTY)!!
+            val epic = if ((record.getValue(Levels.LEVELS.RATING) ?: 0) >= 2) 1 else 0
+
             val levelData = GJLevel(
                 id = record.getValue(Levels.LEVELS.LEVEL_ID)!!,
                 name = record.getValue(Levels.LEVELS.NAME)!!,
@@ -316,7 +317,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 twoPlayer = record.getValue(Levels.LEVELS.TWO_PLAYER)!!,
                 songId = record.getValue(Levels.LEVELS.SONG_ID)!!,
                 capacityString = null,
-                epic = record.getValue(Levels.LEVELS.EPIC)!!,
+                epic = epic,
                 objects = record.getValue(Levels.LEVELS.OBJECT_COUNT)!!
             )
 
@@ -371,6 +372,8 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val levelData = getLevelData(levelRecord.dataFilename)
 
         // map to gjlevel
+
+        val epic = if ((levelRecord.rating ?: 0) >= 2) 1 else 0
         return GJLevel(
             id = levelRecord.levelId ?: id,
             name = levelRecord.name,
@@ -396,7 +399,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             twoPlayer = levelRecord.twoPlayer,
             songId = levelRecord.songId,
             capacityString = levelRecord.capacityString,
-            epic = levelRecord.epic ?: 0,
+            epic = epic,
             objects = levelRecord.objectCount
         )
     }
