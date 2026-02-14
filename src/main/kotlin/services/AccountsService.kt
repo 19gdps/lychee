@@ -13,11 +13,13 @@ import java.security.MessageDigest
 import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import org.jooq.postgres.extensions.types.Inet
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import java.net.InetAddress
 import kotlin.io.path.*
 import java.time.temporal.ChronoUnit
 import java.time.Instant
 import java.util.Base64
+import kotlin.text.trim
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -31,14 +33,16 @@ private fun generateGJP2(password: String): String {
 }
 
 class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
+    val argon2Encoder: Argon2PasswordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
+    val bcryptEncoder = BCryptPasswordEncoder()
+
     data class AccountPair(val accountId: Int, val userId: Int?)
 
     suspend fun registerAccount(username: String, password: String, email: String): Int? {
-        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
-        val encodedPassword = encoder.encode(password)
+        val encodedPassword = argon2Encoder.encode(password)
 
         val gjp2 = generateGJP2(password)
-        val encodedGJP2 = encoder.encode(gjp2)
+        val encodedGJP2 = argon2Encoder.encode(gjp2)
 
         return withContext(Dispatchers.IO) {
             database.dsl
@@ -131,6 +135,19 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         return 1
     }
 
+    private fun checkPasswordSafe(password: String, encodedPassword: String): Pair<Boolean, Boolean> {
+        val trimmed = encodedPassword.trim()
+
+        val (encoder, shouldUpgrade) = if (trimmed.startsWith("$2y"))
+            Pair(bcryptEncoder, true) else Pair(argon2Encoder, false)
+
+        return try {
+            Pair(encoder.matches(password, trimmed), shouldUpgrade)
+        } catch (_: IllegalArgumentException) {
+            Pair(false, shouldUpgrade)
+        }
+    }
+
     suspend fun checkGJP2(accountId: Int, gjp2: String): AccountPair? {
         val userData = withContext(Dispatchers.IO) {
             database.dsl.select(
@@ -142,17 +159,34 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
                 .fetchOne()
         } ?: return null
 
-        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
-
         val encodedPassword = userData.get(Accounts.ACCOUNTS.GJP2)
-        if (!encoder.matches(gjp2, encodedPassword)) {
+            ?: return null
+
+        val (matches, _) = checkPasswordSafe(gjp2, encodedPassword)
+        if (!matches) {
             return null
         }
 
+        val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         return AccountPair(
-            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
+            accountId,
             userData.getValue(Accounts.ACCOUNTS.USER_ID)
         )
+    }
+
+    suspend fun upgradeAccountPassword(accountId: Int, password: String) {
+        val encodedPassword = argon2Encoder.encode(password)
+
+        val gjp2 = generateGJP2(password)
+        val encodedGJP2 = argon2Encoder.encode(gjp2)
+
+        withContext(Dispatchers.IO) {
+            database.dsl.update(Accounts.ACCOUNTS)
+                .set(Accounts.ACCOUNTS.PASSWORD, encodedPassword)
+                .set(Accounts.ACCOUNTS.GJP2, encodedGJP2)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .execute()
+        }
     }
 
     suspend fun checkLogin(userName: String, password: String): AccountPair? {
@@ -166,15 +200,19 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
                 .fetchOne()
         } ?: return null
 
-        val encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
-
-        val encodedPassword = userData.get(Accounts.ACCOUNTS.PASSWORD)
-        if (!encoder.matches(password, encodedPassword)) {
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.PASSWORD)!!
+        val (matches, shouldUpgrade) = checkPasswordSafe(password, encodedPassword)
+        if (!matches) {
             return null
         }
 
+        val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
+        if (shouldUpgrade) {
+            upgradeAccountPassword(accountId, password)
+        }
+
         return AccountPair(
-            userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
+            accountId,
             userData.getValue(Accounts.ACCOUNTS.USER_ID)
         )
     }
@@ -315,7 +353,7 @@ class AccountsService(val database: DatabaseManager, val saveBaseDir: Path) {
         val tokenGenerator = KeyGenerators.secureRandom(18)
         val tokenBytes = tokenGenerator.generateKey()
 
-        val token = Base64.getEncoder().encodeToString(tokenBytes)
+        val token = Base64.getUrlEncoder().encodeToString(tokenBytes)
 
         withContext(Dispatchers.IO) {
             database.dsl.insertInto(Tokens.TOKENS,
