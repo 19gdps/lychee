@@ -1,25 +1,50 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.FailureResponse
 import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
-import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import kotlinx.serialization.Serializable
+
+fun isApiPath(call: ApplicationCall): Boolean {
+    val path = call.request.path()
+    return path.startsWith("/v2") || path.startsWith("/api")
+}
+
+suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
+    call.respondText(text = "500: $cause", status = HttpStatusCode.InternalServerError)
+    call.application.environment.log.error("500: ${cause.stackTraceToString()}")
+}
 
 fun Application.configureRouting() {
     install(StatusPages) {
+        exception<BadRequestException> { call, cause ->
+            if (isApiPath(call)) {
+                call.respond(FailureResponse(ApiInvalidRequestError()))
+            } else {
+                call.respondText("-1")
+            }
+        }
+
+        exception<IllegalArgumentException> { call, cause ->
+            if (isApiPath(call)) {
+                displayInternalError(call, cause)
+            } else {
+                call.respondText("-1")
+            }
+        }
+
         exception<Throwable> { call, cause ->
-            call.respondText(text = "500: $cause" , status = HttpStatusCode.InternalServerError)
-            call.application.environment.log.error("500: ${cause.stackTraceToString()}")
+            displayInternalError(call, cause)
         }
     }
     routing {
         get("/") {
-            call.respond("meoww :3")
+            call.respond("hello from lychee !! :)")
         }
     }
 }

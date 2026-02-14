@@ -1,6 +1,8 @@
 package dev.xyze.lychee.api.models
 
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -16,12 +18,16 @@ sealed class ApiResponse<out T> {
 @Serializable
 data class SuccessResponse<T> (
     val data: T,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault
     override val success: Boolean = true,
 ) : ApiResponse<T>()
 
 @Serializable
 data class FailureResponse (
     val error: ApiError,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault
     override val success: Boolean = false,
 ) : ApiResponse<Nothing>()
 
