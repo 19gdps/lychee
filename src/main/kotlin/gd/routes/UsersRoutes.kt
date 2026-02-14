@@ -99,12 +99,8 @@ fun Application.configureUsers(usersService: UsersService) {
     routing {
         authenticate("base") {
             post("/updateGJUserScore19.php") {
-                try {
-                    val userId = updateUserScore(call, usersService) ?: -1
-                    call.respondText(userId.toString())
-                } catch (e: IllegalArgumentException) {
-                    call.respondText("-1")
-                }
+                val userId = updateUserScore(call, usersService) ?: -1
+                call.respondText(userId.toString())
             }
         }
         post("/submitGJUserInfo.php") {
@@ -112,18 +108,10 @@ fun Application.configureUsers(usersService: UsersService) {
             call.respondText("-1")
         }
         post("/getGJScores19.php") {
-            try {
-                call.respondText(getScores(call, usersService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(getScores(call, usersService))
         }
         post("/getGJCreators19.php") {
-            try {
-                call.respondText(getTopCreators(call, usersService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(getTopCreators(call, usersService))
         }
     }
 }

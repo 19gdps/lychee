@@ -62,21 +62,11 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
 fun Application.configureComments(commentsService: CommentsService) {
     routing {
         post("/getGJComments19.php") {
-            try {
-                val comments = searchComments(call, commentsService)
-                call.respondText(comments)
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(searchComments(call, commentsService))
         }
         authenticate("base") {
             post("/uploadGJComment19.php") {
-                try {
-                    val resp = uploadComment(call, commentsService)
-                    call.respondText(resp)
-                } catch (e: IllegalArgumentException) {
-                    call.respondText("-1")
-                }
+                call.respondText(uploadComment(call, commentsService))
             }
         }
     }

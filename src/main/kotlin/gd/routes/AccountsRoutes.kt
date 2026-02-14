@@ -131,32 +131,16 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, aut
 fun Application.configureAccounts(accountsService: AccountsService, usersService: UsersService, authService: AuthService) {
     routing {
         post("/accounts/backupGJAccount.php") {
-            try {
-                call.respondText(backupAccount(call, accountsService, authService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(backupAccount(call, accountsService, authService))
         }
         post("/accounts/syncGJAccount.php") {
-            try {
-                call.respondText(syncAccount(call, accountsService, authService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(syncAccount(call, accountsService, authService))
         }
         post("/accounts/loginGJAccount.php") {
-            try {
-                call.respondText(loginAccount(call, accountsService, usersService, authService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(loginAccount(call, accountsService, usersService, authService))
         }
         post("/accounts/registerGJAccount.php") {
-            try {
-                call.respondText(registerAccount(call, accountsService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(registerAccount(call, accountsService))
         }
     }
 }

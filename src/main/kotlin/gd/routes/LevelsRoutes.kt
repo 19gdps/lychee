@@ -171,36 +171,18 @@ fun Application.configureLevels(levelsService: LevelsService) {
     routing {
         authenticate("base") {
             post("/uploadGJLevel19.php") {
-                try {
-                    val levelId = uploadLevel(call, levelsService) ?: -1
-                    call.respondText(levelId.toString())
-                } catch (e: IllegalArgumentException) {
-                    call.respondText("-1")
-                }
+                val levelId = uploadLevel(call, levelsService) ?: -1
+                call.respondText(levelId.toString())
             }
         }
         post("/getGJLevels19.php") {
-            try {
-                val levels = searchLevels(call, levelsService)
-                call.respondText(levels)
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(searchLevels(call, levelsService))
         }
         post("/downloadGJLevel19.php") {
-            try {
-                val level = downloadLevel(call, levelsService)
-                call.respondText(level)
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(downloadLevel(call, levelsService))
         }
         post("/getGJMapPacks.php") {
-            try {
-                call.respondText(listMapPacks(call, levelsService))
-            } catch (e: IllegalArgumentException) {
-                call.respondText("-1")
-            }
+            call.respondText(listMapPacks(call, levelsService))
         }
     }
 }

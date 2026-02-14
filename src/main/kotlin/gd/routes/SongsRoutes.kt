@@ -26,12 +26,7 @@ suspend fun getSongInfo(call: RoutingCall, songsService: SongsService): String {
 fun Application.configureSongs(songsService: SongsService) {
     routing {
         post("/getGJSongInfo.php") {
-            try {
-                call.respondText(getSongInfo(call, songsService))
-            } catch (e: IllegalArgumentException) {
-                e.printStackTrace()
-                call.respondText("-1")
-            }
+            call.respondText(getSongInfo(call, songsService))
         }
     }
 }
