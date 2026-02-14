@@ -2,8 +2,8 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.gd.models.GJComment
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.reactive.awaitFirst
+import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Users
@@ -16,12 +16,10 @@ class CommentsService(val database: DatabaseManager) {
     )
 
     suspend fun getComments(levelId: Int, page: Int): CommentsResponse {
-        val count = withContext(Dispatchers.IO) {
-            database.dsl.selectCount().from(Comments.COMMENTS)
-                .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
-                .and(Comments.COMMENTS.HIDDEN.eq(false))
-                .fetchOne(0, Int::class.java)
-        } ?: 0
+        val count = database.dsl.selectCount().from(Comments.COMMENTS)
+            .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
+            .and(Comments.COMMENTS.HIDDEN.eq(false))
+            .awaitFirst().value1()
 
         if (count == 0) {
             return CommentsResponse(
@@ -31,8 +29,7 @@ class CommentsService(val database: DatabaseManager) {
             )
         }
 
-        val records = withContext(Dispatchers.IO) {
-            database.dsl.select(
+        val records = database.dsl.select(
                 Comments.COMMENTS.BODY,
                 Comments.COMMENTS.AUTHOR_ID,
                 Comments.COMMENTS.LIKES,
@@ -51,8 +48,6 @@ class CommentsService(val database: DatabaseManager) {
             .orderBy(Comments.COMMENTS.TIMESTAMP.desc())
             .limit(10)
             .offset(page * 10)
-            .fetch()
-        }
 
         val comments = mutableListOf<GJComment>()
         val users = mutableMapOf<Int, Triple<Int, String, Int?>>()
@@ -82,12 +77,10 @@ class CommentsService(val database: DatabaseManager) {
     }
 
     suspend fun uploadComment(levelId: Int, authorId: Int, comment: String) {
-        withContext(Dispatchers.IO) {
-            database.dsl.insertInto(Comments.COMMENTS,
-                Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID, Comments.COMMENTS.BODY
-            )
+        database.dsl.insertInto(Comments.COMMENTS,
+            Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID, Comments.COMMENTS.BODY
+        )
             .values(levelId, authorId, comment)
-            .execute()
-        }
+            .awaitSingle()
     }
 }

@@ -2,8 +2,8 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.services.AccountsService.AccountPair
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Sessions
@@ -55,15 +55,13 @@ class AuthService(val database: DatabaseManager) {
     }
 
     suspend fun checkGJP2(accountId: Int, gjp2: String): AccountPair? {
-        val userData = withContext(Dispatchers.IO) {
-            database.dsl.select(
-                Accounts.ACCOUNTS.ACCOUNT_ID,
-                Accounts.ACCOUNTS.USER_ID,
-                Accounts.ACCOUNTS.GJP2
-            ).from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .fetchOne()
-        } ?: return null
+        val userData = database.dsl.select(
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.USER_ID,
+            Accounts.ACCOUNTS.GJP2
+        ).from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitFirstOrNull() ?: return null
 
         val encodedPassword = userData.get(Accounts.ACCOUNTS.GJP2)
             ?: return null
@@ -86,25 +84,21 @@ class AuthService(val database: DatabaseManager) {
         val gjp2 = generateGJP2(password)
         val encodedGJP2 = argon2Encoder.encode(gjp2)
 
-        withContext(Dispatchers.IO) {
-            database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.PASSWORD, encodedPassword)
-                .set(Accounts.ACCOUNTS.GJP2, encodedGJP2)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .execute()
-        }
+        database.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.PASSWORD, encodedPassword)
+            .set(Accounts.ACCOUNTS.GJP2, encodedGJP2)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 
     suspend fun checkLogin(userName: String, password: String): AccountPair? {
-        val userData = withContext(Dispatchers.IO) {
-            database.dsl.select(
-                Accounts.ACCOUNTS.ACCOUNT_ID,
-                Accounts.ACCOUNTS.USER_ID,
-                Accounts.ACCOUNTS.PASSWORD
-            ).from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.NAME.eq(userName))
-                .fetchOne()
-        } ?: return null
+        val userData = database.dsl.select(
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.USER_ID,
+            Accounts.ACCOUNTS.PASSWORD
+        ).from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.NAME.eq(userName))
+            .awaitFirstOrNull() ?: return null
 
         val encodedPassword = userData.get(Accounts.ACCOUNTS.PASSWORD)!!
         val (matches, shouldUpgrade) = checkPasswordSafe(password, encodedPassword)
@@ -129,15 +123,13 @@ class AuthService(val database: DatabaseManager) {
 
         val token = Base64.getUrlEncoder().encodeToString(tokenBytes)
 
-        withContext(Dispatchers.IO) {
-            database.dsl.insertInto(Tokens.TOKENS,
-                Tokens.TOKENS.KEY,
-                Tokens.TOKENS.ACCOUNT_ID,
-                Tokens.TOKENS.ORIGIN_IP
-            )
-                .values(token, accountId, ip)
-                .execute()
-        }
+        database.dsl.insertInto(Tokens.TOKENS,
+            Tokens.TOKENS.KEY,
+            Tokens.TOKENS.ACCOUNT_ID,
+            Tokens.TOKENS.ORIGIN_IP
+        )
+            .values(token, accountId, ip)
+            .awaitSingle()
 
         return token
     }
@@ -148,56 +140,47 @@ class AuthService(val database: DatabaseManager) {
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
     suspend fun checkToken(token: String): AccountPair? {
-        return withContext(Dispatchers.IO) {
-            database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID)
-                .from(Tokens.TOKENS)
-                .join(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
-                .where(Tokens.TOKENS.KEY.eq(token))
-                .fetchOne()?.run { AccountPair(value1()!!, value2()) }
-        }
+        return database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID)
+            .from(Tokens.TOKENS)
+            .join(Accounts.ACCOUNTS)
+            .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
+            .where(Tokens.TOKENS.KEY.eq(token))
+            .awaitFirstOrNull()
+                ?.run { AccountPair(value1()!!, value2()) }
     }
 
     suspend fun clearToken(token: String) {
-        withContext(Dispatchers.IO) {
-            database.dsl.deleteFrom(Tokens.TOKENS)
-                .where(Tokens.TOKENS.KEY.eq(token))
-                .execute()
-        }
+        database.dsl.deleteFrom(Tokens.TOKENS)
+            .where(Tokens.TOKENS.KEY.eq(token))
+            .awaitSingle()
     }
 
     suspend fun clearAllTokens(accountId: Int) {
-        withContext(Dispatchers.IO) {
-            database.dsl.deleteFrom(Tokens.TOKENS)
-                .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
-                .execute()
-        }
+        database.dsl.deleteFrom(Tokens.TOKENS)
+            .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 
     suspend fun checkSession(accountId: Int, ip: InetAddress): Int? {
         val inet = Inet.inet(ip)
 
-        val sessionData = withContext(Dispatchers.IO) {
-            database.dsl.select(Sessions.SESSIONS.CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
-                .join(Accounts.ACCOUNTS)
-                .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.ACCOUNT_ID))
-                .leftOuterJoin(Users.USERS)
-                .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.USER_ID))
-                .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
-                .and(Sessions.SESSIONS.IP.eq(inet))
-                .fetchOne()
-        } ?: return null
+        val sessionData = database.dsl.select(Sessions.SESSIONS.CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
+            .join(Accounts.ACCOUNTS)
+            .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.ACCOUNT_ID))
+            .leftOuterJoin(Users.USERS)
+            .on(Users.USERS.USER_ID.eq(Accounts.ACCOUNTS.USER_ID))
+            .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
+            .and(Sessions.SESSIONS.IP.eq(inet))
+            .awaitFirstOrNull() ?: return null
 
         val session = sessionData.value1() ?: return null
 
         if (ChronoUnit.DAYS.between(session.toInstant(), Instant.now()) > 7L) {
             // clear old session
-            withContext(Dispatchers.IO) {
-                database.dsl.deleteFrom(Sessions.SESSIONS)
-                    .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
-                    .and(Sessions.SESSIONS.IP.eq(inet))
-                    .execute()
-            }
+            database.dsl.deleteFrom(Sessions.SESSIONS)
+                .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
+                .and(Sessions.SESSIONS.IP.eq(inet))
+                .awaitSingle()
             return null
         }
 
@@ -205,16 +188,14 @@ class AuthService(val database: DatabaseManager) {
     }
 
     suspend fun createSession(accountId: Int, ip: InetAddress) {
-        withContext(Dispatchers.IO) {
-            database.dsl.insertInto(Sessions.SESSIONS,
-                Sessions.SESSIONS.ACCOUNT_ID,
-                Sessions.SESSIONS.IP
-            )
-                .values(accountId, Inet.inet(ip))
-                .onConflict()
-                .doUpdate()
-                .set(Sessions.SESSIONS.CREATION, currentOffsetDateTime())
-                .execute()
-        }
+        database.dsl.insertInto(Sessions.SESSIONS,
+            Sessions.SESSIONS.ACCOUNT_ID,
+            Sessions.SESSIONS.IP
+        )
+            .values(accountId, Inet.inet(ip))
+            .onConflict()
+            .doUpdate()
+            .set(Sessions.SESSIONS.CREATION, currentOffsetDateTime())
+            .awaitSingle()
     }
 }

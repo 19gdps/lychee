@@ -5,6 +5,8 @@ import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
@@ -21,7 +23,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 private fun formatDate(time: OffsetDateTime): String {
-    val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss");
+    val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
     return fmt.format(time)
 }
 
@@ -34,40 +36,38 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     )
 
     suspend fun uploadLevel(info: UploadLevelData, authorId: Int, dataFilename: String): Int {
-        return withContext(Dispatchers.IO) {
-            // this probably generates some really large query but that's okay
-            database.dsl.insertInto(Levels.LEVELS,
-                Levels.LEVELS.NAME, Levels.LEVELS.DESCRIPTION, Levels.LEVELS.AUTHOR_ID,
-                Levels.LEVELS.VERSION, Levels.LEVELS.LENGTH, Levels.LEVELS.AUDIO_TRACK,
-                Levels.LEVELS.GAME_VERSION, Levels.LEVELS.AUTO, Levels.LEVELS.PASSWORD,
-                Levels.LEVELS.ORIGINAL, Levels.LEVELS.TWO_PLAYER, Levels.LEVELS.SONG_ID,
-                Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.REPLAY,
-                Levels.LEVELS.CAPACITY_STRING, Levels.LEVELS.DATA_FILENAME
-            ).values(
-                info.name, info.description, authorId, info.version, info.length, info.audioTrack,
-                info.gameVersion, info.auto, info.password, info.original, info.twoPlayer, info.songId,
-                info.objectCount, info.replayString, info.capacityString, dataFilename
-            )
-            .onConflict(Levels.LEVELS.NAME, Levels.LEVELS.AUTHOR_ID)
-            .doUpdate()
-            .set(Levels.LEVELS.DESCRIPTION, info.description)
-            .set(Levels.LEVELS.VERSION, info.version)
-            .set(Levels.LEVELS.LENGTH, info.length)
-            .set(Levels.LEVELS.AUDIO_TRACK, info.audioTrack)
-            .set(Levels.LEVELS.GAME_VERSION, info.gameVersion)
-            .set(Levels.LEVELS.AUTO, info.auto)
-            .set(Levels.LEVELS.PASSWORD, info.password)
-            .set(Levels.LEVELS.ORIGINAL, info.original)
-            .set(Levels.LEVELS.TWO_PLAYER, info.twoPlayer)
-            .set(Levels.LEVELS.SONG_ID, info.songId)
-            .set(Levels.LEVELS.OBJECT_COUNT, info.objectCount)
-            .set(Levels.LEVELS.REPLAY, info.replayString)
-            .set(Levels.LEVELS.CAPACITY_STRING, info.capacityString)
-            .set(Levels.LEVELS.DATA_FILENAME, dataFilename)
-            .set(Levels.LEVELS.UPDATE_DATE, currentOffsetDateTime())
-            .returning(Levels.LEVELS.LEVEL_ID)
-            .fetchSingle().levelId ?: -1
-        }
+        // this probably generates some really large query but that's okay
+        return database.dsl.insertInto(Levels.LEVELS,
+            Levels.LEVELS.NAME, Levels.LEVELS.DESCRIPTION, Levels.LEVELS.AUTHOR_ID,
+            Levels.LEVELS.VERSION, Levels.LEVELS.LENGTH, Levels.LEVELS.AUDIO_TRACK,
+            Levels.LEVELS.GAME_VERSION, Levels.LEVELS.AUTO, Levels.LEVELS.PASSWORD,
+            Levels.LEVELS.ORIGINAL, Levels.LEVELS.TWO_PLAYER, Levels.LEVELS.SONG_ID,
+            Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.REPLAY,
+            Levels.LEVELS.CAPACITY_STRING, Levels.LEVELS.DATA_FILENAME
+        ).values(
+            info.name, info.description, authorId, info.version, info.length, info.audioTrack,
+            info.gameVersion, info.auto, info.password, info.original, info.twoPlayer, info.songId,
+            info.objectCount, info.replayString, info.capacityString, dataFilename
+        )
+        .onConflict(Levels.LEVELS.NAME, Levels.LEVELS.AUTHOR_ID)
+        .doUpdate()
+        .set(Levels.LEVELS.DESCRIPTION, info.description)
+        .set(Levels.LEVELS.VERSION, info.version)
+        .set(Levels.LEVELS.LENGTH, info.length)
+        .set(Levels.LEVELS.AUDIO_TRACK, info.audioTrack)
+        .set(Levels.LEVELS.GAME_VERSION, info.gameVersion)
+        .set(Levels.LEVELS.AUTO, info.auto)
+        .set(Levels.LEVELS.PASSWORD, info.password)
+        .set(Levels.LEVELS.ORIGINAL, info.original)
+        .set(Levels.LEVELS.TWO_PLAYER, info.twoPlayer)
+        .set(Levels.LEVELS.SONG_ID, info.songId)
+        .set(Levels.LEVELS.OBJECT_COUNT, info.objectCount)
+        .set(Levels.LEVELS.REPLAY, info.replayString)
+        .set(Levels.LEVELS.CAPACITY_STRING, info.capacityString)
+        .set(Levels.LEVELS.DATA_FILENAME, dataFilename)
+        .set(Levels.LEVELS.UPDATE_DATE, currentOffsetDateTime())
+        .returning(Levels.LEVELS.LEVEL_ID)
+        .awaitSingle().levelId ?: -1
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -104,7 +104,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val completedLevels: List<Int>?,
     )
 
-    enum class SearchLevelType() {
+    enum class SearchLevelType {
         SEARCH_STRING, MOST_DOWNLOADED, MOST_LIKED,
         TRENDING, RECENT, USER_LEVELS, FEATURED, MAGIC, MAP_PACK,
         AWARDED, FOLLOWED, FRIENDS, SUPER, REPORTED, LIST, SENT;
@@ -264,10 +264,8 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     )
 
     suspend fun searchLevels(params: SearchLevelData): LevelsResponse {
-        val totalCount = withContext(Dispatchers.IO) {
-            val countQuery = buildSearchQuery(params, true)
-            countQuery.fetchOne(0, Int::class.java) ?: 0
-        }
+        val totalCount = buildSearchQuery(params, true)
+            .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
             return LevelsResponse(
@@ -278,10 +276,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             )
         }
 
-        val records = withContext(Dispatchers.IO) {
-            val query = buildSearchQuery(params, false)
-            query.fetch()
-        }
+        val records = buildSearchQuery(params, false)
 
         val levels = mutableListOf<GJLevel>()
         val songs = mutableMapOf<Int, GJSong>()
@@ -365,9 +360,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     }
 
     suspend fun downloadLevel(id: Int): GJLevel? {
-        val levelRecord = withContext(Dispatchers.IO) {
-            database.dsl.selectFrom(Levels.LEVELS).where(Levels.LEVELS.LEVEL_ID.eq(id)).fetchOne()
-        } ?: return null
+        val levelRecord = database.dsl.selectFrom(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(id))
+            .awaitFirstOrNull() ?: return null
+
         val chosenDifficulty = levelRecord.difficulty ?: 0
         val levelData = getLevelData(levelRecord.dataFilename)
 
@@ -410,20 +406,18 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val count: Int,
     )
 
-    suspend fun getAllMapPacks(): MapPacksResponse {
-        val packRecords = withContext(Dispatchers.IO) {
-            database.dsl.selectFrom(MapPacks.MAP_PACKS).fetch().map {
-                GJMapPack(
-                    packId = it.packId!!,
-                    packName = it.name,
-                    levels = it.levels,
-                    stars = it.stars,
-                    coins = it.coins,
-                    difficulty = it.difficulty,
-                    textColor = it.textColor,
-                    barColor = it.barColor,
-                )
-            }
+    fun getAllMapPacks(): MapPacksResponse {
+        val packRecords = database.dsl.selectFrom(MapPacks.MAP_PACKS).map {
+            GJMapPack(
+                packId = it.packId!!,
+                packName = it.name,
+                levels = it.levels,
+                stars = it.stars,
+                coins = it.coins,
+                difficulty = it.difficulty,
+                textColor = it.textColor,
+                barColor = it.barColor,
+            )
         }
 
         return MapPacksResponse(
@@ -434,12 +428,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     }
 
     suspend fun getMapPacks(page: Int): MapPacksResponse {
-        val packRecords = withContext(Dispatchers.IO) {
-            database.dsl.selectFrom(MapPacks.MAP_PACKS)
+        val packRecords = database.dsl.selectFrom(MapPacks.MAP_PACKS)
                 .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
                 .offset(page * 10)
                 .limit(10)
-                .fetch()
                 .map {
                     GJMapPack(
                         packId = it.packId!!,
@@ -452,12 +444,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                         barColor = it.barColor,
                     )
                 }
-        }
 
-        val packCount = withContext(Dispatchers.IO) {
-            database.dsl.selectCount().from(MapPacks.MAP_PACKS)
-                .fetchOne()?.value1()
-        } ?: 0
+        val packCount = database.dsl.selectCount()
+            .from(MapPacks.MAP_PACKS)
+            .awaitSingle().value1()
 
         return MapPacksResponse(packRecords, page * 10, packCount)
     }

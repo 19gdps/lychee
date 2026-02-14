@@ -2,7 +2,10 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import org.jooq.impl.DSL.exists
 import org.jooq.lychee.tables.Accounts
 import java.nio.file.Path
 import kotlin.io.path.*
@@ -16,19 +19,17 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
     suspend fun registerAccount(username: String, password: String, email: String): Int? {
         val (encodedPassword, encodedGJP2) = authService.encodePassword(password)
 
-        return withContext(Dispatchers.IO) {
-            database.dsl
-                .insertInto(
-                    Accounts.ACCOUNTS,
-                    Accounts.ACCOUNTS.NAME,
-                    Accounts.ACCOUNTS.PASSWORD,
-                    Accounts.ACCOUNTS.GJP2,
-                    Accounts.ACCOUNTS.EMAIL
-                )
-                .values(username, encodedPassword, encodedGJP2, email)
-                .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
-                .fetchOne(Accounts.ACCOUNTS.ACCOUNT_ID)
-        }
+        return database.dsl
+            .insertInto(
+                Accounts.ACCOUNTS,
+                Accounts.ACCOUNTS.NAME,
+                Accounts.ACCOUNTS.PASSWORD,
+                Accounts.ACCOUNTS.GJP2,
+                Accounts.ACCOUNTS.EMAIL
+            )
+            .values(username, encodedPassword, encodedGJP2, email)
+            .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
+            .awaitSingle().value1()
     }
 
     suspend fun checkAccountDetails(username: String, password: String, email: String): Int {
@@ -56,11 +57,11 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
             return -6
         }
 
-        val emailExists = withContext(Dispatchers.IO) {
-            database.dsl.fetchExists(
-                database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.EMAIL.eq(email)))
-        }
+        val emailExists = database.dsl.select(exists(
+            database.dsl.selectOne().from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.EMAIL.eq(email))
+        )).awaitSingle().value1()
+
         if (emailExists) {
             return -3
         }
@@ -95,11 +96,11 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
             return -4
         }
 
-        val usernameExists = withContext(Dispatchers.IO) {
-            database.dsl.fetchExists(
-                database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.NAME.eq(userName)))
-        }
+        val usernameExists = database.dsl.select(exists(
+            database.dsl.selectOne().from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.NAME.eq(userName))
+        )).awaitSingle().value1()
+
         if (usernameExists) {
             return -2
         }
@@ -113,44 +114,39 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
      * @return the accountId of the user, or null if none found
      */
     suspend fun accountForUser(userId: Int): Int? {
-        return withContext(Dispatchers.IO) {
-            database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
-                .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.USER_ID.eq(userId))
-                .fetchOne()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
-        }
+        return database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.USER_ID.eq(userId))
+            .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
     }
 
     suspend fun userForAccount(accountId: Int): Int? {
-        return withContext(Dispatchers.IO) {
-            database.dsl.select(Accounts.ACCOUNTS.USER_ID)
-                .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .fetchOne()?.getValue(Accounts.ACCOUNTS.USER_ID)
-        }
+        return database.dsl.select(Accounts.ACCOUNTS.USER_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.USER_ID)
     }
 
     private suspend fun updateBackupFilename(accountId: Int, filename: String) {
-        withContext(Dispatchers.IO) {
-            database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.BACKUP_FILENAME, filename)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .execute()
-        }
+        database.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.BACKUP_FILENAME, filename)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 
     private suspend fun getBackupFilename(accountId: Int): String? {
-        return withContext(Dispatchers.IO) {
-            database.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
-                .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .fetchOne()?.value1()
-        }
+        return database.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitFirstOrNull()?.value1()
     }
 
     private suspend fun deleteBackupData(filename: String) {
         val savePath = saveBaseDir.resolve(filename)
-        savePath.deleteIfExists()
+
+        withContext(Dispatchers.IO) {
+            savePath.deleteIfExists()
+        }
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -187,43 +183,35 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
     }
 
     suspend fun updateAccountUser(accountId: Int, userId: Int) {
-        withContext(Dispatchers.IO) {
-            database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.USER_ID, userId)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .execute()
-        }
+        database.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.USER_ID, userId)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 
     suspend fun checkForOwner(): Boolean {
-        return withContext(Dispatchers.IO) {
-            database.dsl.fetchExists(
-                database.dsl.selectOne()
-                    .from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
-            )
-        }
+        return database.dsl.select(exists(
+            database.dsl.selectOne()
+                .from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
+        )).awaitSingle().value1()
     }
 
     suspend fun promoteAccount(accountId: Int, level: Int) {
-        withContext(Dispatchers.IO) {
-            database.dsl.update(Accounts.ACCOUNTS)
-                .set(Accounts.ACCOUNTS.PERMISSION_LEVEL, level)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .execute()
-        }
+        database.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.PERMISSION_LEVEL, level)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 
     suspend fun getAccountDetails(accountId: Int): AccountDetails? {
-        val info = withContext(Dispatchers.IO) {
-            database.dsl.select(
-                Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
-                Accounts.ACCOUNTS.USER_ID
-            )
-                .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
-                .fetchOne()
-        } ?: return null
+        val info = database.dsl.select(
+            Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
+            Accounts.ACCOUNTS.USER_ID
+        )
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitFirstOrNull() ?: return null
 
         return AccountDetails(
             accountId = info.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,

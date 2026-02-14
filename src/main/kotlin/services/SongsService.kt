@@ -9,11 +9,11 @@ import io.ktor.client.engine.cio.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.forms.submitForm
 import io.ktor.http.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.jooq.lychee.tables.Songs
 import kotlin.time.Clock
@@ -62,27 +62,24 @@ class SongsService(val database: DatabaseManager) {
             return null
         }
 
-        withContext(Dispatchers.IO) {
-            database.dsl.insertInto(Songs.SONGS,
-                Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
-                Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
-                Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE)
-                .values(
-                    possible.id, possible.title, possible.youtube,
-                    possible.size.toBigDecimal(), possible.download, possible.artistId,
-                    possible.artistName, possible.artistYoutube
-                )
-        }
+        database.dsl.insertInto(Songs.SONGS,
+            Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
+            Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
+            Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE)
+            .values(
+                possible.id, possible.title, possible.youtube,
+                possible.size.toBigDecimal(), possible.download, possible.artistId,
+                possible.artistName, possible.artistYoutube
+            )
+            .awaitSingle()
 
         return possible
     }
 
     suspend fun getSong(id: Int): GJSong? {
-        val song = withContext(Dispatchers.IO) {
-            database.dsl.selectFrom(Songs.SONGS)
-                .where(Songs.SONGS.SONG_ID.eq(id))
-                .fetchOne()
-        } ?: return getSongFallback(id)
+        val song = database.dsl.selectFrom(Songs.SONGS)
+            .where(Songs.SONGS.SONG_ID.eq(id))
+            .awaitFirstOrNull() ?: return getSongFallback(id)
 
         return GJSong(
             id = song.songId,
