@@ -26,18 +26,18 @@ class UsersService(val database: DatabaseManager) {
         val userName: String,
     )
 
-    suspend fun getUser(udid: String, username: String?): UserPair? {
+    suspend fun getUser(deviceId: String, username: String?): UserPair? {
         val user = database.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
-            .where(Users.USERS.DEVICE_ID.eq(udid))
+            .where(Users.USERS.DEVICE_ID.eq(deviceId))
             .awaitFirstOrNull()
 
         if (user == null && username != null) {
             val userId = database.dsl
                 .insertInto(Users.USERS, Users.USERS.DEVICE_ID, Users.USERS.NAME)
-                .values(udid, username)
+                .values(deviceId, username)
                 .returning(Users.USERS.USER_ID)
                 .awaitSingle().userId ?: return null
 
