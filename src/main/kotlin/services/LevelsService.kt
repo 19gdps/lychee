@@ -27,6 +27,9 @@ private fun formatDate(time: OffsetDateTime): String {
     return fmt.format(time)
 }
 
+// magic constant by absolute
+const val EPIC_FEATURE_SCORE = 184594917
+
 class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     data class UploadLevelData(
         val name: String, val description: String, val version: Int, val length: Int,
@@ -102,6 +105,8 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val audioTrack: Int?,
         val customSong: Boolean,
         val completedLevels: List<Int>?,
+
+        val currentUser: Int? = null,
     )
 
     enum class SearchLevelType {
@@ -167,19 +172,34 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             query.addConditions(Levels.LEVELS.ORIGINAL.notEqual(0))
         }
 
+        var handleUnlisted = false
         if (params.query.isNotEmpty()) {
             when (params.type) {
                 SearchLevelType.SEARCH_STRING -> {
                     val possibleId = params.query.toIntOrNull()
-                    query.addConditions(Levels.LEVELS.NAME.like("${params.query}%"))
-                        .takeIf { possibleId != null }
-                        ?.apply {
-                            or(Levels.LEVELS.LEVEL_ID.equal(possibleId))
-                        }
+                    if (possibleId != null) {
+                        query.addConditions(Levels.LEVELS.NAME.like("${params.query}%")
+                            .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
+
+                        // show unlisted iff the id matches
+                        query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                            .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
+                            .takeIf { params.currentUser != null }
+                                ?.or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+                        )
+
+                        handleUnlisted = true
+                    } else {
+                        query.addConditions(Levels.LEVELS.NAME.like("${params.query}%"))
+                    }
                 }
                 SearchLevelType.USER_LEVELS -> {
                     val userId = params.query.toIntOrNull() ?: 0
                     query.addConditions(Levels.LEVELS.AUTHOR_ID.equal(userId))
+
+                    if (userId == params.currentUser) {
+                        handleUnlisted = true
+                    }
                 }
                 SearchLevelType.MAP_PACK -> {
                     val levels = params.query.split(',')
@@ -196,6 +216,14 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 }
                 else -> {}
             }
+        }
+
+        if (!handleUnlisted) {
+            // bypass unlisted if it's your own level
+            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                .takeIf { params.currentUser != null }
+                ?.or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+            )
         }
 
         if (params.twoPlayer) {
@@ -286,6 +314,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             // evil db -> record mapping logic
             val chosenDifficulty = record.getValue(Levels.LEVELS.DIFFICULTY)!!
             val epic = if ((record.getValue(Levels.LEVELS.RATING) ?: 0) >= 2) 1 else 0
+            val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else record.getValue(Levels.LEVELS.RATING)!!
 
             val levelData = GJLevel(
                 id = record.getValue(Levels.LEVELS.LEVEL_ID)!!,
@@ -302,7 +331,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 likes = record.getValue(Levels.LEVELS.LIKES)!!,
                 demon = record.getValue(Levels.LEVELS.DIFFICULTY_DEMON)!!,
                 stars = record.getValue(Levels.LEVELS.STARS)!!,
-                featureScore = record.getValue(Levels.LEVELS.RATING)!!,
+                featureScore = featureScore,
                 auto = record.getValue(Levels.LEVELS.DIFFICULTY_AUTO)!!,
                 replay = null,
                 password = record.getValue(Levels.LEVELS.PASSWORD)!!,
@@ -370,6 +399,9 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         // map to gjlevel
 
         val epic = if ((levelRecord.rating ?: 0) >= 2) 1 else 0
+        val featureScore = if (epic > 0) EPIC_FEATURE_SCORE
+            else levelRecord.rating ?: 0
+
         return GJLevel(
             id = levelRecord.levelId ?: id,
             name = levelRecord.name,
@@ -385,7 +417,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             likes = levelRecord.likes ?: 0,
             demon = levelRecord.difficultyDemon ?: false,
             stars = levelRecord.stars ?: 0,
-            featureScore = levelRecord.rating ?: 0,
+            featureScore = featureScore,
             auto = levelRecord.difficultyAuto ?: false,
             replay = levelRecord.replay,
             password = levelRecord.password ?: 0,

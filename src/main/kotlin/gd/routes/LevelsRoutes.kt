@@ -73,6 +73,8 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
         throw IllegalArgumentException("invalid secret")
     }
 
+    val userInfo = call.principal<GJUserPrincipal>()
+
     val gameVersion = min(requireNotNull(formParameters["gameVersion"]?.toIntOrNull()), 19)
 
     val typeParam = requireNotNull(formParameters["type"]?.toIntOrNull())
@@ -98,6 +100,7 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
             ?.removeSurrounding("(", ")")
             ?.split(',')
             ?.mapNotNull { it.toIntOrNull() },
+        currentUser = userInfo?.userId
     )
 
     val levels = levelsService.searchLevels(params)
@@ -175,8 +178,10 @@ fun Application.configureLevels(levelsService: LevelsService) {
                 call.respondText(levelId.toString())
             }
         }
-        post("/getGJLevels19.php") {
-            call.respondText(searchLevels(call, levelsService))
+        authenticate("optional") {
+            post("/getGJLevels19.php") {
+                call.respondText(searchLevels(call, levelsService))
+            }
         }
         post("/downloadGJLevel19.php") {
             call.respondText(downloadLevel(call, levelsService))
