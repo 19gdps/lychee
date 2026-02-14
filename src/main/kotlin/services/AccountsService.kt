@@ -11,6 +11,7 @@ import kotlin.uuid.Uuid
 
 class AccountsService(val authService: AuthService, val database: DatabaseManager, val saveBaseDir: Path) {
     data class AccountPair(val accountId: Int, val userId: Int?)
+    data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
     suspend fun registerAccount(username: String, password: String, email: String): Int? {
         val (encodedPassword, encodedGJP2) = authService.encodePassword(password)
@@ -211,5 +212,23 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
                 .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
                 .execute()
         }
+    }
+
+    suspend fun getAccountDetails(accountId: Int): AccountDetails? {
+        val info = withContext(Dispatchers.IO) {
+            database.dsl.select(
+                Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
+                Accounts.ACCOUNTS.USER_ID
+            )
+                .from(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .fetchOne()
+        } ?: return null
+
+        return AccountDetails(
+            accountId = info.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
+            username = info.getValue(Accounts.ACCOUNTS.NAME)!!,
+            userId = info.getValue(Accounts.ACCOUNTS.USER_ID)
+        )
     }
 }

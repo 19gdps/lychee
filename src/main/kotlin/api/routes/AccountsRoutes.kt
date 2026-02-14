@@ -1,12 +1,15 @@
 package dev.xyze.lychee.api.routes
 
 import dev.xyze.lychee.api.models.*
+import dev.xyze.lychee.plugins.GJAccountPrincipal
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.AuthService
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
 import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
 import kotlinx.serialization.Serializable
@@ -18,6 +21,10 @@ class LoginResponseData(val authkey: String)
 @Serializable
 class LoginRequestData(val username: String, val password: String)
 
+@Serializable
+class MeResponseData(val accountId: Int, val userId: Int?, val username: String) {
+
+}
 fun Application.configureApiAccounts(accountsService: AccountsService, authService: AuthService) {
     routing {
         post("/api/logout") {
@@ -112,20 +119,25 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
             })
         }
         post("/v2/account/login") {
-            val params = call.receiveNullable<LoginRequestData>()
-            if (params == null) {
-                call.respond(ApiInvalidRequestError())
-                return@post
-            }
+            val params = call.receive<LoginRequestData>()
 
-            val (accountId, _) = authService.checkLogin(params.username, params.password) ?: run {
-                call.respond(FailureResponse(ApiInvalidCredentialsError()))
-                return@post
-            }
+            val (accountId, _) = authService.checkLogin(params.username, params.password) ?:
+                return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
             val clientIp = call.request.origin.remoteAddress
             val token = authService.createToken(accountId, clientIp)
             call.respond(SuccessResponse(LoginResponseData(token)))
+        }
+
+        authenticate("api") {
+            get("/v2/account/me") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val details = accountsService.getAccountDetails(account.accountId)!!
+
+                call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username)))
+            }
         }
     }
 }
