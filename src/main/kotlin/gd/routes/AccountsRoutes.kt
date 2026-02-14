@@ -5,6 +5,7 @@ import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
+import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.services.UsersService
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
@@ -37,7 +38,12 @@ suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService)
     return registerAccountInner(userName, password, email, accountsService).toString()
 }
 
-suspend fun loginAccount(call: RoutingCall, accountsService: AccountsService, usersService: UsersService): String {
+suspend fun loginAccount(
+    call: RoutingCall,
+    accountsService: AccountsService,
+    usersService: UsersService,
+    authService: AuthService,
+): String {
     // udid=%s&userName=%s&password=%s&secret=
     val formParameters = call.receiveParameters()
 
@@ -51,7 +57,7 @@ suspend fun loginAccount(call: RoutingCall, accountsService: AccountsService, us
 
     val baseAccount = usersService.getUser(udid, userName)!!
 
-    val (accountId, userId) = accountsService.checkLogin(userName, password)
+    val (accountId, userId) = authService.checkLogin(userName, password)
         ?: return "-1"
 
     if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
@@ -76,7 +82,7 @@ suspend fun loginAccount(call: RoutingCall, accountsService: AccountsService, us
     return "$accountId,$userId"
 }
 
-suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService): String {
+suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, authService: AuthService): String {
     // userName=%s&password=%s&saveData=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -89,7 +95,7 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService): 
     val userName = formParameters["userName"]!!
     val password = formParameters["password"]!!
 
-    val (accountId, _) = accountsService.checkLogin(userName, password) ?:
+    val (accountId, _) = authService.checkLogin(userName, password) ?:
         return "-2"
 
     val saveData = formParameters["saveData"]!!
@@ -103,7 +109,7 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService): 
     return "1"
 }
 
-suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService): String {
+suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, authService: AuthService): String {
     // userName=%s&password=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -116,31 +122,31 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService): St
     val userName = formParameters["userName"]!!
     val password = formParameters["password"]!!
 
-    val (accountId, _) = accountsService.checkLogin(userName, password) ?:
+    val (accountId, _) = authService.checkLogin(userName, password) ?:
         return "-2"
 
     return accountsService.getSaveData(accountId) ?: "-1"
 }
 
-fun Application.configureAccounts(accountsService: AccountsService, usersService: UsersService) {
+fun Application.configureAccounts(accountsService: AccountsService, usersService: UsersService, authService: AuthService) {
     routing {
         post("/accounts/backupGJAccount.php") {
             try {
-                call.respondText(backupAccount(call, accountsService))
+                call.respondText(backupAccount(call, accountsService, authService))
             } catch (e: IllegalArgumentException) {
                 call.respondText("-1")
             }
         }
         post("/accounts/syncGJAccount.php") {
             try {
-                call.respondText(syncAccount(call, accountsService))
+                call.respondText(syncAccount(call, accountsService, authService))
             } catch (e: IllegalArgumentException) {
                 call.respondText("-1")
             }
         }
         post("/accounts/loginGJAccount.php") {
             try {
-                call.respondText(loginAccount(call, accountsService, usersService))
+                call.respondText(loginAccount(call, accountsService, usersService, authService))
             } catch (e: IllegalArgumentException) {
                 call.respondText("-1")
             }

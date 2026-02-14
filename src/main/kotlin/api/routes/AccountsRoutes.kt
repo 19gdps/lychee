@@ -1,16 +1,24 @@
 package dev.xyze.lychee.api.routes
 
+import dev.xyze.lychee.api.models.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
-import dev.xyze.lychee.services.UsersService
+import dev.xyze.lychee.services.AuthService
 import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
+import kotlinx.serialization.Serializable
 import java.net.InetAddress
 
-fun Application.configureApiAccounts(accountsService: AccountsService, usersService: UsersService) {
+@Serializable
+class LoginResponseData(val authkey: String)
+
+@Serializable
+class LoginRequestData(val username: String, val password: String)
+
+fun Application.configureApiAccounts(accountsService: AccountsService, authService: AuthService) {
     routing {
         post("/api/logout") {
             // authkey={}&mode={single|all}
@@ -31,11 +39,11 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
             }
 
             if (mode == "single") {
-                accountsService.clearToken(token)
+                authService.clearToken(token)
             } else {
-                val result = accountsService.checkToken(token)
+                val result = authService.checkToken(token)
                 if (result != null) {
-                    accountsService.clearAllTokens(result.accountId)
+                    authService.clearAllTokens(result.accountId)
                 }
             }
 
@@ -60,7 +68,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
                 return@post
             }
 
-            val (accountId, _) = accountsService.checkLogin(username, password) ?: run {
+            val (accountId, _) = authService.checkLogin(username, password) ?: run {
                 call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Incorrect credentials")
@@ -69,7 +77,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
             }
 
             val clientIp = call.request.origin.remoteAddress
-            val token = accountsService.createToken(accountId, clientIp)
+            val token = authService.createToken(accountId, clientIp)
             call.respond(buildJsonObject {
                     put("success", true)
                     put("message", "Successfully logged in!")
@@ -87,7 +95,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
                 return@post
             }
 
-            val result = accountsService.checkToken(token) ?: run {
+            val result = authService.checkToken(token) ?: run {
                 call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Invalid token")
@@ -96,12 +104,28 @@ fun Application.configureApiAccounts(accountsService: AccountsService, usersServ
             }
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            accountsService.createSession(result.accountId, clientIp)
+            authService.createSession(result.accountId, clientIp)
 
             call.respond(buildJsonObject {
                     put("success", true)
                     put("message", "Session created!")
             })
+        }
+        post("/v2/account/login") {
+            val params = call.receiveNullable<LoginRequestData>()
+            if (params == null) {
+                call.respond(ApiInvalidRequestError())
+                return@post
+            }
+
+            val (accountId, _) = authService.checkLogin(params.username, params.password) ?: run {
+                call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                return@post
+            }
+
+            val clientIp = call.request.origin.remoteAddress
+            val token = authService.createToken(accountId, clientIp)
+            call.respond(SuccessResponse(LoginResponseData(token)))
         }
     }
 }

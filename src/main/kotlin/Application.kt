@@ -24,18 +24,19 @@ fun Application.module() {
     val levelsService = LevelsService(databaseManager, currentDir)
     val usersService = UsersService(databaseManager)
     val commentsService = CommentsService(databaseManager)
-    val accountsService = AccountsService(databaseManager, saveDir)
+    val authService = AuthService(databaseManager)
+    val accountsService = AccountsService(authService, databaseManager, saveDir)
     val songsService = SongsService(databaseManager)
 
     configureSerialization()
     configureRouting()
 
-    configureAuthentication(accountsService, usersService)
+    configureAuthentication(usersService, authService)
     configureLevels(levelsService)
     configureComments(commentsService)
     configureUsers(usersService)
-    configureAccounts(accountsService, usersService)
+    configureAccounts(accountsService, usersService, authService)
     configureSongs(songsService)
 
-    configureApiAccounts(accountsService, usersService)
+    configureApiAccounts(accountsService, authService)
 }

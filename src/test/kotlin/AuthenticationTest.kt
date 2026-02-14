@@ -2,6 +2,7 @@ package dev.xyze.lychee
 
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import dev.xyze.lychee.services.AccountsService
+import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.services.UsersService
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -48,7 +49,7 @@ class AuthenticationTest {
 
     @Test
     fun `device authentication with username overwriting`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
+        val authService = AuthService(dbManager)
         val usersService = UsersService(dbManager)
 
         val deviceId = "test-device"
@@ -57,7 +58,7 @@ class AuthenticationTest {
         assertNotNull(user)
 
         application {
-            configureAuthentication(accountsService, usersService)
+            configureAuthentication(usersService, authService)
         }
 
         routing {
@@ -81,7 +82,8 @@ class AuthenticationTest {
 
     @Test
     fun `attempted device auth with account linked`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
+        val authService = AuthService(dbManager)
+        val accountsService = AccountsService(authService, dbManager, saveDir)
         val usersService = UsersService(dbManager)
 
         val deviceId = "test-device"
@@ -95,7 +97,7 @@ class AuthenticationTest {
         accountsService.updateAccountUser(accountId, user.userId)
 
         application {
-            configureAuthentication(accountsService, usersService)
+            configureAuthentication(usersService, authService)
         }
 
         routing {
@@ -117,7 +119,8 @@ class AuthenticationTest {
 
     @Test
     fun `session auth`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
+        val authService = AuthService(dbManager)
+        val accountsService = AccountsService(authService, dbManager, saveDir)
         val usersService = UsersService(dbManager)
 
         val deviceId = "test-device"
@@ -129,13 +132,13 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        accountsService.createSession(
+        authService.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
         )
 
         application {
-            configureAuthentication(accountsService, usersService)
+            configureAuthentication(usersService, authService)
         }
 
         routing {
@@ -162,7 +165,8 @@ class AuthenticationTest {
 
     @Test
     fun `session auth, mismatched accountId`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
+        val authService = AuthService(dbManager)
+        val accountsService = AccountsService(authService, dbManager, saveDir)
         val usersService = UsersService(dbManager)
 
         val deviceId = "test-device"
@@ -174,7 +178,7 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        accountsService.createSession(
+        authService.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
         )
@@ -183,7 +187,7 @@ class AuthenticationTest {
         assertNotNull(secondaryAccountId)
 
         application {
-            configureAuthentication(accountsService, usersService)
+            configureAuthentication(usersService, authService)
         }
 
         routing {
@@ -210,7 +214,8 @@ class AuthenticationTest {
 
     @Test
     fun `gjp2 auth`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
+        val authService = AuthService(dbManager)
+        val accountsService = AccountsService(authService, dbManager, saveDir)
         val usersService = UsersService(dbManager)
 
         val user = usersService.getUser("test-device", "test-name")
@@ -221,7 +226,7 @@ class AuthenticationTest {
         accountsService.updateAccountUser(accountId, user.userId)
 
         application {
-            configureAuthentication(accountsService, usersService)
+            configureAuthentication(usersService, authService)
         }
 
         routing {
