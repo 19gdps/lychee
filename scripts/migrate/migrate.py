@@ -182,21 +182,21 @@ def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.
 
     with pconn.transaction():
         with pconn.cursor() as cur:
-            cur.execute(t"SELECT 1 FROM accounts WHERE account_id={reupload_acc_id}")
+            cur.execute("SELECT 1 FROM accounts WHERE account_id=%s", (reupload_acc_id,))
             if cur.fetchone():
                 return reupload_user_id, reupload_acc_id
 
-            cur.execute(t"""INSERT INTO accounts
+            cur.execute("""INSERT INTO accounts
                     (account_id, name, password, gjp2, email)
                 OVERRIDING SYSTEM VALUE
                 VALUES
-                    ({reupload_acc_id}, 'Reupload', '', '', '')""")
+                    (%s, 'Reupload', '', '', '')""", (reupload_acc_id,))
 
-            cur.execute(t"""INSERT INTO users
+            cur.execute("""INSERT INTO users
                     (user_id, name, system)
                 OVERRIDING SYSTEM VALUE
                 VALUES
-                    ({reupload_user_id}, 'Reupload', TRUE)""")
+                    (%s, 'Reupload', TRUE)""", (reupload_user_id,))
 
     return reupload_user_id, reupload_acc_id
 
