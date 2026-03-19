@@ -1,5 +1,6 @@
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.flywaydb.core.Flyway
+import org.jooq.meta.jaxb.MatcherTransformType
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -75,6 +76,25 @@ jooq {
                 isKotlinNotNullPojoAttributes = true
                 isKotlinNotNullRecordAttributes = true
             }
+
+            strategy {
+                matchers {
+                    enums {
+                        enum_ {
+                            // we have to specify a lot more data than we actually need
+                            enumClass {
+                                transform = MatcherTransformType.PASCAL
+                                expression = "$0"
+                            }
+                            enumLiteral {
+                                transform = MatcherTransformType.UPPER
+                                expression = "$0"
+                            }
+                        }
+                    }
+                }
+            }
+
 
             target {
                 packageName = "org.jooq.lychee"

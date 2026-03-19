@@ -145,8 +145,8 @@ class UsersService(val database: DatabaseManager) {
             .`when`(keepId, Users.USERS.DEVICE_ID)
 
         val banFilter = if (creators)
-            Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.creator))
-            else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.leaderboard))
+            Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
+            else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
 
         val users = database.dsl.select(
             Users.USERS.USER_ID,
@@ -233,7 +233,7 @@ class UsersService(val database: DatabaseManager) {
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .leftOuterJoin(Bans.BANS)
             .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)
-                .and(Bans.BANS.TYPE.eq(BanTypes.leaderboard)))
+                .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
             .where(Bans.BANS.USER_ID.isNull())
         )
 
@@ -320,7 +320,7 @@ class UsersService(val database: DatabaseManager) {
             .on(Users.USERS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID))
             .leftOuterJoin(Bans.BANS)
             .on(Bans.BANS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID)
-                .and(Bans.BANS.TYPE.eq(BanTypes.leaderboard)))
+                .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
             .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP
                 .ge(currentOffsetDateTime().sub(7))
                 .and(Bans.BANS.USER_ID.isNull()))
