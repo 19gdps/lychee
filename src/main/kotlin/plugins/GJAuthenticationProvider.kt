@@ -11,9 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
-data class GJUserPrincipal(val userId: Int, val accountId: Int?)
+data class GJUserPrincipal(val userId: Int, val accountId: Int?, val permissions: Int)
 
-data class GJAccountPrincipal(val accountId: Int)
+data class GJAccountPrincipal(val accountId: Int, val permissions: Int)
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
     private var usersService = config.usersService!!
@@ -36,7 +36,9 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 // the userid should be present for an ingame user, but good to have the fallback anyways
                 val userId = tokenCheck.userId
                 if (userId != null) {
-                    context.principal(name, GJUserPrincipal(userId, tokenCheck.accountId))
+                    context.principal(name, GJUserPrincipal(
+                        userId, tokenCheck.accountId, tokenCheck.permissionLevel
+                    ))
                     return
                 }
             }
@@ -61,23 +63,25 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                         usersService.updateUsername(result.userId, userName)
                     }
 
-                    principal = GJUserPrincipal(result.userId, null)
+                    principal = GJUserPrincipal(result.userId, null, 0)
                 }
             }
         } else {
             if (gjp2 != null) {
                 val result = authService.checkGJP2(accountId, gjp2)
                 if (result != null && result.userId != null) {
-                    principal = GJUserPrincipal(result.userId, result.accountId)
+                    principal = GJUserPrincipal(result.userId, result.accountId, result.permissionLevel)
                 }
             } else {
                 val clientIp = withContext(Dispatchers.IO) {
                     InetAddress.getByName(call.request.origin.remoteAddress)
                 }
 
-                val userId = authService.checkSession(accountId, clientIp)
-                if (userId != null) {
-                    principal = GJUserPrincipal(userId, accountId)
+                val result = authService.checkSession(accountId, clientIp)
+                if (result != null && result.userId != null) {
+                    principal = GJUserPrincipal(
+                        result.userId, accountId, result.permissionLevel
+                    )
                 }
             }
         }

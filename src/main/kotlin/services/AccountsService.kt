@@ -13,7 +13,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 class AccountsService(val authService: AuthService, val database: DatabaseManager, val saveBaseDir: Path) {
-    data class AccountPair(val accountId: Int, val userId: Int?)
+    data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
     suspend fun registerAccount(username: String, password: String, email: String): Int? {

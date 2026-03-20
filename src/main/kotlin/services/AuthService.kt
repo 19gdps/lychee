@@ -58,7 +58,8 @@ class AuthService(val database: DatabaseManager) {
         val userData = database.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
-            Accounts.ACCOUNTS.GJP2
+            Accounts.ACCOUNTS.GJP2,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL
         ).from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull() ?: return null
@@ -74,7 +75,8 @@ class AuthService(val database: DatabaseManager) {
         val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         return AccountPair(
             accountId,
-            userData.getValue(Accounts.ACCOUNTS.USER_ID)
+            userData.getValue(Accounts.ACCOUNTS.USER_ID),
+            userData.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL)!!
         )
     }
 
@@ -95,7 +97,8 @@ class AuthService(val database: DatabaseManager) {
         val userData = database.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
-            Accounts.ACCOUNTS.PASSWORD
+            Accounts.ACCOUNTS.PASSWORD,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL
         ).from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.NAME.eq(userName))
             .awaitFirstOrNull() ?: return null
@@ -113,7 +116,8 @@ class AuthService(val database: DatabaseManager) {
 
         return AccountPair(
             accountId,
-            userData.getValue(Accounts.ACCOUNTS.USER_ID)
+            userData.getValue(Accounts.ACCOUNTS.USER_ID),
+            userData.getValue(Accounts.ACCOUNTS.USER_ID)!!
         )
     }
 
@@ -140,13 +144,15 @@ class AuthService(val database: DatabaseManager) {
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
     suspend fun checkToken(token: String): AccountPair? {
-        return database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID)
+        return database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL)
             .from(Tokens.TOKENS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
             .where(Tokens.TOKENS.KEY.eq(token))
             .awaitFirstOrNull()
-                ?.run { AccountPair(value1()!!, value2()) }
+                ?.run {
+                    AccountPair(value1()!!, value2(), value3()!!)
+                }
     }
 
     suspend fun clearToken(token: String) {
@@ -161,10 +167,12 @@ class AuthService(val database: DatabaseManager) {
             .awaitSingle()
     }
 
-    suspend fun checkSession(accountId: Int, ip: InetAddress): Int? {
+    suspend fun checkSession(accountId: Int, ip: InetAddress): AccountPair? {
         val inet = Inet.inet(ip)
 
-        val sessionData = database.dsl.select(Sessions.SESSIONS.CREATION, Users.USERS.USER_ID).from(Sessions.SESSIONS)
+        val sessionData = database.dsl.select(
+            Sessions.SESSIONS.CREATION, Users.USERS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL
+        ).from(Sessions.SESSIONS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Sessions.SESSIONS.ACCOUNT_ID))
             .leftOuterJoin(Users.USERS)
@@ -184,7 +192,7 @@ class AuthService(val database: DatabaseManager) {
             return null
         }
 
-        return sessionData.value2()
+        return AccountPair(accountId, sessionData.value2(), sessionData.value3()!!)
     }
 
     suspend fun createSession(accountId: Int, ip: InetAddress) {

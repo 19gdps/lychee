@@ -27,7 +27,7 @@ fun Application.configureAuthentication(
         bearer("api") {
             authenticate { tokenChallenge ->
                 authServiceInst.checkToken(tokenChallenge.token)
-                    ?.run { GJAccountPrincipal(accountId) }
+                    ?.run { GJAccountPrincipal(accountId, permissionLevel) }
             }
         }
     }
