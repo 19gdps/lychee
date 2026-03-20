@@ -2,8 +2,6 @@
 
 ## 1.9 Compatibility
 - [ ] Finish search filters (type)
-- [ ] Liking comments/levels
-- [ ] Rating levels
 - [ ] Delete levels/comments
 
 ## Feature Parity

@@ -197,7 +197,7 @@ CREATE INDEX level_actions_type_idx ON level_actions(level_id, type);
 
 CREATE TABLE comment_actions (
     action_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
-    comment_id INTEGER NOT NULL REFERENCES comments(comment_id) ON DELETE CASCADE,
+    comment_id BIGINT NOT NULL REFERENCES comments(comment_id) ON DELETE CASCADE,
     ip INET,
     user_id INTEGER REFERENCES users(user_id) ON DELETE CASCADE,
     is_like BOOLEAN NOT NULL DEFAULT false,

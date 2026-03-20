@@ -3,7 +3,6 @@ package dev.xyze.lychee
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
-import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.BadRequestException
@@ -24,7 +23,7 @@ suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
 
 fun Application.configureRouting() {
     install(StatusPages) {
-        exception<BadRequestException> { call, cause ->
+        exception<BadRequestException> { call, _ ->
             if (isApiPath(call)) {
                 call.respond(FailureResponse(ApiInvalidRequestError()))
             } else {

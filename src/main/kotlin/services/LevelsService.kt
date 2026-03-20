@@ -2,6 +2,7 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.api.models.LevelRevision
+import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
@@ -20,7 +21,13 @@ import org.jooq.impl.DSL.*
 import org.jooq.*
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.ActionTypes
+import org.jooq.lychee.enums.BanTypes
+import org.jooq.lychee.enums.LevelActionTypes
 import org.jooq.lychee.tables.Actions
+import org.jooq.lychee.tables.Bans
+import org.jooq.lychee.tables.CommentActions
+import org.jooq.lychee.tables.Comments
+import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.MapPacks
 import org.jooq.postgres.extensions.types.Inet
@@ -78,6 +85,15 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     }
 
     suspend fun uploadLevel(info: UploadLevelData, accountId: Int?, authorId: Int, dataFilename: String): Int = database.dsl.transactionCoroutine { trx ->
+        val isBanned = database.dsl.select(exists(
+            database.dsl.selectOne().from(Bans.BANS)
+                .where(Bans.BANS.USER_ID.eq(authorId)
+                    .and(Bans.BANS.TYPE.eq(BanTypes.CREATOR)))
+        )).awaitSingle().value1()
+        if (isBanned) {
+            throw GJError(-1)
+        }
+
         val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
             .from(Levels.LEVELS
                 .innerJoin(LevelData.LEVEL_DATA)
@@ -577,5 +593,182 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             .awaitSingle().value1()
 
         return MapPacksResponse(packRecords, page * 10, packCount)
+    }
+
+    private suspend fun checkLevelExists(levelId: Int): Boolean {
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(Levels.LEVELS)
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .and(Levels.LEVELS.SOFT_DELETED.isNull)
+        )).awaitSingle().value1()
+    }
+
+    private suspend fun hasActionForType(levelId: Int, ip: InetAddress, userId: Int?, type: LevelActionTypes): Boolean {
+        if (!this.checkLevelExists(levelId)) {
+            return true
+        }
+
+        val inet = Inet.inet(ip)
+
+        if (userId != null) {
+            return database.dsl.select(exists(
+                database.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                    .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                    .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                    .and(LevelActions.LEVEL_ACTIONS.USER_ID.eq(userId)
+                        .or(LevelActions.LEVEL_ACTIONS.IP.eq(inet)))
+            )).awaitSingle().value1()
+        }
+
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                .and(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
+        )).awaitSingle().value1()
+    }
+
+    private suspend fun checkCommentExists(commentId: Long): Boolean {
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(Comments.COMMENTS)
+                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+        )).awaitSingle().value1()
+    }
+
+    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?): Boolean {
+        if (!this.checkCommentExists(commentId)) {
+            return true
+        }
+
+        val inet = Inet.inet(ip)
+
+        if (userId != null) {
+            return database.dsl.select(exists(
+                database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                    .and(CommentActions.COMMENT_ACTIONS.USER_ID.eq(userId)
+                        .or(CommentActions.COMMENT_ACTIONS.IP.eq(inet)))
+            )).awaitSingle().value1()
+        }
+
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                .and(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
+        )).awaitSingle().value1()
+    }
+
+    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+        val value = if (isLike) 1 else -1
+
+        database.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, value, LevelActionTypes.LIKE, inet, userId)
+                .awaitSingle()
+
+            trx.dsl().update(Levels.LEVELS)
+                .set(Levels.LEVELS.LIKES, Levels.LEVELS.LIKES.plus(value))
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+        }
+    }
+
+    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, 1, LevelActionTypes.DOWNLOAD, inet, userId)
+                .awaitSingle()
+
+            trx.dsl().update(Levels.LEVELS)
+                .set(Levels.LEVELS.DOWNLOADS, Levels.LEVELS.DOWNLOADS.plus(1))
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+        }
+    }
+
+    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, 1, LevelActionTypes.REPORT, inet, userId)
+                .awaitSingle()
+        }
+    }
+
+    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.insertInto(LevelActions.LEVEL_ACTIONS,
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+            LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+            LevelActions.LEVEL_ACTIONS.USER_ID)
+            .values(levelId, rating, LevelActionTypes.DIFFICULTY, inet, userId)
+            .awaitSingle()
+    }
+
+    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.insertInto(LevelActions.LEVEL_ACTIONS,
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+            LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+            LevelActions.LEVEL_ACTIONS.USER_ID)
+            .values(levelId, rating, LevelActionTypes.STARS, inet, userId)
+            .awaitSingle()
+    }
+
+    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?) {
+        if (this.hasLikedComment(commentId, ip, userId)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(CommentActions.COMMENT_ACTIONS,
+                CommentActions.COMMENT_ACTIONS.COMMENT_ID, CommentActions.COMMENT_ACTIONS.IS_LIKE,
+                CommentActions.COMMENT_ACTIONS.IP, CommentActions.COMMENT_ACTIONS.USER_ID)
+                .values(commentId, isLike, inet, userId)
+                .awaitSingle()
+
+            val value = if (isLike) 1 else -1
+            trx.dsl().update(Comments.COMMENTS)
+                .set(Comments.COMMENTS.LIKES, Comments.COMMENTS.LIKES.plus(value))
+                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+                .awaitSingle()
+        }
     }
 }

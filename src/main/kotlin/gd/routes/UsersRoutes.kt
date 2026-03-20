@@ -14,7 +14,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.text.toIntOrNull
 import kotlin.math.min
 
-suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int? {
+suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int {
     // udid=%s&accountID=%i&userName=%s&stars=%i&demons=%i&icon=%i&color1=%i&color2=%i&iconType=%i&coins=%i&special=%i&gameVersion=%i&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -38,7 +38,7 @@ suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int?
         special = assertGJNonNull(formParameters["special"]?.toIntOrNull()),
     )
 
-    val (user, _) = assertGJNonNull(call.principal<GJUserPrincipal>())
+    val (user, _) = call.principal<GJUserPrincipal>()!!
     usersService.updateScore(user, stats)
 
     return user
@@ -101,7 +101,7 @@ fun Application.configureUsers(usersService: UsersService) {
     routing {
         authenticate("base") {
             post("/updateGJUserScore19.php") {
-                val userId = updateUserScore(call, usersService) ?: -1
+                val userId = updateUserScore(call, usersService)
                 call.respondText(userId.toString())
             }
         }

@@ -145,8 +145,16 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
         throw InvalidGJRequestException()
     }
 
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val level = levelsService.downloadLevel(id) ?: throw GJError(-1)
+
+    levelsService.addLevelDownload(id, clientIp, userInfo?.userId)
 
     return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
 }
@@ -182,6 +190,86 @@ suspend fun listMapPacks(call: RoutingCall, levelsService: LevelsService): Strin
     return "$packString#$pageString"
 }
 
+suspend fun likeItem(call: RoutingCall, levelsService: LevelsService) {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val itemId = assertGJNonNull(formParameters["itemID"]?.toLongOrNull())
+    val liked = formParameters["like"] == "1"
+    val type = assertGJNonNull(formParameters["type"]?.toIntOrNull())
+
+    when (type) {
+        1 -> levelsService.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId)
+        2 -> levelsService.likeComment(itemId, liked, clientIp, userInfo?.userId)
+        else -> throw InvalidGJRequestException()
+    }
+}
+
+suspend fun reportLevel(call: RoutingCall, levelsService: LevelsService) {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+
+    levelsService.addLevelReport(itemId, clientIp, userInfo?.userId)
+}
+
+suspend fun rateLevel(call: RoutingCall, levelsService: LevelsService) {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
+
+    levelsService.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId)
+}
+
+suspend fun rateLevelStars(call: RoutingCall, levelsService: LevelsService) {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
+
+    levelsService.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId)
+}
+
 fun Application.configureLevels(levelsService: LevelsService) {
     routing {
         authenticate("base") {
@@ -194,9 +282,25 @@ fun Application.configureLevels(levelsService: LevelsService) {
             post("/getGJLevels19.php") {
                 call.respondText(searchLevels(call, levelsService))
             }
-        }
-        post("/downloadGJLevel19.php") {
-            call.respondText(downloadLevel(call, levelsService))
+            post("/downloadGJLevel19.php") {
+                call.respondText(downloadLevel(call, levelsService))
+            }
+            post("/likeGJItem.php") {
+                likeItem(call, levelsService)
+                call.respondText("1")
+            }
+            post("/reportGJLevel.php") {
+                reportLevel(call, levelsService)
+                call.respondText("1")
+            }
+            post("/rateGJLevel.php") {
+                rateLevel(call, levelsService)
+                call.respondText("1")
+            }
+            post("/rateGJStars.php") {
+                rateLevelStars(call, levelsService)
+                call.respondText("1")
+            }
         }
         post("/getGJMapPacks.php") {
             call.respondText(listMapPacks(call, levelsService))
