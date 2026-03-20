@@ -6,6 +6,8 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.CommentsService
 import io.ktor.server.plugins.origin
@@ -20,11 +22,11 @@ suspend fun searchComments(call: RoutingCall, commentsService: CommentsService):
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val levelId = formParameters["levelID"]?.toIntOrNull()!!
-    val page = formParameters["page"]?.toIntOrNull()!!
+    val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
 
     val comments = commentsService.getComments(levelId, page)
 
@@ -50,13 +52,13 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val levelId = formParameters["levelID"]?.toIntOrNull()!!
-    val body = formParameters["comment"]!!
+    val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val body = assertGJNonNull(formParameters["comment"])
 
-    val (user, _) = call.principal<GJUserPrincipal>()!!
+    val (user, _) = assertGJNonNull(call.principal<GJUserPrincipal>())
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)

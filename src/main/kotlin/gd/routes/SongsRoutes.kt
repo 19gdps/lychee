@@ -5,6 +5,9 @@ import io.ktor.server.routing.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.services.SongsService
 import kotlinx.serialization.ExperimentalSerializationApi
 
@@ -14,11 +17,11 @@ suspend fun getSongInfo(call: RoutingCall, songsService: SongsService): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val songId = formParameters["songID"]?.toIntOrNull()!!
-    val song = songsService.getSong(songId) ?: return "-1"
+    val songId = assertGJNonNull(formParameters["songID"]?.toIntOrNull())
+    val song = songsService.getSong(songId) ?: throw GJError(-1)
 
     return encodeToGJFormat(song, GJEncoderOptions(overrideSeparator = "~|~"))
 }

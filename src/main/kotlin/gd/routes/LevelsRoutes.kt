@@ -6,6 +6,9 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.LevelsService
 import io.ktor.server.plugins.origin
@@ -29,15 +32,15 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val gameVersion = requireNotNull(formParameters["gameVersion"]?.toIntOrNull())
+    val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
     if (gameVersion != 19) {
         return -1
     }
 
-    val (user, account) = call.principal<GJUserPrincipal>()!!
+    val (user, account) = assertGJNonNull(call.principal<GJUserPrincipal>())
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
@@ -45,24 +48,24 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int {
 
     // nice parsing. lol
     val info = LevelsService.UploadLevelData(
-        name = requireNotNull(formParameters["levelName"]),
-        description = requireNotNull(formParameters["levelDesc"]),
-        version = requireNotNull(formParameters["levelVersion"]?.toIntOrNull()),
-        length = requireNotNull(formParameters["levelLength"]?.toIntOrNull()),
-        audioTrack = requireNotNull(formParameters["audioTrack"]?.toIntOrNull()),
+        name = assertGJNonNull(formParameters["levelName"]),
+        description = assertGJNonNull(formParameters["levelDesc"]),
+        version = assertGJNonNull(formParameters["levelVersion"]?.toIntOrNull()),
+        length = assertGJNonNull(formParameters["levelLength"]?.toIntOrNull()),
+        audioTrack = assertGJNonNull(formParameters["audioTrack"]?.toIntOrNull()),
         gameVersion = gameVersion,
         auto = formParameters["auto"] == "1",
-        password = requireNotNull(formParameters["password"]?.toIntOrNull()),
-        original = requireNotNull(formParameters["original"]?.toIntOrNull()),
+        password = assertGJNonNull(formParameters["password"]?.toIntOrNull()),
+        original = assertGJNonNull(formParameters["original"]?.toIntOrNull()),
         twoPlayer = formParameters["twoPlayer"] == "1",
-        songId = requireNotNull(formParameters["songID"]?.toIntOrNull()),
-        objectCount = requireNotNull(formParameters["objects"]?.toIntOrNull()),
-        replayString = requireNotNull(formParameters["levelReplay"]),
+        songId = assertGJNonNull(formParameters["songID"]?.toIntOrNull()),
+        objectCount = assertGJNonNull(formParameters["objects"]?.toIntOrNull()),
+        replayString = assertGJNonNull(formParameters["levelReplay"]),
         capacityString = formParameters["extraString"],
         uploadIp = clientIp
     )
 
-    val levelPath = levelsService.storeLevelData(requireNotNull(formParameters["levelString"]))
+    val levelPath = levelsService.storeLevelData(assertGJNonNull(formParameters["levelString"]))
 
     return levelsService.uploadLevel(info, account, user, levelPath)
 }
@@ -79,22 +82,22 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
     val userInfo = call.principal<GJUserPrincipal>()
 
-    val gameVersion = min(requireNotNull(formParameters["gameVersion"]?.toIntOrNull()), 19)
+    val gameVersion = min(assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull()), 19)
 
-    val typeParam = requireNotNull(formParameters["type"]?.toIntOrNull())
+    val typeParam = assertGJNonNull(formParameters["type"]?.toIntOrNull())
 
     val params = LevelsService.SearchLevelData(
-        query = requireNotNull(formParameters["str"]),
+        query = assertGJNonNull(formParameters["str"]),
         type = LevelsService.SearchLevelType.fromInt(typeParam),
         diff = formParameters["diff"]?.toIntOrNull(),
         len = formParameters["len"]?.toIntOrNull(),
-        page = requireNotNull(formParameters["page"]?.toIntOrNull()),
-        total = requireNotNull(formParameters["total"]?.toIntOrNull()),
+        page = assertGJNonNull(formParameters["page"]?.toIntOrNull()),
+        total = assertGJNonNull(formParameters["total"]?.toIntOrNull()),
         uncompleted = formParameters["uncompleted"] == "1",
         featured = formParameters["featured"] == "1",
         epic = formParameters["epic"] == "1",
@@ -139,11 +142,11 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val id = requireNotNull(formParameters["levelID"]?.toIntOrNull())
-    val level = levelsService.downloadLevel(id) ?: return "-1"
+    val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val level = levelsService.downloadLevel(id) ?: throw GJError(-1)
 
     return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
 }
@@ -155,15 +158,15 @@ suspend fun listMapPacks(call: RoutingCall, levelsService: LevelsService): Strin
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val gameVersion = requireNotNull(formParameters["gameVersion"]?.toIntOrNull())
+    val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
     if (gameVersion != 19) {
-        return "-1"
+        throw InvalidGJRequestException()
     }
 
-    val page = formParameters["page"]?.toIntOrNull()!!
+    val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
     val isVerify = formParameters["isVerify"]?.toIntOrNull() == 1
 
     val response = if (isVerify)

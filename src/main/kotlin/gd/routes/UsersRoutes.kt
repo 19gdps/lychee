@@ -6,6 +6,8 @@ import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import dev.xyze.lychee.services.UsersService
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -17,26 +19,26 @@ suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int?
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val gameVersion = requireNotNull(formParameters["gameVersion"]?.toIntOrNull())
+    val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
     if (gameVersion != 19) {
-        throw IllegalArgumentException("invalid gameVersion")
+        throw InvalidGJRequestException()
     }
 
     val stats = UsersService.UserStats(
-        stars = formParameters["stars"]?.toIntOrNull()!!,
-        demons = formParameters["demons"]?.toIntOrNull()!!,
-        icon = formParameters["icon"]?.toIntOrNull()!!,
-        color1 = formParameters["color1"]?.toIntOrNull()!!,
-        color2 = formParameters["color2"]?.toIntOrNull()!!,
-        iconType = formParameters["iconType"]?.toIntOrNull()!!,
-        coins = formParameters["coins"]?.toIntOrNull()!!,
-        special = formParameters["special"]?.toIntOrNull()!!,
+        stars = assertGJNonNull(formParameters["stars"]?.toIntOrNull()),
+        demons = assertGJNonNull(formParameters["demons"]?.toIntOrNull()),
+        icon = assertGJNonNull(formParameters["icon"]?.toIntOrNull()),
+        color1 = assertGJNonNull(formParameters["color1"]?.toIntOrNull()),
+        color2 = assertGJNonNull(formParameters["color2"]?.toIntOrNull()),
+        iconType = assertGJNonNull(formParameters["iconType"]?.toIntOrNull()),
+        coins = assertGJNonNull(formParameters["coins"]?.toIntOrNull()),
+        special = assertGJNonNull(formParameters["special"]?.toIntOrNull()),
     )
 
-    val (user, _) = call.principal<GJUserPrincipal>()!!
+    val (user, _) = assertGJNonNull(call.principal<GJUserPrincipal>())
     usersService.updateScore(user, stats)
 
     return user
@@ -48,7 +50,7 @@ suspend fun getTopCreators(call: RoutingCall, usersService: UsersService): Strin
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
     val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
@@ -70,7 +72,7 @@ suspend fun getScores(call: RoutingCall, usersService: UsersService): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
     val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
@@ -81,13 +83,13 @@ suspend fun getScores(call: RoutingCall, usersService: UsersService): String {
         accountId == null || accountId == 0
     }
 
-    val type = formParameters["type"]!!
+    val type = assertGJNonNull(formParameters["type"])
 
     val users = when (type) {
         "top" -> usersService.getTopUsers(false, keepId, count)
         "relative" -> usersService.getRelativeUser(accountId, keepId, count)
         "week" -> usersService.getTopWeek(keepId, count)
-        else -> throw IllegalArgumentException("unknown type")
+        else -> throw InvalidGJRequestException()
     }
 
     return users.joinToString("|") { user ->

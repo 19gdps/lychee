@@ -1,5 +1,8 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
@@ -11,11 +14,11 @@ import dev.xyze.lychee.services.UsersService
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
     val detailsCheck = accountsService.checkAccountDetails(userName, password, email)
     if (detailsCheck < 0) {
-        return detailsCheck
+        throw GJError(detailsCheck)
     }
 
     // promote the first account created to the highest permissions level
-    val accountId = accountsService.registerAccount(userName, password, email)!!
+    val accountId = accountsService.registerAccount(userName, password, email)
     if (!accountsService.checkForOwner()) {
         accountsService.promoteAccount(accountId, 3)
     }
@@ -28,12 +31,12 @@ suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService)
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val userName = formParameters["userName"]!!
-    val password = formParameters["password"]!!
-    val email = formParameters["email"]!!
+    val userName = assertGJNonNull(formParameters["userName"])
+    val password = assertGJNonNull(formParameters["password"])
+    val email = assertGJNonNull(formParameters["email"])
 
     return registerAccountInner(userName, password, email, accountsService).toString()
 }
@@ -48,20 +51,20 @@ suspend fun loginAccount(
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val userName = formParameters["userName"]!!
-    val udid = formParameters["udid"]!!
-    val password = formParameters["password"]!!
+    val userName = assertGJNonNull(formParameters["userName"])
+    val udid = assertGJNonNull(formParameters["udid"])
+    val password = assertGJNonNull(formParameters["password"])
 
     val baseAccount = usersService.getUser(udid, userName)!!
 
     val (accountId, userId) = authService.checkLogin(userName, password)
-        ?: return "-1"
+        ?: throw GJError(-1)
 
     if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
-        return "-10"
+        throw GJError(-10)
     }
 
     if (userId == null) {
@@ -89,19 +92,19 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, a
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val userName = formParameters["userName"]!!
-    val password = formParameters["password"]!!
+    val userName = assertGJNonNull(formParameters["userName"])
+    val password = assertGJNonNull(formParameters["password"])
 
     val (accountId, _) = authService.checkLogin(userName, password) ?:
-        return "-2"
+        throw GJError(-2)
 
-    val saveData = formParameters["saveData"]!!
+    val saveData = assertGJNonNull(formParameters["saveData"])
     val saveMaxSize = 2 shl 25
     if (saveData.length > saveMaxSize) {
-        return "-1"
+        throw GJError(-1)
     }
 
     accountsService.backupSaveData(accountId, saveData)
@@ -116,16 +119,17 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, aut
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
-        throw IllegalArgumentException("invalid secret")
+        throw InvalidGJRequestException()
     }
 
-    val userName = formParameters["userName"]!!
-    val password = formParameters["password"]!!
+    val userName = assertGJNonNull(formParameters["userName"])
+    val password = assertGJNonNull(formParameters["password"])
 
     val (accountId, _) = authService.checkLogin(userName, password) ?:
-        return "-2"
+        throw GJError(-2)
 
-    return accountsService.getSaveData(accountId) ?: "-1"
+    return accountsService.getSaveData(accountId)
+        ?: throw GJError(-1)
 }
 
 fun Application.configureAccounts(accountsService: AccountsService, usersService: UsersService, authService: AuthService) {

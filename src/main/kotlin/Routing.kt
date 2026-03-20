@@ -2,6 +2,8 @@ package dev.xyze.lychee
 
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.FailureResponse
+import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.BadRequestException
@@ -30,12 +32,12 @@ fun Application.configureRouting() {
             }
         }
 
+        exception<GJError> { call, cause ->
+            call.respondText(cause.errorCode.toString())
+        }
+
         exception<IllegalArgumentException> { call, cause ->
-            if (isApiPath(call)) {
-                displayInternalError(call, cause)
-            } else {
-                call.respondText("-1")
-            }
+            displayInternalError(call, cause)
         }
 
         exception<Throwable> { call, cause ->

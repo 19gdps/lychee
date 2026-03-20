@@ -16,7 +16,7 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
     data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
-    suspend fun registerAccount(username: String, password: String, email: String): Int? {
+    suspend fun registerAccount(username: String, password: String, email: String): Int {
         val (encodedPassword, encodedGJP2) = authService.encodePassword(password)
 
         return database.dsl
@@ -29,7 +29,7 @@ class AccountsService(val authService: AuthService, val database: DatabaseManage
             )
             .values(username, encodedPassword, encodedGJP2, email)
             .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
-            .awaitSingle().value1()
+            .awaitSingle().value1()!!
     }
 
     suspend fun checkAccountDetails(username: String, password: String, email: String): Int {
