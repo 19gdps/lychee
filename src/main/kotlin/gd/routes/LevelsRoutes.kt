@@ -8,10 +8,14 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.LevelsService
+import io.ktor.server.plugins.origin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlinx.serialization.ExperimentalSerializationApi
+import java.net.InetAddress
 
-suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int? {
+suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int {
     // udid=%s&accountID=%i&userName=%s&levelID=%i&levelName=%s&levelDesc=%s
     // levelVersion=%i&levelLength=%i&audioTrack=%i&gameVersion=%i&auto=%i&password=%i
     // original=%i&twoPlayer=%i&songID=%i&objects=%i
@@ -33,7 +37,11 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int? {
         return -1
     }
 
-    val (user, _) = call.principal<GJUserPrincipal>()!!
+    val (user, account) = call.principal<GJUserPrincipal>()!!
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
 
     // nice parsing. lol
     val info = LevelsService.UploadLevelData(
@@ -51,11 +59,12 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int? {
         objectCount = requireNotNull(formParameters["objects"]?.toIntOrNull()),
         replayString = requireNotNull(formParameters["levelReplay"]),
         capacityString = formParameters["extraString"],
+        uploadIp = clientIp
     )
 
     val levelPath = levelsService.storeLevelData(requireNotNull(formParameters["levelString"]))
 
-    return levelsService.uploadLevel(info, user, levelPath)
+    return levelsService.uploadLevel(info, account, user, levelPath)
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -174,7 +183,7 @@ fun Application.configureLevels(levelsService: LevelsService) {
     routing {
         authenticate("base") {
             post("/uploadGJLevel19.php") {
-                val levelId = uploadLevel(call, levelsService) ?: -1
+                val levelId = uploadLevel(call, levelsService)
                 call.respondText(levelId.toString())
             }
         }

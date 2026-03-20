@@ -51,3 +51,8 @@ class ApiInvalidRequestError : ApiError()
 @Serializable
 @SerialName("invalid_credentials")
 class ApiInvalidCredentialsError : ApiError()
+
+@Serializable
+@SerialName("unauthorized")
+class ApiUnauthorizedError : ApiError()
+

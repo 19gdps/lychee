@@ -39,4 +39,5 @@ fun Application.module() {
     configureSongs(songsService)
 
     configureApiAccounts(accountsService, authService)
+    configureApiLevels(levelsService)
 }

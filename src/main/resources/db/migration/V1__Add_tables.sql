@@ -119,22 +119,33 @@ CREATE INDEX tokens_account_idx ON tokens(account_id);
 
 CREATE TABLE levels (
     level_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    data_filename TEXT NOT NULL,
-    version INTEGER NOT NULL DEFAULT 1,
     author_id INTEGER NOT NULL REFERENCES users(user_id),
     difficulty INTEGER NOT NULL DEFAULT 0,
     difficulty_auto BOOLEAN NOT NULL DEFAULT FALSE,
     difficulty_demon BOOLEAN NOT NULL DEFAULT FALSE,
     downloads INTEGER NOT NULL DEFAULT 0,
-    audio_track INTEGER NOT NULL,
-    game_version INTEGER NOT NULL,
     likes INTEGER NOT NULL DEFAULT 0,
-    length INTEGER NOT NULL,
     stars INTEGER NOT NULL DEFAULT 0,
     rating INTEGER NOT NULL DEFAULT 0,
     rate_date TIMESTAMP WITH TIME ZONE,
+    unlisted BOOLEAN NOT NULL DEFAULT FALSE,
+    disable_points BOOLEAN NOT NULL DEFAULT FALSE,
+    soft_deleted TIMESTAMP WITH TIME ZONE,
+    upload_ip INET,
+
+    upload_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE level_data (
+    data_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
+    level_id INTEGER NOT NULL REFERENCES levels(level_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    abandoned_since TIMESTAMP WITH TIME ZONE,
+
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    data_filename TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
     replay TEXT,
     password INTEGER NOT NULL DEFAULT 0,
     original INTEGER NOT NULL DEFAULT 0,
@@ -143,13 +154,14 @@ CREATE TABLE levels (
     song_id INTEGER NOT NULL,
     capacity_string TEXT,
     object_count INTEGER NOT NULL,
-    unlisted BOOLEAN NOT NULL DEFAULT FALSE,
-    disable_points BOOLEAN NOT NULL DEFAULT FALSE,
-    upload_ip INET,
-
-    upload_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_date TIMESTAMP WITH TIME ZONE
+    audio_track INTEGER NOT NULL,
+    game_version INTEGER NOT NULL,
+    length INTEGER NOT NULL,
+    upload_ip INET
 );
+
+CREATE UNIQUE INDEX level_data_not_abandoned_idx ON level_data(level_id)
+    WHERE abandoned_since IS NULL;
 
 CREATE TABLE comments (
     comment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,

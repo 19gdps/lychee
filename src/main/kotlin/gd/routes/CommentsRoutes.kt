@@ -8,7 +8,11 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.CommentsService
+import io.ktor.server.plugins.origin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import java.net.InetAddress
 
 @OptIn(ExperimentalSerializationApi::class)
 suspend fun searchComments(call: RoutingCall, commentsService: CommentsService): String {
@@ -54,9 +58,12 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
 
     val (user, _) = call.principal<GJUserPrincipal>()!!
 
-    commentsService.uploadComment(levelId, user, body)
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
 
-    return "1"
+    val response = commentsService.uploadComment(levelId, user, body, clientIp)
+    return response.toString()
 }
 
 fun Application.configureComments(commentsService: CommentsService) {

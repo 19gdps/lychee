@@ -1,6 +1,7 @@
 package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.api.models.LevelRevision
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
@@ -8,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Accounts
@@ -15,12 +18,22 @@ import org.jooq.lychee.tables.Users
 import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import org.jooq.*
+import org.jooq.kotlin.coroutines.transactionCoroutine
+import org.jooq.lychee.enums.ActionTypes
+import org.jooq.lychee.tables.Actions
+import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.MapPacks
+import org.jooq.postgres.extensions.types.Inet
+import java.net.InetAddress
 import kotlin.io.path.readText
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
+import kotlin.io.path.isRegularFile
+import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlin.uuid.toKotlinUuid
 
 private fun formatDate(time: OffsetDateTime): String {
     val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
@@ -35,42 +48,85 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         val name: String, val description: String, val version: Int, val length: Int,
         val audioTrack: Int, val gameVersion: Int, val auto: Boolean, val password: Int,
         val original: Int, val twoPlayer: Boolean, val songId: Int, val objectCount: Int,
-        val replayString: String, val capacityString: String?
+        val replayString: String, val capacityString: String?, val uploadIp: InetAddress,
     )
 
-    suspend fun uploadLevel(info: UploadLevelData, authorId: Int, dataFilename: String): Int {
-        // this probably generates some really large query but that's okay
-        return database.dsl.insertInto(Levels.LEVELS,
-            Levels.LEVELS.NAME, Levels.LEVELS.DESCRIPTION, Levels.LEVELS.AUTHOR_ID,
-            Levels.LEVELS.VERSION, Levels.LEVELS.LENGTH, Levels.LEVELS.AUDIO_TRACK,
-            Levels.LEVELS.GAME_VERSION, Levels.LEVELS.AUTO, Levels.LEVELS.PASSWORD,
-            Levels.LEVELS.ORIGINAL, Levels.LEVELS.TWO_PLAYER, Levels.LEVELS.SONG_ID,
-            Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.REPLAY,
-            Levels.LEVELS.CAPACITY_STRING, Levels.LEVELS.DATA_FILENAME
+    suspend fun createLevelData(info: UploadLevelData, levelId: Int, dataFilename: String): UUID? = database.dsl.transactionCoroutine { trx ->
+        val inet = Inet.inet(info.uploadIp)
+
+        trx.dsl().update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, currentOffsetDateTime())
+            .where(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
+                .and(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId)))
+            .awaitFirstOrNull()
+
+        trx.dsl().insertInto(LevelData.LEVEL_DATA,
+            LevelData.LEVEL_DATA.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+            LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.AUDIO_TRACK,
+            LevelData.LEVEL_DATA.GAME_VERSION, LevelData.LEVEL_DATA.AUTO, LevelData.LEVEL_DATA.PASSWORD,
+            LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
+            LevelData.LEVEL_DATA.OBJECT_COUNT, LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.UPLOAD_IP,
+            LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.DATA_FILENAME
         ).values(
-            info.name, info.description, authorId, info.version, info.length, info.audioTrack,
-            info.gameVersion, info.auto, info.password, info.original, info.twoPlayer, info.songId,
-            info.objectCount, info.replayString, info.capacityString, dataFilename
-        )
-        .onConflict(Levels.LEVELS.NAME, Levels.LEVELS.AUTHOR_ID)
-        .doUpdate()
-        .set(Levels.LEVELS.DESCRIPTION, info.description)
-        .set(Levels.LEVELS.VERSION, info.version)
-        .set(Levels.LEVELS.LENGTH, info.length)
-        .set(Levels.LEVELS.AUDIO_TRACK, info.audioTrack)
-        .set(Levels.LEVELS.GAME_VERSION, info.gameVersion)
-        .set(Levels.LEVELS.AUTO, info.auto)
-        .set(Levels.LEVELS.PASSWORD, info.password)
-        .set(Levels.LEVELS.ORIGINAL, info.original)
-        .set(Levels.LEVELS.TWO_PLAYER, info.twoPlayer)
-        .set(Levels.LEVELS.SONG_ID, info.songId)
-        .set(Levels.LEVELS.OBJECT_COUNT, info.objectCount)
-        .set(Levels.LEVELS.REPLAY, info.replayString)
-        .set(Levels.LEVELS.CAPACITY_STRING, info.capacityString)
-        .set(Levels.LEVELS.DATA_FILENAME, dataFilename)
-        .set(Levels.LEVELS.UPDATE_DATE, currentOffsetDateTime())
-        .returning(Levels.LEVELS.LEVEL_ID)
-        .awaitSingle().levelId ?: -1
+            levelId, info.name, info.description,
+            info.version, info.length, info.audioTrack,
+            info.gameVersion, info.auto, info.password,
+            info.original, info.twoPlayer, info.songId,
+            info.objectCount, info.replayString, inet,
+            info.capacityString, dataFilename
+        ).returning(LevelData.LEVEL_DATA.DATA_ID).awaitSingle().dataId
+    }
+
+    suspend fun uploadLevel(info: UploadLevelData, accountId: Int?, authorId: Int, dataFilename: String): Int = database.dsl.transactionCoroutine { trx ->
+        val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
+            .from(Levels.LEVELS
+                .innerJoin(LevelData.LEVEL_DATA)
+                .on(Levels.LEVELS.LEVEL_ID.eq(LevelData.LEVEL_DATA.LEVEL_ID)
+                    .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull)))
+            .where(Levels.LEVELS.AUTHOR_ID.eq(authorId)
+                .and(LevelData.LEVEL_DATA.NAME.eq(info.name))
+                .and(Levels.LEVELS.SOFT_DELETED.isNull))
+            .orderBy(Levels.LEVELS.UPLOAD_DATE.desc())
+            .awaitFirstOrNull()
+
+        val inet = Inet.inet(info.uploadIp)
+
+        if (possibleLevel != null) {
+            val levelId = possibleLevel.value1()!!
+            val oldDataId = possibleLevel.value2()
+
+            val dataId = createLevelData(info, levelId, dataFilename)
+
+            val actionsDataPre = buildJsonObject {
+                put("data_id", oldDataId.toString())
+            }.toString()
+
+            val actionsDataPost = buildJsonObject {
+                put("data_id", dataId?.toString())
+            }.toString()
+
+            trx.dsl().insertInto(Actions.ACTIONS,
+                Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+                Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
+                Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2
+            ).values(
+                accountId, authorId, inet,
+                ActionTypes.LEVEL_UPDATE, levelId,
+                JSONB.valueOf(actionsDataPre), JSONB.valueOf(actionsDataPost)
+            )
+
+            levelId
+        } else {
+            val levelId = trx.dsl().insertInto(Levels.LEVELS,
+                Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.UPLOAD_IP
+            ).values(authorId, inet)
+                .returning(Levels.LEVELS.LEVEL_ID)
+                .awaitSingle().levelId!!
+
+            createLevelData(info, levelId, dataFilename)
+
+            levelId
+        }
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -145,13 +201,13 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         } else {
             // beautiful fetch query
             query.addSelect(
-                Levels.LEVELS.LEVEL_ID, Levels.LEVELS.NAME, Levels.LEVELS.DESCRIPTION,
-                Levels.LEVELS.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DIFFICULTY,
-                Levels.LEVELS.DOWNLOADS, Levels.LEVELS.AUDIO_TRACK, Levels.LEVELS.GAME_VERSION,
+                Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+                LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DIFFICULTY,
+                Levels.LEVELS.DOWNLOADS, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
                 Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING,
-                Levels.LEVELS.PASSWORD, Levels.LEVELS.UPLOAD_DATE, Levels.LEVELS.UPDATE_DATE,
-                Levels.LEVELS.ORIGINAL, Levels.LEVELS.TWO_PLAYER, Levels.LEVELS.SONG_ID,
-                Levels.LEVELS.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
+                LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
+                LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
+                LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
                 Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
                 Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
                 Songs.SONGS.DOWNLOAD,
@@ -160,7 +216,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             )
         }
 
-        query.addConditions(Levels.LEVELS.GAME_VERSION.lessOrEqual(params.gameVersion))
+        query.addJoin(LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+
+        query.addConditions(LevelData.LEVEL_DATA.GAME_VERSION.lessOrEqual(params.gameVersion))
 
         if (params.epic || params.type == SearchLevelType.SUPER) {
             query.addConditions(Levels.LEVELS.RATING.greaterThan(1))
@@ -169,7 +228,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         }
 
         if (params.original) {
-            query.addConditions(Levels.LEVELS.ORIGINAL.notEqual(0))
+            query.addConditions(LevelData.LEVEL_DATA.ORIGINAL.notEqual(0))
         }
 
         var handleUnlisted = false
@@ -178,7 +237,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 SearchLevelType.SEARCH_STRING -> {
                     val possibleId = params.query.toIntOrNull()
                     if (possibleId != null) {
-                        query.addConditions(Levels.LEVELS.NAME.like("${params.query}%")
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.like("${params.query}%")
                             .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
                         // show unlisted iff the id matches
@@ -190,7 +249,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
                         handleUnlisted = true
                     } else {
-                        query.addConditions(Levels.LEVELS.NAME.like("${params.query}%"))
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.like("${params.query}%"))
                     }
                 }
                 SearchLevelType.USER_LEVELS -> {
@@ -226,8 +285,10 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             )
         }
 
+        query.addConditions(Levels.LEVELS.SOFT_DELETED.isNull)
+
         if (params.twoPlayer) {
-            query.addConditions(Levels.LEVELS.TWO_PLAYER.eq(true))
+            query.addConditions(LevelData.LEVEL_DATA.TWO_PLAYER.eq(true))
         }
 
         if (params.noStar) {
@@ -244,17 +305,17 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
         if (params.audioTrack != null) {
             if (params.customSong) {
-                query.addConditions(Levels.LEVELS.SONG_ID.equal(params.audioTrack))
+                query.addConditions(LevelData.LEVEL_DATA.SONG_ID.equal(params.audioTrack))
             } else {
-                query.addConditions(Levels.LEVELS.AUDIO_TRACK.equal(params.audioTrack - 1)
-                    .and(Levels.LEVELS.SONG_ID.eq(inline(0))))
+                query.addConditions(LevelData.LEVEL_DATA.AUDIO_TRACK.equal(params.audioTrack - 1)
+                    .and(LevelData.LEVEL_DATA.SONG_ID.eq(inline(0))))
             }
         } else if (params.customSong) {
-            query.addConditions(Levels.LEVELS.SONG_ID.notEqual(inline(0)))
+            query.addConditions(LevelData.LEVEL_DATA.SONG_ID.notEqual(inline(0)))
         }
 
         if (!isCount) {
-            query.addJoin(Songs.SONGS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.SONG_ID.eq(Songs.SONGS.SONG_ID))
+            query.addJoin(Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(Songs.SONGS.SONG_ID))
             query.addJoin(Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Accounts.ACCOUNTS.USER_ID))
             query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
 
@@ -287,7 +348,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
     data class LevelsResponse(
         val levels: List<GJLevel>,
         val songs: List<GJSong>,
-        val users: List<Triple<Int, String, Int?>>,
+        val users: List<Triple<Int, String, Int>>,
         val count: Int,
     )
 
@@ -308,41 +369,42 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
         val levels = mutableListOf<GJLevel>()
         val songs = mutableMapOf<Int, GJSong>()
-        val users = mutableMapOf<Int, Triple<Int, String, Int?>>()
+        val users = mutableMapOf<Int, Triple<Int, String, Int>>()
 
         for (record in records) {
             // evil db -> record mapping logic
-            val chosenDifficulty = record.getValue(Levels.LEVELS.DIFFICULTY)!!
-            val epic = if ((record.getValue(Levels.LEVELS.RATING) ?: 0) >= 2) 1 else 0
-            val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else record.getValue(Levels.LEVELS.RATING)!!
+            val baseRating = record.get(Levels.LEVELS.RATING) ?: 0
+            val chosenDifficulty = record.get(Levels.LEVELS.DIFFICULTY)!!
+            val epic = if (baseRating >= 2) 1 else 0
+            val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else baseRating
 
             val levelData = GJLevel(
-                id = record.getValue(Levels.LEVELS.LEVEL_ID)!!,
-                name = record.getValue(Levels.LEVELS.NAME)!!,
-                description = record.getValue(Levels.LEVELS.DESCRIPTION)!!,
+                id = record.get(Levels.LEVELS.LEVEL_ID)!!,
+                name = record.get(LevelData.LEVEL_DATA.NAME)!!,
+                description = record.get(LevelData.LEVEL_DATA.DESCRIPTION)!!,
                 levelData = null,
-                version = record.getValue(Levels.LEVELS.VERSION)!!,
-                authorId = record.getValue(Levels.LEVELS.AUTHOR_ID)!!,
+                version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
+                authorId = record.get(Levels.LEVELS.AUTHOR_ID)!!,
                 difficultyCount = 10,
                 difficultySum = chosenDifficulty * 10,
-                downloads = record.getValue(Levels.LEVELS.DOWNLOADS)!!,
-                audioTrack = record.getValue(Levels.LEVELS.AUDIO_TRACK)!!,
-                gameVersion = record.getValue(Levels.LEVELS.GAME_VERSION)!!,
-                likes = record.getValue(Levels.LEVELS.LIKES)!!,
-                demon = record.getValue(Levels.LEVELS.DIFFICULTY_DEMON)!!,
-                stars = record.getValue(Levels.LEVELS.STARS)!!,
+                downloads = record.get(Levels.LEVELS.DOWNLOADS)!!,
+                audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
+                gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
+                likes = record.get(Levels.LEVELS.LIKES)!!,
+                demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
+                stars = record.get(Levels.LEVELS.STARS)!!,
                 featureScore = featureScore,
-                auto = record.getValue(Levels.LEVELS.DIFFICULTY_AUTO)!!,
+                auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
                 replay = null,
-                password = record.getValue(Levels.LEVELS.PASSWORD)!!,
-                uploadDate = record.getValue(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
-                updateDate = record.getValue(Levels.LEVELS.UPDATE_DATE)?.let { formatDate(it) },
-                originalId = record.getValue(Levels.LEVELS.ORIGINAL)!!,
-                twoPlayer = record.getValue(Levels.LEVELS.TWO_PLAYER)!!,
-                songId = record.getValue(Levels.LEVELS.SONG_ID)!!,
+                password = record.get(LevelData.LEVEL_DATA.PASSWORD)!!,
+                uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
+                updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
+                originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
+                twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
+                songId = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
                 capacityString = null,
                 epic = epic,
-                objects = record.getValue(Levels.LEVELS.OBJECT_COUNT)!!
+                objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
             )
 
             levels.add(levelData)
@@ -366,7 +428,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             }
 
             if (!users.contains(levelData.authorId)) {
-                val accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
+                val accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID) ?: 0
                 val userName = record.getValue(Users.USERS.NAME)!!
 
                 users[levelData.authorId] = Triple(levelData.authorId, userName, accountId)
@@ -381,54 +443,87 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         )
     }
 
+    @OptIn(ExperimentalUuidApi::class)
+    fun getLevelRevisions(levelId: Int): List<LevelRevision> {
+        return database.dsl.select(LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ABANDONED_SINCE)
+            .from(LevelData.LEVEL_DATA)
+            .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId))
+            .orderBy(LevelData.LEVEL_DATA.CREATED_AT.desc())
+            .map { data ->
+                LevelRevision(
+                    data.get(LevelData.LEVEL_DATA.DATA_ID)!!.toKotlinUuid(),
+                    data.get(LevelData.LEVEL_DATA.CREATED_AT)!!.toInstant().toKotlinInstant(),
+                    data.get(LevelData.LEVEL_DATA.ABANDONED_SINCE)?.toInstant()?.toKotlinInstant(),
+                )
+            }
+    }
+
     private suspend fun getLevelData(filename: String): String {
         val levelPath = levelBaseDir.resolve(filename)
+        if (!levelPath.isRegularFile()) {
+            return ""
+        }
+
         return withContext(Dispatchers.IO) {
             levelPath.readText()
         }
     }
 
     suspend fun downloadLevel(id: Int): GJLevel? {
-        val levelRecord = database.dsl.selectFrom(Levels.LEVELS)
-            .where(Levels.LEVELS.LEVEL_ID.eq(id))
+        val levelRecord = database.dsl.select(
+            Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
+            Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+            LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DOWNLOADS,
+            LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION, Levels.LEVELS.LIKES,
+            Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.STARS, Levels.LEVELS.DIFFICULTY_AUTO,
+            LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE,
+            LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER,
+            LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT
+        )
+            .from(Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                    .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(id)
+                .and(Levels.LEVELS.SOFT_DELETED.isNull))
             .awaitFirstOrNull() ?: return null
 
-        val chosenDifficulty = levelRecord.difficulty ?: 0
-        val levelData = getLevelData(levelRecord.dataFilename)
+        val chosenDifficulty = levelRecord.getValue(Levels.LEVELS.DIFFICULTY) ?: 0
+        val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!)
 
         // map to gjlevel
-
-        val epic = if ((levelRecord.rating ?: 0) >= 2) 1 else 0
+        val baseRating = levelRecord.getValue(Levels.LEVELS.RATING) ?: 0
+        val epic = if (baseRating >= 2) 1 else 0
         val featureScore = if (epic > 0) EPIC_FEATURE_SCORE
-            else levelRecord.rating ?: 0
+            else baseRating
 
         return GJLevel(
-            id = levelRecord.levelId ?: id,
-            name = levelRecord.name,
-            description = levelRecord.description ?: "",
+            id = levelRecord.get(Levels.LEVELS.LEVEL_ID) ?: id,
+            name = levelRecord.get(LevelData.LEVEL_DATA.NAME)!!,
+            description = levelRecord.get(LevelData.LEVEL_DATA.DESCRIPTION) ?: "",
             levelData = levelData,
-            version = levelRecord.version ?: 1,
-            authorId = levelRecord.authorId,
+            version = levelRecord.get(LevelData.LEVEL_DATA.VERSION) ?: 1,
+            authorId = levelRecord.get(Levels.LEVELS.AUTHOR_ID)!!,
             difficultyCount = 10,
             difficultySum = chosenDifficulty * 10,
-            downloads = levelRecord.downloads ?: 0,
-            audioTrack = levelRecord.audioTrack,
-            gameVersion = levelRecord.gameVersion,
-            likes = levelRecord.likes ?: 0,
-            demon = levelRecord.difficultyDemon ?: false,
-            stars = levelRecord.stars ?: 0,
+            downloads = levelRecord.get(Levels.LEVELS.DOWNLOADS) ?: 0,
+            audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
+            gameVersion = levelRecord.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
+            likes = levelRecord.get(Levels.LEVELS.LIKES) ?: 0,
+            demon = levelRecord.get(Levels.LEVELS.DIFFICULTY_DEMON) ?: false,
+            stars = levelRecord.get(Levels.LEVELS.STARS) ?: 0,
             featureScore = featureScore,
-            auto = levelRecord.difficultyAuto ?: false,
-            replay = levelRecord.replay,
-            password = levelRecord.password ?: 0,
-            uploadDate = levelRecord.uploadDate?.let { formatDate(it) },
-            updateDate = levelRecord.updateDate?.let { formatDate(it) },
-            originalId = levelRecord.original ?: 0,
-            twoPlayer = levelRecord.twoPlayer,
-            songId = levelRecord.songId,
-            capacityString = levelRecord.capacityString,
+            auto = levelRecord.get(Levels.LEVELS.DIFFICULTY_AUTO) ?: false,
+            replay = levelRecord.get(LevelData.LEVEL_DATA.REPLAY),
+            password = levelRecord.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
+            uploadDate = levelRecord.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
+            updateDate = levelRecord.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
+            originalId = levelRecord.get(LevelData.LEVEL_DATA.ORIGINAL) ?: 0,
+            twoPlayer = levelRecord.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
+            songId = levelRecord.get(LevelData.LEVEL_DATA.SONG_ID)!!,
+            capacityString = levelRecord.get(LevelData.LEVEL_DATA.CAPACITY_STRING),
             epic = epic,
-            objects = levelRecord.objectCount
+            objects = levelRecord.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
         )
     }
 

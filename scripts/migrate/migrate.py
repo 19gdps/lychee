@@ -619,6 +619,7 @@ def map_level(level, system_acc):
     """
     actions = []
     levels = []
+    level_data = []
 
     level_rating = 0
     if level["starEpic"]:
@@ -638,39 +639,49 @@ def map_level(level, system_acc):
         rate_date = datetime.datetime.fromtimestamp(level["rateDate"], datetime.timezone.utc)
 
     levels.append((
+        level["levelID"], level["starDifficulty"]//10, level["downloads"],
+        level["likes"], level["starDemon"], level["starAuto"],
+        level["starStars"], upload_date,
+        rate_date, level_rating, level["userID"],
+        level["unlisted"], level["hostname"], level["giveNoCP"]
+    ))
+
+    level_data.append((
         level["gameVersion"], level["levelID"], level["levelName"],
         description, level["levelVersion"], level["levelLength"],
         level["audioTrack"], level["auto"], level["password"],
         level["original"], level["twoPlayer"], level["songID"],
         level["objects"], level["extraString"], level_filename,
-        level["levelInfo"], level["starDifficulty"]//10, level["downloads"],
-        level["likes"], level["starDemon"], level["starAuto"],
-        level["starStars"], upload_date, update_date,
-        rate_date, level_rating, level["userID"],
-        level["unlisted"], level["hostname"], level["giveNoCP"]
+        level["levelInfo"], level["hostname"], update_date
     ))
 
     if level["originalReup"]:
         actions.append((system_acc, 'level_reupload', level["levelID"], level["originalReup"]))
 
-    return levels, actions
+    return levels, actions, level_data
 
-def copy_level_data(pconn: psycopg.Connection, levels, actions):
+def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY levels (
+                level_id, difficulty, downloads,
+                likes, difficulty_demon, difficulty_auto,
+                stars, upload_date,
+                rate_date, rating, author_id,
+                unlisted, upload_ip, disable_points
+            ) FROM STDIN""") as copy:
+                for row in levels:
+                    copy.write_row(row)
+
+            with curr.copy("""COPY level_data (
                 game_version, level_id, name,
                 description, version, length,
                 audio_track, auto, password,
                 original, two_player, song_id,
                 object_count, capacity_string, data_filename,
-                replay, difficulty, downloads,
-                likes, difficulty_demon, difficulty_auto,
-                stars, upload_date, update_date,
-                rate_date, rating, author_id,
-                unlisted, upload_ip, disable_points
+                replay, upload_ip, created_at
             ) FROM STDIN""") as copy:
-                for row in levels:
+                for row in level_data:
                     copy.write_row(row)
 
             with curr.copy("""COPY actions
@@ -683,6 +694,7 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions):
 def translate_level_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_acc, reupload_user):
     levels = []
     actions = []
+    level_data = []
 
     translated_levels = 0
 
@@ -695,14 +707,15 @@ def translate_level_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQL
             if level["userID"] in deleted_users:
                 level["userID"] = reupload_user
 
-            nlevels, nactions = map_level(level, reupload_acc)
+            nlevels, nactions, nlevel_data = map_level(level, reupload_acc)
             levels.extend(nlevels)
             actions.extend(nactions)
+            level_data.extend(nlevel_data)
 
             translated_levels += 1
 
     print(f"copying {translated_levels} levels")
-    copy_level_data(pconn, levels, actions)
+    copy_level_data(pconn, levels, actions, level_data)
     return translated_levels
 
 def map_comment(comment):
@@ -1209,7 +1222,7 @@ def clear_tables(pconn: psycopg.Connection):
         with pconn.cursor() as cur:
             cur.execute("""TRUNCATE TABLE
                 sessions, accounts, reupload_songs, songs, comments, bans, chests,
-                users, levels, tokens, actions, user_stat_gains, level_actions,
+                users, levels, tokens, actions, user_stat_gains, level_actions, level_data,
                 comment_actions, level_sends, point_shares, map_packs, auth_attempts;
             """)
 
