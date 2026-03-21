@@ -232,6 +232,18 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             query.addConditions(LevelData.LEVEL_DATA.ORIGINAL.notEqual(0))
         }
 
+        // these are directly copied from GMDPrivateServer
+        if (params.type == SearchLevelType.TRENDING) {
+            query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(currentOffsetDateTime().sub(7)))
+        }
+
+        if (params.type == SearchLevelType.MAGIC) {
+            query.addConditions(
+                LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(9999),
+                Levels.LEVELS.STARS.eq(0)
+            )
+        }
+
         var handleUnlisted = false
         if (params.query.isNotEmpty()) {
             when (params.type) {
@@ -327,13 +339,13 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
                     query.addOrderBy(Levels.LEVELS.RATE_DATE.desc(), Levels.LEVELS.UPLOAD_DATE.desc())
                 }
-                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS -> {
+                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC -> {
                     query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc())
                 }
                 SearchLevelType.MOST_DOWNLOADED -> {
                     query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
                 }
-                SearchLevelType.MOST_LIKED -> {
+                SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING -> {
                     query.addOrderBy(Levels.LEVELS.LIKES.desc())
                 }
                 else -> {}
