@@ -53,16 +53,16 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         val replayString: String, val capacityString: String?, val uploadIp: InetAddress,
     )
 
-    suspend fun createLevelData(info: UploadLevelData, levelId: Int, dataFilename: String): UUID? = database.dsl.transactionCoroutine { trx ->
+    suspend fun createLevelData(dsl: DSLContext, info: UploadLevelData, levelId: Int, dataFilename: String): UUID? {
         val inet = Inet.inet(info.uploadIp)
 
-        trx.dsl().update(LevelData.LEVEL_DATA)
+        dsl.update(LevelData.LEVEL_DATA)
             .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, currentOffsetDateTime())
             .where(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
                 .and(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId)))
             .awaitFirstOrNull()
 
-        trx.dsl().insertInto(LevelData.LEVEL_DATA,
+        return dsl.insertInto(LevelData.LEVEL_DATA,
             LevelData.LEVEL_DATA.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.AUDIO_TRACK,
             LevelData.LEVEL_DATA.GAME_VERSION, LevelData.LEVEL_DATA.AUTO, LevelData.LEVEL_DATA.PASSWORD,
@@ -106,9 +106,10 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             val levelId = possibleLevel.value1()!!
             val oldDataId = possibleLevel.value2()!!
 
-            val dataId = createLevelData(info, levelId, dataFilename)!!
+            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename)!!
 
             actionsService.insertLevelUpdate(
+                trx.dsl(),
                 ActionsService.ActionsUserIdentifier(
                     accountId = accountId,
                     userId = authorId,
@@ -124,7 +125,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 .returning(Levels.LEVELS.LEVEL_ID)
                 .awaitSingle().levelId!!
 
-            createLevelData(info, levelId, dataFilename)
+            createLevelData(trx.dsl(), info, levelId, dataFilename)
 
             levelId
         }

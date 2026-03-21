@@ -12,7 +12,6 @@ import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.CommentActions
-import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress

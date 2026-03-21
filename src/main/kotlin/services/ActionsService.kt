@@ -4,6 +4,7 @@ import dev.xyze.lychee.DatabaseManager
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.tables.Actions
@@ -20,7 +21,7 @@ class ActionsService(val database: DatabaseManager) {
         val ip: InetAddress?,
     )
 
-    suspend fun insertLevelUpdate(user: ActionsUserIdentifier, levelId: Int, oldId: UUID, newId: UUID?) {
+    suspend fun insertLevelUpdate(dsl: DSLContext, user: ActionsUserIdentifier, levelId: Int, oldId: UUID, newId: UUID?) {
         val actionsDataPre = buildJsonObject {
             put("data_id", oldId.toString())
         }.toString()
@@ -31,7 +32,7 @@ class ActionsService(val database: DatabaseManager) {
 
         val inet = Inet.inet(user.ip)
 
-        database.dsl.insertInto(Actions.ACTIONS,
+        dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
             Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2
