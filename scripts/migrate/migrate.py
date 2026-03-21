@@ -203,6 +203,8 @@ def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.
 def copy_user_data(pconn: psycopg.Connection, users, chests, bans, stat_gains):
     with pconn.transaction():
         with pconn.cursor() as curr:
+            max_user = 0
+
             with curr.copy("""COPY users (
                 user_id, device_id, name, stars,
                 demons, icon, color1, color2,
@@ -214,6 +216,9 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans, stat_gains):
                 explosion, stars_max
             ) FROM STDIN""") as copy:
                 for row in users:
+                    if row[0] > max_user:
+                        max_user = row[0]
+
                     copy.write_row(row)
 
             with curr.copy("""COPY chests
@@ -233,6 +238,10 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans, stat_gains):
             FROM STDIN""") as copy:
                 for row in stat_gains:
                     copy.write_row(row)
+
+            max_user += 1
+            print(f"resetting sequence to {max_user}")
+            curr.execute(f"ALTER TABLE users ALTER COLUMN user_id RESTART WITH {max_user}")
 
 def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_user, reupload_id):
     translated_users = 0
@@ -390,6 +399,8 @@ def map_login_action(action):
 def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, tokens, logins):
     with pconn.transaction():
         with pconn.cursor() as curr:
+            max_id = 0
+
             with curr.copy("""COPY accounts (
                 name, password, gjp2,
                 email, account_id, permission_level,
@@ -400,6 +411,9 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
                 reset_time, user_id, backup_filename
             ) FROM STDIN""") as copy:
                 for row in accounts:
+                    if row[4] > max_id:
+                        max_id = row[4]
+
                     copy.write_row(row)
 
             with curr.copy("""COPY bans
@@ -425,6 +439,10 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
             FROM STDIN""") as copy:
                 for row in logins:
                     copy.write_row(row)
+
+            max_id += 1
+            print(f"resetting sequence to {max_id}")
+            curr.execute(f"ALTER TABLE accounts ALTER COLUMN account_id RESTART WITH {max_id}")
 
 def translate_account_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_acc):
     translated_accounts = 0
@@ -531,11 +549,19 @@ def copy_song_data(pconn: psycopg.Connection, songs, reupload_songs):
                 for row in songs:
                     copy.write_row(row)
 
+            max_id = 0
             with curr.copy("""COPY reupload_songs
                 (reupload_song_id, account_id, timestamp)
             FROM STDIN""") as copy:
                 for row in reupload_songs:
+                    if row[0] > max_id:
+                        max_id = row[0]
+
                     copy.write_row(row)
+
+            max_id += 1
+            print(f"resetting sequence to {max_id}")
+            curr.execute(f"ALTER TABLE reupload_songs ALTER COLUMN reupload_song_id RESTART WITH {max_id}")
 
 def translate_song_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_acc):
     songs = []
@@ -663,6 +689,8 @@ def map_level(level, system_acc):
 def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
     with pconn.transaction():
         with pconn.cursor() as curr:
+            max_id = 0
+
             with curr.copy("""COPY levels (
                 level_id, difficulty, downloads,
                 likes, difficulty_demon, difficulty_auto,
@@ -671,6 +699,9 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 unlisted, upload_ip, disable_points
             ) FROM STDIN""") as copy:
                 for row in levels:
+                    if row[0] > max_id:
+                        max_id = row[0]
+
                     copy.write_row(row)
 
             with curr.copy("""COPY level_data (
@@ -690,6 +721,9 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 for row in actions:
                     copy.write_row(row)
 
+            max_id += 1
+            print(f"resetting sequence to {max_id}")
+            curr.execute(f"ALTER TABLE levels ALTER COLUMN level_id RESTART WITH {max_id}")
 
 def translate_level_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, reupload_acc, reupload_user):
     levels = []
@@ -743,13 +777,22 @@ def map_comment(comment):
 def copy_comment_data(pconn: psycopg.Connection, comments):
     with pconn.transaction():
         with pconn.cursor() as curr:
+            max_id = 0
+
             with curr.copy("""COPY comments (
                 author_id, body, level_id,
                 comment_id, timestamp, likes,
                 percent, hidden
             ) FROM STDIN""") as copy:
                 for row in comments:
+                    if row[3] > max_id:
+                        max_id = row[3]
+
                     copy.write_row(row)
+
+            max_id += 1
+            print(f"resetting sequence to {max_id}")
+            curr.execute(f"ALTER TABLE comments ALTER COLUMN comment_id RESTART WITH {max_id}")
 
 def translate_comment_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection, system_user):
     comments = []
@@ -1049,13 +1092,22 @@ def map_pack(pack):
 def copy_pack_data(pconn: psycopg.Connection, packs):
     with pconn.transaction():
         with pconn.cursor() as curr:
+            max_id = 0
+
             with curr.copy("""COPY map_packs (
                 pack_id, name, levels,
                 stars, coins, difficulty,
                 text_color, bar_color
             ) FROM STDIN""") as copy:
                 for row in packs:
+                    if row[0] > max_id:
+                        max_id = row[0]
+
                     copy.write_row(row)
+
+            max_id += 1
+            print(f"resetting sequence to {max_id}")
+            curr.execute(f"ALTER TABLE map_packs ALTER COLUMN pack_id RESTART WITH {max_id}")
 
 def translate_map_packs(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConnection):
     print("fetching map packs")
