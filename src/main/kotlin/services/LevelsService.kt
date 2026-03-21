@@ -45,7 +45,7 @@ private fun formatDate(time: OffsetDateTime): String {
 // magic constant by absolute
 const val EPIC_FEATURE_SCORE = 184594917
 
-class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path) {
+class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path, val fakeEngagement: Boolean = true) {
     data class UploadLevelData(
         val name: String, val description: String, val version: Int, val length: Int,
         val audioTrack: Int, val gameVersion: Int, val auto: Boolean, val password: Int,
@@ -379,6 +379,49 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         val count: Int,
     )
 
+    private fun mapLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): GJLevel {
+        // evil db -> record mapping logic
+        val baseRating = record.get(Levels.LEVELS.RATING) ?: 0
+        val chosenDifficulty = record.get(Levels.LEVELS.DIFFICULTY)!!
+        val epic = if (baseRating >= 2) 1 else 0
+        val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else baseRating
+
+        val likes = if (fakeEngagement) record.get(Levels.LEVELS.LIKES)!! + 100
+        else record.get(Levels.LEVELS.LIKES)!!
+
+        val downloads = if (fakeEngagement) record.get(Levels.LEVELS.DOWNLOADS)!! + 300
+        else record.get(Levels.LEVELS.DOWNLOADS)!!
+
+        return GJLevel(
+            id = record.get(Levels.LEVELS.LEVEL_ID)!!,
+            name = record.get(LevelData.LEVEL_DATA.NAME)!!,
+            description = record.get(LevelData.LEVEL_DATA.DESCRIPTION)!!,
+            levelData = levelData,
+            version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
+            authorId = record.get(Levels.LEVELS.AUTHOR_ID)!!,
+            difficultyCount = 10,
+            difficultySum = chosenDifficulty * 10,
+            downloads = downloads,
+            audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
+            gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
+            likes = likes,
+            demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
+            stars = record.get(Levels.LEVELS.STARS)!!,
+            featureScore = featureScore,
+            auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
+            replay = if (levelData != null && withRecord) record.get(LevelData.LEVEL_DATA.REPLAY) else null,
+            password = record.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
+            uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
+            updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
+            originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
+            twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
+            songId = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
+            capacityString = if (levelData != null) record.get(LevelData.LEVEL_DATA.CAPACITY_STRING) else null,
+            epic = epic,
+            objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
+        )
+    }
+
     suspend fun searchLevels(params: SearchLevelData): LevelsResponse {
         val totalCount = buildSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)
@@ -399,41 +442,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         val users = mutableMapOf<Int, Triple<Int, String, Int>>()
 
         for (record in records) {
-            // evil db -> record mapping logic
-            val baseRating = record.get(Levels.LEVELS.RATING) ?: 0
-            val chosenDifficulty = record.get(Levels.LEVELS.DIFFICULTY)!!
-            val epic = if (baseRating >= 2) 1 else 0
-            val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else baseRating
-
-            val levelData = GJLevel(
-                id = record.get(Levels.LEVELS.LEVEL_ID)!!,
-                name = record.get(LevelData.LEVEL_DATA.NAME)!!,
-                description = record.get(LevelData.LEVEL_DATA.DESCRIPTION)!!,
-                levelData = null,
-                version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
-                authorId = record.get(Levels.LEVELS.AUTHOR_ID)!!,
-                difficultyCount = 10,
-                difficultySum = chosenDifficulty * 10,
-                downloads = record.get(Levels.LEVELS.DOWNLOADS)!!,
-                audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
-                gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
-                likes = record.get(Levels.LEVELS.LIKES)!!,
-                demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
-                stars = record.get(Levels.LEVELS.STARS)!!,
-                featureScore = featureScore,
-                auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
-                replay = null,
-                password = record.get(LevelData.LEVEL_DATA.PASSWORD)!!,
-                uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
-                updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
-                originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
-                twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
-                songId = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
-                capacityString = null,
-                epic = epic,
-                objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
-            )
-
+            val levelData = mapLevelRecord(record)
             levels.add(levelData)
 
             val songTitle = record.getValue(Songs.SONGS.TITLE)
@@ -504,7 +513,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         }
     }
 
-    suspend fun downloadLevel(id: Int): GJLevel? {
+    suspend fun downloadLevel(id: Int, withRecord: Boolean): GJLevel? {
         val levelRecord = database.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
@@ -523,43 +532,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 .and(Levels.LEVELS.SOFT_DELETED.isNull))
             .awaitFirstOrNull() ?: return null
 
-        val chosenDifficulty = levelRecord.getValue(Levels.LEVELS.DIFFICULTY) ?: 0
         val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!)
-
-        // map to gjlevel
-        val baseRating = levelRecord.getValue(Levels.LEVELS.RATING) ?: 0
-        val epic = if (baseRating >= 2) 1 else 0
-        val featureScore = if (epic > 0) EPIC_FEATURE_SCORE
-            else baseRating
-
-        return GJLevel(
-            id = levelRecord.get(Levels.LEVELS.LEVEL_ID) ?: id,
-            name = levelRecord.get(LevelData.LEVEL_DATA.NAME)!!,
-            description = levelRecord.get(LevelData.LEVEL_DATA.DESCRIPTION) ?: "",
-            levelData = levelData,
-            version = levelRecord.get(LevelData.LEVEL_DATA.VERSION) ?: 1,
-            authorId = levelRecord.get(Levels.LEVELS.AUTHOR_ID)!!,
-            difficultyCount = 10,
-            difficultySum = chosenDifficulty * 10,
-            downloads = levelRecord.get(Levels.LEVELS.DOWNLOADS) ?: 0,
-            audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
-            gameVersion = levelRecord.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
-            likes = levelRecord.get(Levels.LEVELS.LIKES) ?: 0,
-            demon = levelRecord.get(Levels.LEVELS.DIFFICULTY_DEMON) ?: false,
-            stars = levelRecord.get(Levels.LEVELS.STARS) ?: 0,
-            featureScore = featureScore,
-            auto = levelRecord.get(Levels.LEVELS.DIFFICULTY_AUTO) ?: false,
-            replay = levelRecord.get(LevelData.LEVEL_DATA.REPLAY),
-            password = levelRecord.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
-            uploadDate = levelRecord.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
-            updateDate = levelRecord.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
-            originalId = levelRecord.get(LevelData.LEVEL_DATA.ORIGINAL) ?: 0,
-            twoPlayer = levelRecord.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
-            songId = levelRecord.get(LevelData.LEVEL_DATA.SONG_ID)!!,
-            capacityString = levelRecord.get(LevelData.LEVEL_DATA.CAPACITY_STRING),
-            epic = epic,
-            objects = levelRecord.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
-        )
+        return mapLevelRecord(levelRecord, levelData, withRecord)
     }
 
     data class MapPacksResponse(

@@ -665,8 +665,8 @@ def map_level(level, system_acc):
         rate_date = datetime.datetime.fromtimestamp(level["rateDate"], datetime.timezone.utc)
 
     levels.append((
-        level["levelID"], level["starDifficulty"]//10, level["downloads"],
-        level["likes"], level["starDemon"], level["starAuto"],
+        level["levelID"], level["starDifficulty"]//10, level["downloads"] - 300,
+        level["likes"] - 100, level["starDemon"], level["starAuto"],
         level["starStars"], upload_date,
         rate_date, level_rating, level["userID"],
         level["unlisted"], level["hostname"], level["giveNoCP"]

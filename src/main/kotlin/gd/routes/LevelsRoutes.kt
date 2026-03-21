@@ -158,7 +158,9 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
     val userInfo = call.principal<GJUserPrincipal>()
 
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    val level = levelsService.downloadLevel(id) ?: throw GJError(-1)
+    val extras = formParameters["extras"] == "1"
+
+    val level = levelsService.downloadLevel(id, extras) ?: throw GJError(-1)
 
     val countDownload = formParameters["inc"] == "1"
     if (countDownload) {
