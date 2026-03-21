@@ -42,10 +42,14 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int {
         return -1
     }
 
-    val (user, account) = assertGJNonNull(call.principal<GJUserPrincipal>())
+    val (user, account) = call.principal<GJUserPrincipal>()!!
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    if (levelsService.hasUploadedInPastHour(user, clientIp)) {
+        return -1
     }
 
     // nice parsing. lol
@@ -290,8 +294,6 @@ suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, actions
 
     val userInfo = call.principal<GJUserPrincipal>()!!
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-
-    println("${userInfo.permissions}, $levelId")
 
     if (userInfo.permissions > 1 || levelsService.canDeleteLevel(levelId, userInfo.userId)) {
         actionsService.insertLevelDelete(ActionsService.ActionsUserIdentifier(

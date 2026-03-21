@@ -3,6 +3,7 @@
 ## Important features
 - [ ] Commands
 - [ ] Tools page infrastructure
+- [ ] Word filter check
 
 ## Feature Parity
 - [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))

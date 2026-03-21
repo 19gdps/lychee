@@ -131,6 +131,19 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         }
     }
 
+    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress): Boolean {
+        val inet = Inet.inet(ip)
+        val targetTime = OffsetDateTime.now().minusHours(1)
+
+        return database.dsl.select(exists(selectOne()
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
+            .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
+                .and(Levels.LEVELS.SOFT_DELETED.isNull))
+
+        ).awaitSingle().value1()
+    }
+
     @OptIn(ExperimentalUuidApi::class)
     suspend fun storeLevelData(levelData: String): String {
         val uuid = Uuid.generateV7()
