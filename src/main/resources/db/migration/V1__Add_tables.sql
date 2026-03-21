@@ -231,6 +231,7 @@ CREATE TYPE action_types AS ENUM(
     'legacy_pack_edit',
     'level_reupload',
     'level_delete',
+    'comment_delete',
     'legacy_level_account',
     'legacy_share_points',
     'clear_shared_points',
@@ -252,6 +253,12 @@ CREATE TABLE actions (
 
 CREATE INDEX actions_type_ip_idx ON actions(ip, type);
 CREATE INDEX actions_type_on_idx ON actions(type, on_id);
+
+CREATE TABLE tasks (
+    name TEXT PRIMARY KEY NOT NULL,
+    last_executed TIMESTAMP WITH TIME ZONE,
+    next_execution TIMESTAMP WITH TIME ZONE
+);
 
 CREATE TABLE auth_attempts (
     auth_attempt_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,

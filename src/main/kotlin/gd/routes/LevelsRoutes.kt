@@ -10,6 +10,8 @@ import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
+import dev.xyze.lychee.services.ActionsService
+import dev.xyze.lychee.services.CommentsService
 import dev.xyze.lychee.services.LevelsService
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
@@ -154,7 +156,10 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val level = levelsService.downloadLevel(id) ?: throw GJError(-1)
 
-    levelsService.addLevelDownload(id, clientIp, userInfo?.userId)
+    val countDownload = formParameters["inc"] == "1"
+    if (countDownload) {
+        levelsService.addLevelDownload(id, clientIp, userInfo?.userId)
+    }
 
     return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
 }
@@ -190,7 +195,7 @@ suspend fun listMapPacks(call: RoutingCall, levelsService: LevelsService): Strin
     return "$packString#$pageString"
 }
 
-suspend fun likeItem(call: RoutingCall, levelsService: LevelsService) {
+suspend fun likeItem(call: RoutingCall, levelsService: LevelsService, commentsService: CommentsService) {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -209,7 +214,7 @@ suspend fun likeItem(call: RoutingCall, levelsService: LevelsService) {
 
     when (type) {
         1 -> levelsService.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId)
-        2 -> levelsService.likeComment(itemId, liked, clientIp, userInfo?.userId)
+        2 -> commentsService.likeComment(itemId, liked, clientIp, userInfo?.userId)
         else -> throw InvalidGJRequestException()
     }
 }
@@ -270,12 +275,46 @@ suspend fun rateLevelStars(call: RoutingCall, levelsService: LevelsService) {
     levelsService.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId)
 }
 
-fun Application.configureLevels(levelsService: LevelsService) {
+suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, actionsService: ActionsService): String {
+    // udid={}&accountID={}&levelID={}&secret=Wmfv2898gc9
+
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfv2898gc9") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()!!
+    val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+
+    println("${userInfo.permissions}, $levelId")
+
+    if (userInfo.permissions > 1 || levelsService.canDeleteLevel(levelId, userInfo.userId)) {
+        actionsService.insertLevelDelete(ActionsService.ActionsUserIdentifier(
+            accountId = userInfo.accountId,
+            userId = userInfo.userId,
+            ip = clientIp
+        ), levelId)
+        levelsService.markLevelDeleted(levelId)
+        return "1"
+    }
+
+    return "-1"
+}
+
+fun Application.configureLevels(levelsService: LevelsService, commentsService: CommentsService, actionsService: ActionsService) {
     routing {
         authenticate("base") {
             post("/uploadGJLevel19.php") {
                 val levelId = uploadLevel(call, levelsService)
                 call.respondText(levelId.toString())
+            }
+            post("/deleteGJLevelUser19.php") {
+                call.respondText(deleteLevel(call, levelsService, actionsService))
             }
         }
         authenticate("optional") {
@@ -286,7 +325,7 @@ fun Application.configureLevels(levelsService: LevelsService) {
                 call.respondText(downloadLevel(call, levelsService))
             }
             post("/likeGJItem.php") {
-                likeItem(call, levelsService)
+                likeItem(call, levelsService, commentsService)
                 call.respondText("1")
             }
             post("/reportGJLevel.php") {

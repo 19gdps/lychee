@@ -10,8 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Accounts
@@ -20,13 +18,9 @@ import java.nio.file.Path
 import org.jooq.impl.DSL.*
 import org.jooq.*
 import org.jooq.kotlin.coroutines.transactionCoroutine
-import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.enums.LevelActionTypes
-import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.Bans
-import org.jooq.lychee.tables.CommentActions
-import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.MapPacks
@@ -36,6 +30,7 @@ import kotlin.io.path.readText
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
@@ -50,7 +45,7 @@ private fun formatDate(time: OffsetDateTime): String {
 // magic constant by absolute
 const val EPIC_FEATURE_SCORE = 184594917
 
-class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
+class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path) {
     data class UploadLevelData(
         val name: String, val description: String, val version: Int, val length: Int,
         val audioTrack: Int, val gameVersion: Int, val auto: Boolean, val password: Int,
@@ -109,26 +104,16 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
 
         if (possibleLevel != null) {
             val levelId = possibleLevel.value1()!!
-            val oldDataId = possibleLevel.value2()
+            val oldDataId = possibleLevel.value2()!!
 
-            val dataId = createLevelData(info, levelId, dataFilename)
+            val dataId = createLevelData(info, levelId, dataFilename)!!
 
-            val actionsDataPre = buildJsonObject {
-                put("data_id", oldDataId.toString())
-            }.toString()
-
-            val actionsDataPost = buildJsonObject {
-                put("data_id", dataId?.toString())
-            }.toString()
-
-            trx.dsl().insertInto(Actions.ACTIONS,
-                Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-                Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
-                Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2
-            ).values(
-                accountId, authorId, inet,
-                ActionTypes.LEVEL_UPDATE, levelId,
-                JSONB.valueOf(actionsDataPre), JSONB.valueOf(actionsDataPost)
+            actionsService.insertLevelUpdate(
+                ActionsService.ActionsUserIdentifier(
+                    accountId = accountId,
+                    userId = authorId,
+                    ip = info.uploadIp
+                ), levelId, oldDataId, dataId
             )
 
             levelId
@@ -485,6 +470,14 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         }
     }
 
+    suspend fun clearLevelData(filename: String) {
+        val levelPath = levelBaseDir.resolve(filename)
+
+        withContext(Dispatchers.IO) {
+            levelPath.deleteIfExists()
+        }
+    }
+
     suspend fun downloadLevel(id: Int): GJLevel? {
         val levelRecord = database.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
@@ -595,7 +588,7 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
         return MapPacksResponse(packRecords, page * 10, packCount)
     }
 
-    private suspend fun checkLevelExists(levelId: Int): Boolean {
+    suspend fun checkLevelExists(levelId: Int): Boolean {
         return database.dsl.select(exists(
             database.dsl.selectOne().from(Levels.LEVELS)
                 .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -625,36 +618,6 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
                 .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
                 .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
                 .and(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
-        )).awaitSingle().value1()
-    }
-
-    private suspend fun checkCommentExists(commentId: Long): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(Comments.COMMENTS)
-                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
-        )).awaitSingle().value1()
-    }
-
-    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?): Boolean {
-        if (!this.checkCommentExists(commentId)) {
-            return true
-        }
-
-        val inet = Inet.inet(ip)
-
-        if (userId != null) {
-            return database.dsl.select(exists(
-                database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
-                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
-                    .and(CommentActions.COMMENT_ACTIONS.USER_ID.eq(userId)
-                        .or(CommentActions.COMMENT_ACTIONS.IP.eq(inet)))
-            )).awaitSingle().value1()
-        }
-
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
-                .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
-                .and(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
         )).awaitSingle().value1()
     }
 
@@ -750,25 +713,57 @@ class LevelsService(val database: DatabaseManager, val levelBaseDir: Path) {
             .awaitSingle()
     }
 
-    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?) {
-        if (this.hasLikedComment(commentId, ip, userId)) {
-            return
+    suspend fun hasCreatedLevel(levelId: Int, userId: Int): Boolean {
+        return database.dsl.select(exists(
+            database.dsl.selectOne()
+                .from(Levels.LEVELS)
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
+        )).awaitSingle().value1()
+    }
+
+    suspend fun canDeleteLevel(levelId: Int, userId: Int): Boolean {
+        return database.dsl.select(exists(
+            database.dsl.selectOne()
+                .from(Levels.LEVELS)
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
+                .and(Levels.LEVELS.STARS.equal(0))
+        )).awaitSingle().value1()
+    }
+
+    suspend fun markLevelDeleted(levelId: Int) {
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.SOFT_DELETED, currentOffsetDateTime())
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+    }
+
+    suspend fun clearOldDeletedLevels() {
+        // delete old versions (abandoned at least 30 days ago)
+        val oldData = database.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.DATA_FILENAME)
+            .from(Levels.LEVELS)
+            .innerJoin(LevelData.LEVEL_DATA)
+            .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID))
+            .where(Levels.LEVELS.SOFT_DELETED.le(currentOffsetDateTime().sub(30)))
+            .or(LevelData.LEVEL_DATA.ABANDONED_SINCE.le(currentOffsetDateTime().sub(30)))
+
+        for (level in oldData) {
+            val filename = level.value3()!!
+            clearLevelData(filename)
+
+            val dataId = level.value2()!!
+            database.dsl.deleteFrom(LevelData.LEVEL_DATA)
+                .where(LevelData.LEVEL_DATA.DATA_ID.eq(dataId))
+                .awaitSingle()
         }
 
-        val inet = Inet.inet(ip)
-
-        database.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(CommentActions.COMMENT_ACTIONS,
-                CommentActions.COMMENT_ACTIONS.COMMENT_ID, CommentActions.COMMENT_ACTIONS.IS_LIKE,
-                CommentActions.COMMENT_ACTIONS.IP, CommentActions.COMMENT_ACTIONS.USER_ID)
-                .values(commentId, isLike, inet, userId)
+        // delete levels with no data records
+        database.dsl.deleteFrom(Levels.LEVELS)
+            .whereNotExists(selectOne().from(LevelData.LEVEL_DATA)
+                .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)))
                 .awaitSingle()
 
-            val value = if (isLike) 1 else -1
-            trx.dsl().update(Comments.COMMENTS)
-                .set(Comments.COMMENTS.LIKES, Comments.COMMENTS.LIKES.plus(value))
-                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
-                .awaitSingle()
-        }
+        actionsService.updateTaskTime("clear_old_levels")
     }
 }

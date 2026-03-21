@@ -7,12 +7,16 @@ import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.services.LevelsService
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respond
+import io.ktor.server.routing.application
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.launch
 
 fun Application.configureApiLevels(levelsService: LevelsService) {
     routing {
@@ -29,6 +33,15 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
                 }
 
                 call.respond(SuccessResponse(levelsService.getLevelRevisions(levelId)))
+            }
+        }
+        authenticate("cron") {
+            post("/v2/cron/delete-old-levels") {
+                application.launch {
+                    levelsService.clearOldDeletedLevels()
+                }
+
+                call.respond(HttpStatusCode.Accepted)
             }
         }
     }

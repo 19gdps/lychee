@@ -9,6 +9,7 @@ import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
+import dev.xyze.lychee.services.ActionsService
 import dev.xyze.lychee.services.CommentsService
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,7 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val body = assertGJNonNull(formParameters["comment"])
 
-    val (user, _) = assertGJNonNull(call.principal<GJUserPrincipal>())
+    val (user, _) = call.principal<GJUserPrincipal>()!!
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
@@ -68,7 +69,38 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     return response.toString()
 }
 
-fun Application.configureComments(commentsService: CommentsService) {
+suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, actionsService: ActionsService): String {
+    // udid={}&accountID={}&commentID={}&levelID={}&secret=Wmfd2893gb7
+
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val (user, account, permissions) = call.principal<GJUserPrincipal>()!!
+
+    val commentId = assertGJNonNull(formParameters["commentID"]?.toLongOrNull())
+    val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    if (permissions > 1 || commentsService.canDeleteComment(levelId, commentId, user)) {
+        actionsService.insertCommentDelete(ActionsService.ActionsUserIdentifier(
+            accountId = account,
+            userId = user,
+            ip = clientIp
+        ), commentId)
+        commentsService.deleteComment(levelId, commentId)
+        return "1"
+    }
+
+    return "-1"
+}
+
+fun Application.configureComments(commentsService: CommentsService, actionsService: ActionsService) {
     routing {
         post("/getGJComments19.php") {
             call.respondText(searchComments(call, commentsService))
@@ -76,6 +108,9 @@ fun Application.configureComments(commentsService: CommentsService) {
         authenticate("base") {
             post("/uploadGJComment19.php") {
                 call.respondText(uploadComment(call, commentsService))
+            }
+            post("/deleteGJComment19.php") {
+                call.respondText(deleteComment(call, commentsService, actionsService))
             }
         }
     }

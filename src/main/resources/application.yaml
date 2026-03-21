@@ -1,5 +1,5 @@
 ktor:
-    development: true
+    development: false
     application:
         modules:
             - dev.xyze.lychee.ApplicationKt.module
@@ -10,3 +10,7 @@ database:
     url: ${DB_URL}
     user: ${DB_USER}
     password: ${DB_PASS}
+
+cron:
+    internal_schedule: true
+    endpoint_token: ${?CRON_ENDPOINT_TOKEN}

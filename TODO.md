@@ -2,7 +2,6 @@
 
 ## 1.9 Compatibility
 - [ ] Finish search filters (type)
-- [ ] Delete levels/comments
 
 ## Feature Parity
 - [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))

@@ -23,13 +23,24 @@ Codegen requires Docker to be installed :(
 
 You'll also want to set the following environment variables:
 
-| Name    | Description                          |
-|---------|--------------------------------------|
-| DB_URL  | JDBC url for the PostgreSQL database |
-| DB_USER | Database user                        |
-| DB_PASS | Database password                    |
+| Name            | Description                          |
+|-----------------|--------------------------------------|
+| DB_URL          | JDBC url for the PostgreSQL database |
+| DB_USER         | Database user                        |
+| DB_PASS         | Database password                    |
+| ENDPOINT_TOKEN  | Token for [cron jobs](#cron-jobs)    |
 
 Or, you can provide a custom application config through passing the `config` parameter: `-config=application.yaml`.
+
+## Cron Jobs
+
+If `cron.internal_schedule` is true in the configuration, the server will schedule each task once a day. Otherwise, use the token specified in `cron.endpoint_token` to manually perform tasks (like if you're using a serverless setup or want more control over execution). An admin account token can also be used in place of the cron token. 
+
+Current cron jobs:
+
+| Route                        | Description                              |
+|------------------------------|------------------------------------------|
+| `/v2/cron/delete-old-levels` | Deletes data for levels over 30 days old |
 
 ## Server Migration
 

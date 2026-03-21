@@ -11,6 +11,7 @@ import io.ktor.server.plugins.forwardedheaders.*
 fun Application.configureAuthentication(
     usersServiceInst: UsersService,
     authServiceInst: AuthService,
+    cronToken: String?,
 ) {
     install(XForwardedHeaders)
     install(DoubleReceive)
@@ -28,6 +29,20 @@ fun Application.configureAuthentication(
             authenticate { tokenChallenge ->
                 authServiceInst.checkToken(tokenChallenge.token)
                     ?.run { GJAccountPrincipal(accountId, permissionLevel) }
+            }
+        }
+        bearer("cron") {
+            authenticate { tokenChallenge ->
+                if (!cronToken.isNullOrEmpty() && cronToken == tokenChallenge.token) {
+                    true
+                } else {
+                    val userPermissions = authServiceInst.checkToken(tokenChallenge.token)?.permissionLevel ?: 0
+                    if (userPermissions >= 2) {
+                        true
+                    } else {
+                        null
+                    }
+                }
             }
         }
     }

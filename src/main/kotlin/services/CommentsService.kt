@@ -3,18 +3,21 @@ package dev.xyze.lychee.services
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.gd.models.GJComment
 import kotlinx.coroutines.reactive.awaitFirst
+import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.exists
+import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Bans
+import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 
-class CommentsService(val database: DatabaseManager) {
+class CommentsService(val database: DatabaseManager, val levelsService: LevelsService) {
     data class CommentsResponse(
         val comments: List<GJComment>,
         val users: List<Triple<Int, String, Int>>,
@@ -22,12 +25,7 @@ class CommentsService(val database: DatabaseManager) {
     )
 
     suspend fun getComments(levelId: Int, page: Int): CommentsResponse {
-        val levelExists = database.dsl.select(exists(
-            database.dsl.selectOne().from(Levels.LEVELS)
-                .where(Levels.LEVELS.LEVEL_ID.eq(levelId)
-                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
-        )).awaitSingle().value1()
-        if (!levelExists) {
+        if (!levelsService.checkLevelExists(levelId)) {
             return CommentsResponse(
                 comments = emptyList(),
                 users = emptyList(),
@@ -107,12 +105,7 @@ class CommentsService(val database: DatabaseManager) {
             return -10
         }
 
-        val levelExists = database.dsl.select(exists(
-            database.dsl.selectOne().from(Levels.LEVELS)
-                .where(Levels.LEVELS.LEVEL_ID.eq(levelId)
-                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
-        )).awaitSingle().value1()
-        if (!levelExists) {
+        if (!levelsService.checkLevelExists(levelId)) {
             return -1
         }
 
@@ -123,5 +116,80 @@ class CommentsService(val database: DatabaseManager) {
             .values(levelId, authorId, comment, inet)
             .returning(Comments.COMMENTS.COMMENT_ID)
             .awaitSingle().commentId ?: -1
+    }
+
+    private suspend fun checkCommentExists(commentId: Long): Boolean {
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(Comments.COMMENTS)
+                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+        )).awaitSingle().value1()
+    }
+
+    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?): Boolean {
+        if (!this.checkCommentExists(commentId)) {
+            return true
+        }
+
+        val inet = Inet.inet(ip)
+
+        if (userId != null) {
+            return database.dsl.select(exists(
+                database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                    .and(CommentActions.COMMENT_ACTIONS.USER_ID.eq(userId)
+                        .or(CommentActions.COMMENT_ACTIONS.IP.eq(inet)))
+            )).awaitSingle().value1()
+        }
+
+        return database.dsl.select(exists(
+            database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                .and(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
+        )).awaitSingle().value1()
+    }
+
+    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?) {
+        if (this.hasLikedComment(commentId, ip, userId)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        database.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(CommentActions.COMMENT_ACTIONS,
+                CommentActions.COMMENT_ACTIONS.COMMENT_ID, CommentActions.COMMENT_ACTIONS.IS_LIKE,
+                CommentActions.COMMENT_ACTIONS.IP, CommentActions.COMMENT_ACTIONS.USER_ID)
+                .values(commentId, isLike, inet, userId)
+                .awaitSingle()
+
+            val value = if (isLike) 1 else -1
+            trx.dsl().update(Comments.COMMENTS)
+                .set(Comments.COMMENTS.LIKES, Comments.COMMENTS.LIKES.plus(value))
+                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+                .awaitSingle()
+        }
+    }
+
+    suspend fun canDeleteComment(levelId: Int, commentId: Long, userId: Int): Boolean {
+        if (!levelsService.checkLevelExists(levelId)) {
+            return false
+        }
+
+        val commentAuthor = database.dsl.select(Comments.COMMENTS.AUTHOR_ID)
+            .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
+            .and(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+            .awaitFirstOrNull()?.value1() ?: return false
+        if (commentAuthor == userId) {
+            return true
+        }
+
+        return levelsService.hasCreatedLevel(levelId, userId)
+    }
+
+    suspend fun deleteComment(levelId: Int, commentId: Long) {
+        database.dsl.deleteFrom(Comments.COMMENTS)
+            .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+            .and(Comments.COMMENTS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
     }
 }
