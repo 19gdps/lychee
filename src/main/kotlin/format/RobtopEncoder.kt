@@ -51,7 +51,9 @@ class RobtopEncoder(val options: GJEncoderOptions? = null) : AbstractEncoder() {
     }
 
     private fun cleanValue(value: String): String {
-        val initialClean = value.replace(separator, "")
+        val initialClean = value
+            .replace(separator, "")
+            .replace("\u0000", "")
         return if (options?.additionalEscapes != null) {
             options.additionalEscapes.fold(initialClean) {
                 cleaned, current -> cleaned.replace(current, "")

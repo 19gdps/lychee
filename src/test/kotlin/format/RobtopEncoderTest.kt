@@ -46,6 +46,13 @@ internal class RobtopEncoderTest {
 
     @Test
     @ExperimentalSerializationApi
+    fun testNullStringEncode() {
+        val encoded = encodeToGJFormat(ExampleNullableObject("baa3\u0000f", null, "hi"))
+        assertEquals(encoded, "1:baa3f:3:hi")
+    }
+
+    @Test
+    @ExperimentalSerializationApi
     fun testSongEncode() {
         val decoded = encodeToGJFormat(GJSong(
             id = 1,

@@ -11,7 +11,7 @@ import io.ktor.server.plugins.forwardedheaders.*
 fun Application.configureAuthentication(
     usersServiceInst: UsersService,
     authServiceInst: AuthService,
-    cronToken: String?,
+    cronToken: String? = null,
 ) {
     install(XForwardedHeaders)
     install(DoubleReceive)
