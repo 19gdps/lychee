@@ -13,6 +13,7 @@ import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.ActionsService
 import dev.xyze.lychee.services.CommentsService
 import dev.xyze.lychee.services.LevelsService
+import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,8 +55,8 @@ suspend fun uploadLevel(call: RoutingCall, levelsService: LevelsService): Int {
 
     // nice parsing. lol
     val info = LevelsService.UploadLevelData(
-        name = assertGJNonNull(formParameters["levelName"]),
-        description = assertGJNonNull(formParameters["levelDesc"]),
+        name = WordFilter.filter(assertGJNonNull(formParameters["levelName"])),
+        description = WordFilter.filter(assertGJNonNull(formParameters["levelDesc"])),
         version = assertGJNonNull(formParameters["levelVersion"]?.toIntOrNull()),
         length = assertGJNonNull(formParameters["levelLength"]?.toIntOrNull()),
         audioTrack = assertGJNonNull(formParameters["audioTrack"]?.toIntOrNull()),

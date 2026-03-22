@@ -7,6 +7,7 @@ import io.ktor.server.response.*
 import io.ktor.server.plugins.origin
 import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.services.UsersService
+import dev.xyze.lychee.utils.WordFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -56,11 +57,12 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
             if (udid.isNullOrBlank()) {
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
-                val result = usersService.getUser(udid, userName)
+                val filteredName = if (userName != null) WordFilter.filter(userName) else null
+                val result = usersService.getUser(udid, filteredName)
                 if (result != null && result.accountId == null) { // block registered users from unregistered auth
                     // update username if name received in post is different
-                    if (!userName.isNullOrEmpty() && result.userName != userName) {
-                        usersService.updateUsername(result.userId, userName)
+                    if (!filteredName.isNullOrEmpty() && result.userName != filteredName) {
+                        usersService.updateUsername(result.userId, filteredName)
                     }
 
                     principal = GJUserPrincipal(result.userId, null, 0)

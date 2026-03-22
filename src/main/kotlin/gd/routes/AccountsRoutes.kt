@@ -10,15 +10,18 @@ import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.services.UsersService
+import dev.xyze.lychee.utils.WordFilter
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
-    val detailsCheck = accountsService.checkAccountDetails(userName, password, email)
+    val filteredUsername = WordFilter.filter(userName)
+
+    val detailsCheck = accountsService.checkAccountDetails(filteredUsername, password, email)
     if (detailsCheck < 0) {
         throw GJError(detailsCheck)
     }
 
     // promote the first account created to the highest permissions level
-    val accountId = accountsService.registerAccount(userName, password, email)
+    val accountId = accountsService.registerAccount(filteredUsername, password, email)
     if (!accountsService.checkForOwner()) {
         accountsService.promoteAccount(accountId, 3)
     }

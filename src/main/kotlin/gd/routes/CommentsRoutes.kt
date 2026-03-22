@@ -11,6 +11,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.ActionsService
 import dev.xyze.lychee.services.CommentsService
+import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,7 +58,7 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     }
 
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    val body = assertGJNonNull(formParameters["comment"])
+    val body = WordFilter.filter(assertGJNonNull(formParameters["comment"]))
 
     val (user, _) = call.principal<GJUserPrincipal>()!!
 
