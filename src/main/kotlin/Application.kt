@@ -63,6 +63,7 @@ fun Application.module() {
 
     configureApiAccounts(accountsService, authService)
     configureApiLevels(levelsService)
+    configureApiActions(actionsService)
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
     if (scheduleTasks) {

@@ -43,9 +43,4 @@ fun Application.configureRouting() {
             displayInternalError(call, cause)
         }
     }
-    routing {
-        get("/") {
-            call.respond("hello from lychee !! :)")
-        }
-    }
 }

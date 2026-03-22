@@ -1,15 +1,34 @@
 package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.api.models.AccountStats
+import dev.xyze.lychee.api.models.ApiStats
+import dev.xyze.lychee.api.models.CommentStats
+import dev.xyze.lychee.api.models.LeaderboardStats
+import dev.xyze.lychee.api.models.LevelRow
+import dev.xyze.lychee.api.models.LevelStats
+import dev.xyze.lychee.api.models.ShortStatTypes
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
 import org.jooq.JSONB
+import org.jooq.Record
+import org.jooq.impl.DSL.*
 import org.jooq.lychee.enums.ActionTypes
+import org.jooq.lychee.enums.BanTypes
+import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Actions
+import org.jooq.lychee.tables.Bans
+import org.jooq.lychee.tables.CommentActions
+import org.jooq.lychee.tables.Comments
+import org.jooq.lychee.tables.LevelActions
+import org.jooq.lychee.tables.Levels
+import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Tasks
+import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
+import java.math.BigDecimal
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -74,5 +93,213 @@ class ActionsService(val database: DatabaseManager) {
             .doUpdate()
             .set(Tasks.TASKS.LAST_EXECUTED, now)
             .awaitSingle()
+    }
+
+    private suspend fun getLevelStats(): LevelStats {
+        // this is dumb. we should cache it?
+        val statsRecord = database.dsl.select(
+            count(), // total_total
+            count().filterWhere(Levels.LEVELS.STARS.eq(inline(0))), // total_unrated
+            count().filterWhere(Levels.LEVELS.STARS.greaterThan(inline(0))), // total_rated
+            count().filterWhere(Levels.LEVELS.RATING.ge(inline(1))), // total_featured
+            count().filterWhere(Levels.LEVELS.RATING.ge(inline(2))), // total_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(0))), // na_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(0)).and(Levels.LEVELS.STARS.eq(inline(0)))), // na_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(0)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // na_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(0)).and(Levels.LEVELS.RATING.ge(inline(1)))), // na_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(0)).and(Levels.LEVELS.RATING.ge(inline(2)))), // na_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(1))), // easy_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(1)).and(Levels.LEVELS.STARS.eq(inline(0)))), // easy_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(1)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // easy_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(1)).and(Levels.LEVELS.RATING.ge(inline(1)))), // easy_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(1)).and(Levels.LEVELS.RATING.ge(inline(2)))), // easy_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(2))), // normal_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(2)).and(Levels.LEVELS.STARS.eq(inline(0)))), // normal_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(2)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // normal_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(2)).and(Levels.LEVELS.RATING.ge(inline(1)))), // normal_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(2)).and(Levels.LEVELS.RATING.ge(inline(2)))), // normal_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(3))), // hard_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(3)).and(Levels.LEVELS.STARS.eq(inline(0)))), // hard_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(3)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // hard_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(3)).and(Levels.LEVELS.RATING.ge(inline(1)))), // hard_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(3)).and(Levels.LEVELS.RATING.ge(inline(2)))), // hard_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(4))), // harder_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(4)).and(Levels.LEVELS.STARS.eq(inline(0)))), // harder_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(4)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // harder_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(4)).and(Levels.LEVELS.RATING.ge(inline(1)))), // harder_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(4)).and(Levels.LEVELS.RATING.ge(inline(2)))), // harder_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(5))), // insane_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(5)).and(Levels.LEVELS.STARS.eq(inline(0)))), // insane_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(5)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // insane_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(5)).and(Levels.LEVELS.RATING.ge(inline(1)))), // insane_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY.eq(inline(5)).and(Levels.LEVELS.RATING.ge(inline(2)))), // insane_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_AUTO.eq(inline(true))), // auto_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_AUTO.eq(inline(true)).and(Levels.LEVELS.STARS.eq(inline(0)))), // auto_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_AUTO.eq(inline(true)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // auto_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_AUTO.eq(inline(true)).and(Levels.LEVELS.RATING.ge(inline(1)))), // auto_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_AUTO.eq(inline(true)).and(Levels.LEVELS.RATING.ge(inline(2)))), // auto_epic
+
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true))), // demon_total
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true)).and(Levels.LEVELS.STARS.eq(inline(0)))), // demon_unrated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true)).and(Levels.LEVELS.STARS.greaterThan(inline(0)))), // demon_rated
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true)).and(Levels.LEVELS.RATING.ge(inline(1)))), // demon_featured
+            count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true)).and(Levels.LEVELS.RATING.ge(inline(2)))), // demon_epic
+        ).from(Levels.LEVELS).awaitSingle()
+
+        val statsToRow = { record: Record, offset: Int ->
+            LevelRow(
+                total = record.get(offset + 0) as Int,
+                unrated = record.get(offset + 1) as Int,
+                rated = record.get(offset + 2) as Int,
+                featured = record.get(offset + 3) as Int,
+                epic = record.get(offset + 4) as Int
+            )
+        }
+
+        return LevelStats(
+            total = statsToRow(statsRecord, 0),
+            na = statsToRow(statsRecord, 5),
+            easy = statsToRow(statsRecord, 10),
+            normal = statsToRow(statsRecord, 15),
+            hard = statsToRow(statsRecord, 20),
+            harder = statsToRow(statsRecord, 25),
+            insane = statsToRow(statsRecord, 30),
+            auto = statsToRow(statsRecord, 35),
+            demon = statsToRow(statsRecord, 40)
+        )
+    }
+
+    private suspend fun getAccountsStats(): AccountStats {
+        val userCount = database.dsl.select(
+            count(),
+            count()
+                .filterWhere(Users.USERS.STATS_UPDATED
+                    .greaterThan(currentOffsetDateTime().sub(inline(7)))),
+            count()
+                .filterWhere(Users.USERS.STATS_UPDATED
+                    .greaterThan(currentOffsetDateTime().sub(inline(30))))
+        )
+            .from(Users.USERS)
+            .awaitSingle()
+
+        val accountCount = database.dsl.select(count())
+            .from(Accounts.ACCOUNTS)
+            .awaitSingle().value1()
+
+        val actionsCount = database.dsl.select(count())
+            .from(Actions.ACTIONS)
+            .awaitSingle().value1()
+
+        val levelActionsCount = database.dsl.select(count())
+            .from(LevelActions.LEVEL_ACTIONS)
+            .awaitSingle().value1()
+
+        val commentActionsCount = database.dsl.select(count())
+            .from(CommentActions.COMMENT_ACTIONS)
+            .awaitSingle().value1()
+
+        return AccountStats(
+            users = userCount.value1(),
+            registered = accountCount,
+            totalActions = actionsCount + levelActionsCount + commentActionsCount,
+            activeThisMonth = userCount.value3(),
+            activeThisWeek = userCount.value2(),
+        )
+    }
+
+    private suspend fun getCommentsStats(): CommentStats {
+        val commentsCounts = database.dsl.select(
+            count(),
+            count().filterWhere(Accounts.ACCOUNTS.PERMISSION_LEVEL.greaterThan(0))
+        ).from(Comments.COMMENTS)
+            .leftJoin(Accounts.ACCOUNTS)
+            .on(Comments.COMMENTS.AUTHOR_ID.eq(Accounts.ACCOUNTS.USER_ID))
+            .awaitSingle()
+
+        return CommentStats(
+            everyone = commentsCounts.value1(),
+            moderators = commentsCounts.value2()
+        )
+    }
+
+    private suspend fun getLeaderboardsStats(): LeaderboardStats {
+        val leaderboardSums = database.dsl.select(
+            count().filterWhere(Bans.BANS.TYPE.isNull),
+            count().filterWhere(Bans.BANS.TYPE.isNotNull),
+            sum(Users.USERS.STARS).filterWhere(Bans.BANS.TYPE.isNull),
+            sum(Users.USERS.COINS).filterWhere(Bans.BANS.TYPE.isNull),
+            sum(Users.USERS.DEMONS).filterWhere(Bans.BANS.TYPE.isNull),
+        )
+            .from(Users.USERS)
+            .leftJoin(Bans.BANS)
+            .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
+            .awaitSingle()
+
+        val totalPoints = database.dsl.select(
+            sum(Users.USERS.POINTS),
+        )
+            .from(Users.USERS)
+            .leftJoin(Bans.BANS)
+            .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR)))
+            .where(Bans.BANS.TYPE.isNull)
+            .awaitSingle().value1()
+
+
+        return LeaderboardStats(
+            unbanned = leaderboardSums.get(0) as Int,
+            banned = leaderboardSums.get(1) as Int,
+            starsCollected = (leaderboardSums.get(2) as BigDecimal).toInt(),
+            coinsCollected = (leaderboardSums.get(3) as BigDecimal).toInt(),
+            demonsCompleted = (leaderboardSums.get(4) as BigDecimal).toInt(),
+            pointsRewarded = totalPoints.toInt()
+        )
+    }
+
+    suspend fun getStatsShort(toFetch: Collection<ShortStatTypes>): Map<ShortStatTypes, Int> {
+        // for the purposes of time measurement, we always fetch stats
+        val leaderboardStats = this.getLeaderboardsStats()
+
+        val r = mutableMapOf<ShortStatTypes, Int>()
+
+        for (stat in toFetch) {
+            val insert = when (stat) {
+                ShortStatTypes.TOTAL_LEVELS -> database.dsl.select(count())
+                    .from(Levels.LEVELS)
+                    .awaitSingle().value1()
+                ShortStatTypes.TOTAL_SONGS -> database.dsl.select(count())
+                    .from(Songs.SONGS)
+                    .awaitSingle().value1()
+                ShortStatTypes.TOTAL_COMMENTS -> database.dsl.select(count())
+                    .from(Comments.COMMENTS)
+                    .awaitSingle().value1()
+                ShortStatTypes.TOTAL_ACCOUNTS -> database.dsl.select(count())
+                    .from(Accounts.ACCOUNTS)
+                    .awaitSingle().value1()
+                ShortStatTypes.TOTAL_USERS -> leaderboardStats.unbanned
+                ShortStatTypes.STARS_COLLECTED -> leaderboardStats.starsCollected
+                ShortStatTypes.DEMONS_COLLECTED -> leaderboardStats.demonsCompleted
+                ShortStatTypes.POINTS_COLLECTED -> leaderboardStats.pointsRewarded
+            }
+
+            r[stat] = insert
+        }
+
+        return r
+    }
+
+    suspend fun getFullStats(): ApiStats {
+        return ApiStats(
+            level = this.getLevelStats(),
+            account = this.getAccountsStats(),
+            comment = this.getCommentsStats(),
+            leaderboard = this.getLeaderboardsStats()
+        )
     }
 }

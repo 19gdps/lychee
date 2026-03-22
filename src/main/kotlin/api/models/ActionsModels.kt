@@ -1,0 +1,63 @@
+package dev.xyze.lychee.api.models
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class LevelRow(val total: Int, val unrated: Int, val rated: Int, val featured: Int, val epic: Int)
+
+@Serializable
+data class LevelStats(
+    val total: LevelRow,
+    val na: LevelRow,
+    val auto: LevelRow,
+    val easy: LevelRow,
+    val normal: LevelRow,
+    val hard: LevelRow,
+    val harder: LevelRow,
+    val insane: LevelRow,
+    val demon: LevelRow
+)
+
+@Serializable
+data class AccountStats(
+    val users: Int,
+    val registered: Int,
+    val totalActions: Int,
+    val activeThisMonth: Int,
+    val activeThisWeek: Int,
+)
+
+@Serializable
+data class CommentStats(
+    val everyone: Int,
+    val moderators: Int,
+)
+
+@Serializable
+data class LeaderboardStats(
+    val unbanned: Int,
+    val banned: Int,
+    val starsCollected: Int,
+    val coinsCollected: Int,
+    val demonsCompleted: Int,
+    val pointsRewarded: Int,
+)
+
+enum class ShortStatTypes {
+    TOTAL_LEVELS,
+    TOTAL_SONGS,
+    TOTAL_COMMENTS,
+    TOTAL_USERS,
+    TOTAL_ACCOUNTS,
+    STARS_COLLECTED,
+    DEMONS_COLLECTED,
+    POINTS_COLLECTED
+}
+
+@Serializable
+data class ApiStats(
+    val level: LevelStats,
+    val account: AccountStats,
+    val comment: CommentStats,
+    val leaderboard: LeaderboardStats,
+)
