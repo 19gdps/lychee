@@ -2,7 +2,7 @@
 
 A 1.9-focused GD private server, with some 2.2 compatibility.
 
-See the [TODO](TODO.md) for what remains unfinished.
+See the [TODO](./TODO.md) for what remains unfinished.
 
 ## Building & Running
 
@@ -21,7 +21,7 @@ To build or run the project, use one of the following tasks:
 
 Codegen requires Docker to be installed :(
 
-All configuration is provided in [application.yaml](/src/main/resources/application.yaml). You can provide a custom application config through passing the `config` parameter: `-config=application.yaml`, or use the listed environment variables to modify specific ones.
+All configuration is provided in [application.yaml](./src/main/resources/application.yaml). You can provide a custom application config through passing the `config` parameter: `-config=application.yaml`, or use the listed environment variables to modify specific ones.
 
 ## Cron Jobs
 
@@ -38,7 +38,7 @@ Current cron jobs:
 Lychee supports server migration from legacy [GMDPrivateServer](https://github.com/Cvolton/GMDprivateServer) instances! This is a somewhat manual process, but here is the rough overview of the steps:
 
 1. Run Lychee once with a clean database to generate the initial schema 
-2. Run the migration script. This script can be found in [/scripts/migrate/migrate.py](/scripts/migrate/migrate.py). The first argument is the database URL for the Lychee PostgreSQL server (no JDBC) and the second argument is the URL for the MySQL server (takes the same format as PSQL URL but uses the `mysql` protocol).
+2. Run the migration script. This script can be found in [migrate.py](./scripts/migrate/migrate.py). The first argument is the database URL for the Lychee PostgreSQL server (no JDBC) and the second argument is the URL for the MySQL server (takes the same format as PSQL URL but uses the `mysql` protocol).
 3. Copy the data folder from GMDPrivateServer to the data folder in Lychee. Note that the account saves folder has been renamed from `accounts` to `saves`.  
 4. Start Lychee. The data should be migrated now :)
 
