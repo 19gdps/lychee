@@ -8,13 +8,17 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import io.ktor.server.config.ApplicationConfig
+import io.ktor.server.config.ApplicationConfigurationException
+import io.ktor.server.netty.EngineMain
 
 import dev.xyze.lychee.services.*
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.utils.webhook.EmotesDefinition
 
 fun main(args: Array<String>) {
-    io.ktor.server.netty.EngineMain.main(args)
+    EngineMain.main(args)
 }
 
 val TASK_OFFSET_PERIOD = 4.hours
@@ -31,7 +35,26 @@ suspend fun runTasks(levelsService: LevelsService) {
     }
 }
 
+fun parseWebhookConfig(config: ApplicationConfig?) = config?.run {
+    WebhookConfig(
+        actionsUrl = propertyOrNull("actions_url")?.getString(),
+        sendsUrl = propertyOrNull("sends_url")?.getString(),
+        publicActionsUrl = propertyOrNull("public_actions_url")?.getString(),
+        emotes = EmotesDefinition(
+            star = propertyOrNull("emote_star")?.getString(),
+            unrate = propertyOrNull("emote_unrate")?.getString(),
+            download = propertyOrNull("emote_download")?.getString(),
+            like = propertyOrNull("emote_like")?.getString(),
+            time = propertyOrNull("emote_time")?.getString(),
+            note = propertyOrNull("emote_note")?.getString()
+        ),
+    )
+} ?: WebhookConfig()
+
 fun Application.module() {
+    // we use awt for rate image gen, no need to display a window
+    System.setProperty("java.awt.headless", "true")
+
     val databaseConfig = environment.config.config("database")
     val databaseManager = DatabaseManager(databaseConfig)
     val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
@@ -43,7 +66,15 @@ fun Application.module() {
     currentDir.createDirectories()
     saveDir.createDirectories()
 
-    val actionsService = ActionsService(databaseManager)
+    val webhookConfig = parseWebhookConfig(
+        try {
+            environment.config.config("webhook")
+        } catch (_: ApplicationConfigurationException) {
+            null
+        }
+    )
+
+    val actionsService = ActionsService(databaseManager, webhookConfig)
     val levelsService = LevelsService(databaseManager, actionsService, currentDir)
     val usersService = UsersService(databaseManager)
     val commentsService = CommentsService(databaseManager, levelsService)

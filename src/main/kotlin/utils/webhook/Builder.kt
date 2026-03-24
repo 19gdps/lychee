@@ -1,0 +1,139 @@
+package dev.xyze.lychee.utils.webhook
+
+data class EmotesDefinition(
+    val star: String? = null,
+    val unrate: String? = null,
+    val download: String? = null,
+    val like: String? = null,
+    val time: String? = null,
+    val note: String? = null,
+)
+
+enum class ActionType {
+    SEND,
+    RATE,
+    UNRATE
+}
+
+enum class RatingType {
+    NONE,
+    FEATURE,
+    SUPER
+}
+
+enum class DifficultyType(val description: String) {
+    NA("na"),
+    AUTO("auto"),
+    EASY("easy"),
+    NORMAL("normal"),
+    HARD("hard"),
+    HARDER("harder"),
+    INSANE("insane"),
+    DEMON("demon")
+}
+
+enum class LengthType {
+    TINY,
+    SHORT,
+    MEDIUM,
+    LONG,
+    EXTRA_LONG
+}
+
+data class RateWebhookLevel (
+    val name: String,
+    val author: String,
+    var id: Int,
+    var downloads: Int,
+    var likes: Int,
+    var length: LengthType,
+    var difficulty: DifficultyType,
+    var rating: RatingType,
+    var stars: Int,
+)
+
+data class RateWebhookSong(
+    val title: String,
+    val author: String,
+)
+
+data class RateWebhookActionBy(
+    val name: String,
+    val id: Int,
+)
+
+fun createRateWebhook(
+    action: ActionType,
+    level: RateWebhookLevel,
+    song: RateWebhookSong,
+    actionBy: RateWebhookActionBy,
+    reason: String? = null,
+    emotes: EmotesDefinition? = null,
+): ComponentsMessage {
+    val lengthName = when (level.length) {
+        LengthType.TINY -> "Tiny"
+        LengthType.SHORT -> "Short"
+        LengthType.MEDIUM -> "Medium"
+        LengthType.LONG -> "Long"
+        LengthType.EXTRA_LONG -> "Extra-Long"
+    }
+    val formattedLength = lengthName.padStart(10)
+
+    val formatInt = { v: Int ->
+        val commas = String.format("%,d", v)
+        commas.padStart(10)
+    }
+
+    val actionTitle = when (action) {
+        ActionType.SEND -> "Sent"
+        ActionType.RATE -> "Rated"
+        ActionType.UNRATE -> "Unrated"
+    }
+    val actionSuffix = if (action == ActionType.UNRATE) "" else "!"
+    val actionName = "$actionTitle by"
+
+    val actionEmoji = when (action) {
+        ActionType.SEND, ActionType.RATE -> emotes?.star ?: "⭐️"
+        ActionType.UNRATE -> emotes?.unrate ?: "🚫"
+    }
+
+    val difficultyName = level.difficulty.description
+
+    val reasonText = if (reason != null) "_\"$reason\"_" else "_No reason provided._"
+
+    val container = ContainerComponent(
+        components = listOf(
+            TextDisplayComponent("## $actionEmoji Level $actionTitle$actionSuffix\n$reasonText"),
+            SeparatorComponent(divider = true),
+            SectionComponent(
+                components = listOf(
+                    TextDisplayComponent(
+                        content = """
+                                **__${level.name}__ by ${level.author}**
+                                **Level ID:** ${level.id}
+
+                                ${emotes?.download ?: "⬇️"} `${formatInt(level.downloads)}`
+                                ${emotes?.like ?: "👍"} `${formatInt(level.likes)}`
+                                ${emotes?.time ?: "🕔"} `$formattedLength`
+                            """.trimIndent()
+                    )
+                ),
+                accessory = ThumbnailComponent(
+                    media = MediaItem(url = "attachment://diff.png"),
+                    description = "$difficultyName ${level.stars} stars"
+                ),
+            ),
+            SeparatorComponent(divider = true),
+            TextDisplayComponent(
+                """
+                        ${emotes?.note ?: "🎵"} __${song.title}__ by ${song.author}
+                        -# $actionName ${actionBy.name} (${actionBy.id})
+                    """.trimIndent()
+            ),
+        )
+    )
+
+    return ComponentsMessage(
+        components = listOf(container)
+    )
+}

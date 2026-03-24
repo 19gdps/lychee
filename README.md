@@ -21,16 +21,7 @@ To build or run the project, use one of the following tasks:
 
 Codegen requires Docker to be installed :(
 
-You'll also want to set the following environment variables:
-
-| Name            | Description                          |
-|-----------------|--------------------------------------|
-| DB_URL          | JDBC url for the PostgreSQL database |
-| DB_USER         | Database user                        |
-| DB_PASS         | Database password                    |
-| ENDPOINT_TOKEN  | Token for [cron jobs](#cron-jobs)    |
-
-Or, you can provide a custom application config through passing the `config` parameter: `-config=application.yaml`.
+All configuration is provided in [application.yaml](/src/main/resources/application.yaml). You can provide a custom application config through passing the `config` parameter: `-config=application.yaml`, or use the listed environment variables to modify specific ones.
 
 ## Cron Jobs
 

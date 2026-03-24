@@ -8,7 +8,21 @@ import dev.xyze.lychee.api.models.LeaderboardStats
 import dev.xyze.lychee.api.models.LevelRow
 import dev.xyze.lychee.api.models.LevelStats
 import dev.xyze.lychee.api.models.ShortStatTypes
+import dev.xyze.lychee.utils.webhook.*
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
@@ -33,7 +47,16 @@ import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
 
-class ActionsService(val database: DatabaseManager) {
+data class WebhookConfig(
+    val actionsUrl: String? = null,
+    val sendsUrl: String? = null,
+    val publicActionsUrl: String? = null,
+
+    val emotes: EmotesDefinition? = null
+)
+
+class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
+    private val client = HttpClient(CIO)
     data class ActionsUserIdentifier(
         val accountId: Int?,
         val userId: Int?,
@@ -301,5 +324,89 @@ class ActionsService(val database: DatabaseManager) {
             comment = this.getCommentsStats(),
             leaderboard = this.getLeaderboardsStats()
         )
+    }
+
+    enum class WebhookType {
+        PUBLIC_ACTIONS,
+        SENDS,
+        MOD_ACTIONS
+    }
+
+    suspend fun postGenericWebhook(type: WebhookType, title: String, details: String, actionBy: RateWebhookActionBy, accentColor: Int? = null) {
+        val url = when (type) {
+            WebhookType.PUBLIC_ACTIONS -> config.publicActionsUrl
+            WebhookType.SENDS -> config.sendsUrl
+            WebhookType.MOD_ACTIONS -> config.actionsUrl
+        } ?: return
+
+        val container = ContainerComponent(
+            listOf(TextDisplayComponent("""
+                ## $title
+                $details
+                -# Performed by ${actionBy.name} (${actionBy.id})
+            """.trimIndent())),
+            accentColor = accentColor
+        )
+
+        val payload = Json.encodeToString(
+            ComponentsMessage(
+                components = listOf(container)
+            )
+        )
+
+        val response = client.post(url) {
+            url {
+                parameters.append("with_components", "true")
+            }
+
+            contentType(ContentType.Application.Json)
+            setBody(payload)
+        }
+
+        if (response.status != HttpStatusCode.OK && response.status != HttpStatusCode.NoContent) {
+            val body = response.bodyAsText()
+            throw IllegalStateException("failed to send webhook - status code ${response.status} with body $body")
+        }
+    }
+
+    suspend fun postRateWebhook(
+        action: ActionType,
+        level: RateWebhookLevel,
+        song: RateWebhookSong,
+        actionBy: RateWebhookActionBy,
+        reason: String? = null
+    ) {
+        val url = if (action == ActionType.SEND) config.sendsUrl else config.publicActionsUrl
+        if (url == null) {
+            return
+        }
+
+        val payload = Json.encodeToString(
+            createRateWebhook(action, level, song, actionBy, reason, config.emotes)
+        )
+
+        val response = client.post(url) {
+            url {
+                parameters.append("with_components", "true")
+            }
+
+            setBody(MultiPartFormDataContent(
+                formData {
+                    append("payload_json", payload, Headers.build {
+                        append(HttpHeaders.ContentType, "application/json")
+                    })
+
+                    append("files[0]", buildStarImage(level.stars, level.difficulty, level.rating), Headers.build {
+                        append(HttpHeaders.ContentType, "image/png")
+                        append(HttpHeaders.ContentDisposition, "filename=\"diff.png\"")
+                    })
+                },
+            ))
+        }
+
+        if (response.status != HttpStatusCode.OK && response.status != HttpStatusCode.NoContent) {
+            val body = response.bodyAsText()
+            throw IllegalStateException("failed to send webhook - status code ${response.status} with body $body")
+        }
     }
 }

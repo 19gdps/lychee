@@ -12,5 +12,16 @@ database:
     password: ${DB_PASS}
 
 cron:
-    internal_schedule: true
+    internal_schedule: ${?CRON_INTERNAL_SCHEDULE}
     endpoint_token: ${?CRON_ENDPOINT_TOKEN}
+
+webhook:
+    actions_url: ${?WEBHOOK_ACTIONS_URL}
+    sends_url: ${?WEBHOOK_SEND_URL}
+    public_actions_url: ${?WEBHOOK_PUBLIC_ACTIONS_URL}
+    emote_star: ${?WEBHOOK_EMOTE_STAR}
+    emote_unrate: ${?WEBHOOK_EMOTE_UNRATE}
+    emote_download: ${?WEBHOOK_EMOTE_DOWNLOAD}
+    emote_like: ${?WEBHOOK_EMOTE_LIKE}
+    emote_time: ${?WEBHOOK_EMOTE_TIME}
+    emote_note: ${?WEBHOOK_EMOTE_NOTE}

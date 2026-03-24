@@ -59,7 +59,9 @@
   - [ ] REPORTED
   - [ ] LIST
   - [ ] SENT
-- [ ] Improved authentication (2FA support)
 - [ ] Import from GMDPrivateServer install
   - ℹ️ quests, blocks, friendreqs, friendships
   - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles
+
+## Future Tasks
+- [ ] Improved authentication (2FA support)
