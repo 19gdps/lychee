@@ -35,6 +35,44 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
                 call.respond(SuccessResponse(levelsService.getLevelRevisions(levelId)))
             }
         }
+        get("/v2/levels/shared_points") {
+            call.respond(SuccessResponse(levelsService.getSharedPoints()))
+
+        }
+        get("/v2/levels") {
+            val type = LevelsService.SearchLevelType.fromString(call.queryParameters["type"] ?: "recent")
+                ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+            val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+            val query = call.queryParameters["query"] ?: ""
+            val noPoints = call.queryParameters["no_points"].toBoolean()
+
+            val levels = levelsService.searchLevels(
+                LevelsService.SearchLevelData(
+                    query = query,
+                    type = type,
+                    diff = null,
+                    len = null,
+                    page = page,
+                    total = 10,
+                    uncompleted = false,
+                    featured = false,
+                    epic = false,
+                    original = false,
+                    twoPlayer = false,
+                    gameVersion = 19,
+                    noStar = false,
+                    star = false,
+                    audioTrack = null,
+                    customSong = false,
+                    completedLevels = null,
+                    noCreatorPoints = noPoints,
+                    currentUser = null
+                )
+            )
+
+            call.respond(SuccessResponse(levels))
+        }
+
         authenticate("cron") {
             post("/v2/cron/delete-old-levels") {
                 application.launch {

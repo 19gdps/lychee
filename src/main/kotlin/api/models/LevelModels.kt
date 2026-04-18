@@ -12,3 +12,17 @@ data class LevelRevision(
     val createdAt: Instant,
     val abandonedSince: Instant?
 )
+
+@Serializable
+data class PointShareUser(
+    val name: String,
+    val id: Int
+)
+
+@Serializable
+data class PointShare(
+    val id: Int,
+    val creatorName: String,
+    val creatorId: Int,
+    val shares: List<PointShareUser>,
+)

@@ -2,6 +2,8 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.api.models.LevelRevision
+import dev.xyze.lychee.api.models.PointShare
+import dev.xyze.lychee.api.models.PointShareUser
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
@@ -10,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Accounts
@@ -24,6 +27,7 @@ import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.MapPacks
+import org.jooq.lychee.tables.PointShares
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import kotlin.io.path.readText
@@ -177,6 +181,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         val customSong: Boolean,
         val completedLevels: List<Int>?,
 
+        val noCreatorPoints: Boolean = false,
         val currentUser: Int? = null,
     )
 
@@ -204,6 +209,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 27 -> SENT
                 else -> SEARCH_STRING
             }
+
+            fun fromString(s: String) = entries.find { it.name.equals(s, ignoreCase = true) }
         }
     }
 
@@ -256,6 +263,10 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(9999),
                 Levels.LEVELS.STARS.eq(0)
             )
+        }
+
+        if (params.noCreatorPoints) {
+            query.addConditions(Levels.LEVELS.DISABLE_POINTS.eq(true))
         }
 
         var handleUnlisted = false
@@ -372,10 +383,18 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         return query
     }
 
+    @Serializable
+    data class LevelUser(
+        val userId: Int,
+        val name: String,
+        val accountId: Int,
+    )
+
+    @Serializable
     data class LevelsResponse(
         val levels: List<GJLevel>,
         val songs: List<GJSong>,
-        val users: List<Triple<Int, String, Int>>,
+        val users: List<LevelUser>,
         val count: Int,
     )
 
@@ -439,7 +458,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
 
         val levels = mutableListOf<GJLevel>()
         val songs = mutableMapOf<Int, GJSong>()
-        val users = mutableMapOf<Int, Triple<Int, String, Int>>()
+        val users = mutableMapOf<Int, LevelUser>()
 
         for (record in records) {
             val levelData = mapLevelRecord(record)
@@ -467,7 +486,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 val accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID) ?: 0
                 val userName = record.getValue(Users.USERS.NAME)!!
 
-                users[levelData.authorId] = Triple(levelData.authorId, userName, accountId)
+                users[levelData.authorId] = LevelUser(levelData.authorId, userName, accountId)
             }
         }
 
@@ -541,6 +560,44 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         val offset: Int,
         val count: Int,
     )
+
+    fun getSharedPoints(): List<PointShare> {
+        val levelUser = Users.USERS.`as`("level_user")
+        val shareUser = Users.USERS.`as`("share_user")
+
+        val shares = database.dsl.select(
+            Levels.LEVELS.LEVEL_ID, Levels.LEVELS.AUTHOR_ID, levelUser.NAME,
+            PointShares.POINT_SHARES.USER_ID, shareUser.NAME
+        )
+            .from(Levels.LEVELS)
+            .innerJoin(PointShares.POINT_SHARES)
+            .on(Levels.LEVELS.LEVEL_ID.eq(PointShares.POINT_SHARES.LEVEL_ID))
+            .innerJoin(levelUser)
+            .on(levelUser.USER_ID.eq(Levels.LEVELS.AUTHOR_ID))
+            .innerJoin(shareUser)
+            .on(shareUser.USER_ID.eq(PointShares.POINT_SHARES.USER_ID))
+            .orderBy(Levels.LEVELS.LEVEL_ID.desc())
+
+        val grouped = shares.groupBy {
+            it.get(Levels.LEVELS.LEVEL_ID)!!
+        }
+
+        return grouped.map { (k, v) ->
+            val levelInfo = v.first()
+
+            PointShare(
+                id = k,
+                creatorName = levelInfo.get(levelUser.NAME)!!,
+                creatorId = levelInfo.get(Levels.LEVELS.AUTHOR_ID)!!,
+                shares = v.map {
+                    PointShareUser(
+                        name = it.get(shareUser.NAME)!!,
+                        id = it.get(PointShares.POINT_SHARES.USER_ID)!!,
+                    )
+                }
+            )
+        }
+    }
 
     fun getAllMapPacks(): MapPacksResponse {
         val packRecords = database.dsl.selectFrom(MapPacks.MAP_PACKS).map {
