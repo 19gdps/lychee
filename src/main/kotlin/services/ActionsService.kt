@@ -340,11 +340,9 @@ class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
         } ?: return
 
         val container = ContainerComponent(
-            listOf(TextDisplayComponent("""
-                ## $title
-                $details
-                -# Performed by ${actionBy.name} (${actionBy.id})
-            """.trimIndent())),
+            listOf(TextDisplayComponent(
+                "## $title\n$details\n-# Performed by ${actionBy.name} (${actionBy.id})"
+            )),
             accentColor = accentColor
         )
 

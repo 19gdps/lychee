@@ -21,6 +21,12 @@ enum class RatingType {
     SUPER
 }
 
+data class GJDifficultyValues(
+    val difficulty: Int,
+    val demon: Boolean,
+    val auto: Boolean,
+)
+
 enum class DifficultyType(val description: String) {
     NA("na"),
     AUTO("auto"),
@@ -29,7 +35,34 @@ enum class DifficultyType(val description: String) {
     HARD("hard"),
     HARDER("harder"),
     INSANE("insane"),
-    DEMON("demon")
+    DEMON("demon");
+
+    companion object {
+        fun fromString(s: String): DifficultyType? = DifficultyType.entries.find { it.description == s }
+
+        fun fromGJValues(diff: Int, demon: Boolean, auto: Boolean) =
+            if (demon) DEMON
+            else if (auto) AUTO
+            else when (diff) {
+                1 -> EASY
+                2 -> NORMAL
+                3 -> HARD
+                4 -> HARDER
+                5 -> INSANE
+                else -> NA
+            }
+    }
+
+    fun toGJValues(): GJDifficultyValues = when (this) {
+        NA -> GJDifficultyValues(0, demon = false, auto = false)
+        EASY -> GJDifficultyValues(1, demon = false, auto = false)
+        NORMAL -> GJDifficultyValues(2, demon = false, auto = false)
+        HARD -> GJDifficultyValues(3, demon = false, auto = false)
+        HARDER -> GJDifficultyValues(4, demon = false, auto = false)
+        INSANE -> GJDifficultyValues(5, demon = false, auto = false)
+        DEMON -> GJDifficultyValues(5, demon = true, auto = false)
+        AUTO -> GJDifficultyValues(1, demon = false, auto = true)
+    }
 }
 
 enum class LengthType {
@@ -61,6 +94,13 @@ data class RateWebhookActionBy(
     val name: String,
     val id: Int,
 )
+
+fun escapeMarkdown(s: String): String {
+    return s
+        .replace("\\", "\\\\")
+        .replace("_", "\\_")
+        .replace("*", "\\*")
+}
 
 fun createRateWebhook(
     action: ActionType,
@@ -99,17 +139,17 @@ fun createRateWebhook(
 
     val difficultyName = level.difficulty.description
 
-    val reasonText = if (reason != null) "_\"$reason\"_" else "_No reason provided._"
+    val reasonText = if (reason != null) "_\"${escapeMarkdown(reason)}\"_" else "_No reason provided._"
 
     val container = ContainerComponent(
         components = listOf(
-            TextDisplayComponent("## $actionEmoji Level $actionTitle$actionSuffix\n$reasonText"),
+            TextDisplayComponent("## $actionEmoji Level $actionTitle$actionSuffix\n${reasonText}"),
             SeparatorComponent(divider = true),
             SectionComponent(
                 components = listOf(
                     TextDisplayComponent(
                         content = """
-                                **__${level.name}__ by ${level.author}**
+                                **__${escapeMarkdown(level.name)}__ by ${escapeMarkdown(level.author)}**
                                 **Level ID:** ${level.id}
 
                                 ${emotes?.download ?: "⬇️"} `${formatInt(level.downloads)}`
@@ -126,8 +166,8 @@ fun createRateWebhook(
             SeparatorComponent(divider = true),
             TextDisplayComponent(
                 """
-                        ${emotes?.note ?: "🎵"} __${song.title}__ by ${song.author}
-                        -# $actionName ${actionBy.name} (${actionBy.id})
+                        ${emotes?.note ?: "🎵"} _${escapeMarkdown(song.title)}_ by ${escapeMarkdown(song.author)}
+                        -# $actionName ${escapeMarkdown(actionBy.name)} (${actionBy.id})
                     """.trimIndent()
             ),
         )
@@ -135,5 +175,104 @@ fun createRateWebhook(
 
     return ComponentsMessage(
         components = listOf(container)
+    )
+}
+
+fun getMainSongInfo(audioTrack: Int): RateWebhookSong = when (audioTrack) {
+    -1 -> RateWebhookSong(
+        "Practice: Stay Inside Me",
+        "OcularNebula"
+    )
+    1 -> RateWebhookSong(
+        "Stereo Madness",
+        "ForeverBound"
+    )
+    2 -> RateWebhookSong(
+        "Back on Track",
+        "DJVI"
+    )
+    3 -> RateWebhookSong(
+        "Polargeist",
+        "Step"
+    )
+    4 -> RateWebhookSong(
+        "Base after Base",
+        "DJVI"
+    )
+    5 -> RateWebhookSong(
+        "Cant Let Go",
+        "DJVI"
+    )
+    6 -> RateWebhookSong(
+        "Jumper",
+        "Waterflame"
+    )
+    7 -> RateWebhookSong(
+        "Time Machine",
+        "Waterflame"
+    )
+    8 -> RateWebhookSong(
+        "Cycles",
+        "DJVI"
+    )
+    9 -> RateWebhookSong(
+        "xStep",
+        "DJVI"
+    )
+    10 -> RateWebhookSong(
+        "Clutterfunk",
+        "Waterflame"
+    )
+    11 -> RateWebhookSong(
+        "Theory of Everything",
+        "DJ-Nate"
+    )
+    12 -> RateWebhookSong(
+        "Electroman Adventures",
+        "Waterflame"
+    )
+    13 -> RateWebhookSong(
+        "Clubstep",
+        "DJ-Nate"
+    )
+    14 -> RateWebhookSong(
+        "Electrodynamix",
+        "DJ-Nate"
+    )
+    15 -> RateWebhookSong(
+        "Hexagon Force",
+        "Waterflame"
+    )
+    16 -> RateWebhookSong(
+        "Blast Processing",
+        "Waterflame"
+    )
+    17 -> RateWebhookSong(
+        "Theory of Everything 2",
+        "DJ-Nate"
+    )
+    18 -> RateWebhookSong(
+        "Thumper",
+        "Waterflame"
+    )
+    19 -> RateWebhookSong(
+        "Clutterfunk 2",
+        "Waterflame"
+    )
+    20 -> RateWebhookSong(
+        "Aura",
+        "Creo"
+    )
+    21 -> RateWebhookSong(
+        "Jack Russel",
+        "Bossfight"
+    )
+    22 -> RateWebhookSong(
+        "Streetwise",
+        "Waterflame"
+    )
+    else -> RateWebhookSong(
+        "Unknown",
+        "DJVI"
     )
 }
