@@ -150,7 +150,7 @@ fun buildStarImage(stars: Int, difficulty: DifficultyType, badge: RatingType): B
             }
         }
 
-        if (stars > 0) {
+        if (stars >= 0) {
             val labelImage = downscaleImage(buildStarLabel(stars), maxWidth = 300)
             val x = (RATE_IMAGE_WIDTH - labelImage.width) / 2
             val y = (RATE_IMAGE_HEIGHT - labelImage.height) / 2 + 95
