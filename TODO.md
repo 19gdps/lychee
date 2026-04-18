@@ -1,7 +1,24 @@
 # TODO List
 
 ## Important features
-- [ ] Commands
+- Commands
+  - [ ] nopoints
+  - [ ] givepoints
+  - [ ] feature
+  - [ ] epic
+  - [ ] unepic
+  - [ ] delete
+  - [ ] setacc
+  - [ ] rename
+  - [ ] pass
+  - [ ] song
+  - [ ] description
+  - [ ] public
+  - [ ] unlist
+  - [ ] sharepoints
+  - [ ] noshare
+- [ ] Modify points when performing rates/share changes
+- [ ] Check send bans when performing sends
 - Tools page infrastructure
   - Account pages
     - [ ] Register account
@@ -26,8 +43,6 @@
   - Users
     - [ ] Search users
     - [ ] Star gains
-    - [ ] Top 24h
-    - [ ] Top week
   - Other
     - [ ] Cron job
     - [ ] Fix points
@@ -42,7 +57,6 @@
     - [ ] Edit map pack
     - [ ] Manage comments
     - [ ] Comment ban
-    - [ ] Shared points
   - Administration
     - [ ] Set mod status
     - [ ] Set admin status

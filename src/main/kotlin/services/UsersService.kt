@@ -282,7 +282,7 @@ class UsersService(val database: DatabaseManager) {
         }
     }
 
-    fun getTopWeek(keepId: String?, count: Int): List<GJUser> {
+    fun getTopWeek(keepId: String?, count: Int, byDay: Boolean = false): List<GJUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
             .`as`("DEMONS_GAIN")
@@ -322,7 +322,7 @@ class UsersService(val database: DatabaseManager) {
             .on(Bans.BANS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID)
                 .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
             .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP
-                .ge(currentOffsetDateTime().sub(7))
+                .ge(currentOffsetDateTime().sub(if (byDay) 1 else 7))
                 .and(Bans.BANS.USER_ID.isNull()))
             .groupBy(Users.USERS.USER_ID)
             .orderBy(rankFieldNamed)
@@ -413,5 +413,42 @@ class UsersService(val database: DatabaseManager) {
             .setNull(Users.USERS.DEVICE_ID)
             .where(Users.USERS.USER_ID.eq(userId))
             .awaitSingle()
+    }
+
+    suspend fun getUserInfo(userId: Int): GJUser? {
+        val user = database.dsl.select(
+            Users.USERS.USER_ID,
+            Users.USERS.NAME,
+            Users.USERS.STARS,
+            Users.USERS.DEMONS,
+            Users.USERS.POINTS,
+            Users.USERS.ICON,
+            Users.USERS.COLOR1,
+            Users.USERS.COLOR2,
+            Users.USERS.ICON_TYPE,
+            Users.USERS.COINS,
+            Users.USERS.SPECIAL,
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+        ).from(Users.USERS)
+            .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Users.USERS.USER_ID.eq(userId))
+            .awaitSingle()
+
+        return GJUser(
+            userName = user.getValue(Users.USERS.NAME)!!,
+            userId = user.getValue(Users.USERS.USER_ID)!!,
+            stars = user.getValue(Users.USERS.STARS)!!,
+            demons = user.getValue(Users.USERS.DEMONS)!!,
+            rank = 0,
+            deviceId = null,
+            creatorPoints = user.getValue(Users.USERS.POINTS)!!,
+            icon = user.getValue(Users.USERS.ICON)!!,
+            color = user.getValue(Users.USERS.COLOR1)!!,
+            color2 = user.getValue(Users.USERS.COLOR2)!!,
+            coins = user.getValue(Users.USERS.COINS)!!,
+            iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
+            special = user.getValue(Users.USERS.SPECIAL)!!,
+            accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+        )
     }
 }
