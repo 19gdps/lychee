@@ -87,7 +87,11 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
         )
 
         if (commentsService.dispatchCommand(body.drop(1), commandInfo)) {
-            return "-10"
+            return if (gameVersion >= 21) {
+                "temp_0_Command executed successfully!"
+            } else {
+                "-10"
+            }
         }
     }
 
