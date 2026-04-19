@@ -5,6 +5,7 @@ import com.zaxxer.hikari.HikariDataSource
 import dev.xyze.lychee.utils.webhook.EmotesDefinition
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.ApplicationConfigurationException
+import java.nio.file.Path
 import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
@@ -38,12 +39,13 @@ class ApplicationData(
     val url: String,
     val user: String,
     val pass: String,
-    val webhookConfig: WebhookConfig = WebhookConfig()
+    val webhookConfig: WebhookConfig = WebhookConfig(),
+    val saveDirectory: Path,
 ) {
     val dataSource: HikariDataSource
     val dsl: DSLContext
 
-    constructor(config: ApplicationConfig) : this(
+    constructor(config: ApplicationConfig, saveDirectory: Path) : this(
         config.config("database").property("url").getString(),
         config.config("database").property("user").getString(),
         config.config("database").property("password").getString(),
@@ -53,7 +55,8 @@ class ApplicationData(
             } catch (_: ApplicationConfigurationException) {
                 null
             }
-        )
+        ),
+        saveDirectory
     )
 
     fun migrate() {

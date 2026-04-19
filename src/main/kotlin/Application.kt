@@ -58,7 +58,7 @@ fun Application.module() {
     currentDir.createDirectories()
     saveDir.createDirectories()
 
-    val applicationData = ApplicationData(environment.config)
+    val applicationData = ApplicationData(environment.config, saveDir)
 
     val cronConfig = environment.config.config("cron")
     val cronToken = cronConfig.propertyOrNull("endpoint_token")?.getString()
@@ -68,7 +68,6 @@ fun Application.module() {
     registerCommands(levelsService)
 
     val commentsService = CommentsService(applicationData, levelsService)
-    val accountsService = AccountsService(applicationData, saveDir)
     val songsService = SongsService(applicationData)
 
     configureSerialization()
@@ -78,10 +77,10 @@ fun Application.module() {
     configureLevels(levelsService, commentsService, applicationData)
     configureComments(commentsService, applicationData)
     configureUsers(applicationData)
-    configureAccounts(accountsService, applicationData)
+    configureAccounts(applicationData)
     configureSongs(songsService)
 
-    configureApiAccounts(accountsService, applicationData)
+    configureApiAccounts(applicationData)
     configureApiLevels(levelsService)
     configureApiActions(applicationData)
     configureApiUsers(applicationData)

@@ -4,33 +4,33 @@ import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
-import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.utils.WordFilter
 
-suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
+suspend fun registerAccountInner(userName: String, password: String, email: String, applicationData: ApplicationData): Int {
     val filteredUsername = WordFilter.filter(userName)
 
-    val detailsCheck = accountsService.checkAccountDetails(filteredUsername, password, email)
+    val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, password, email, applicationData)
     if (detailsCheck < 0) {
         throw GJError(detailsCheck)
     }
 
     // promote the first account created to the highest permissions level
-    val accountId = accountsService.registerAccount(filteredUsername, password, email)
-    if (!accountsService.checkForOwner()) {
-        accountsService.promoteAccount(accountId, 3)
+    val accountId = AccountsManager.registerAccount(filteredUsername, password, email, applicationData)
+    if (!AccountsManager.checkForOwner(applicationData)) {
+        AccountsManager.promoteAccount(accountId, 3, applicationData)
     }
 
     return 1
 }
 
-suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService): String {
+suspend fun registerAccount(call: RoutingCall, applicationData: ApplicationData): String {
     // userName=%s&password=%s&email=%s&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -42,12 +42,11 @@ suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService)
     val password = assertGJNonNull(formParameters["password"])
     val email = assertGJNonNull(formParameters["email"])
 
-    return registerAccountInner(userName, password, email, accountsService).toString()
+    return registerAccountInner(userName, password, email, applicationData).toString()
 }
 
 suspend fun loginAccount(
     call: RoutingCall,
-    accountsService: AccountsService,
     application: ApplicationData,
 ): String {
     // udid=%s&userName=%s&password=%s&secret=
@@ -71,7 +70,7 @@ suspend fun loginAccount(
     }
 
     if (userId == null) {
-        accountsService.updateAccountUser(accountId, baseAccount.userId)
+        AccountsManager.updateAccountUser(accountId, baseAccount.userId, application)
         UsersManager.clearUserDevice(baseAccount.userId, application)
         return "$accountId,${baseAccount.userId}"
     }
@@ -88,7 +87,7 @@ suspend fun loginAccount(
     return "$accountId,$userId"
 }
 
-suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, applicationData: ApplicationData): String {
+suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): String {
     // userName=%s&password=%s&saveData=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -110,12 +109,12 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, a
         throw GJError(-1)
     }
 
-    accountsService.backupSaveData(accountId, saveData)
+    AccountsManager.backupSaveData(accountId, saveData, applicationData)
 
     return "1"
 }
 
-suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, applicationData: ApplicationData): String {
+suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): String {
     // userName=%s&password=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -131,23 +130,23 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, app
     val (accountId, _) = AuthManager.checkLogin(userName, password, applicationData) ?:
         throw GJError(-2)
 
-    return accountsService.getSaveData(accountId)
+    return AccountsManager.getSaveData(accountId, applicationData)
         ?: throw GJError(-1)
 }
 
-fun Application.configureAccounts(accountsService: AccountsService, application: ApplicationData) {
+fun Application.configureAccounts(application: ApplicationData) {
     routing {
         post("/accounts/backupGJAccount.php") {
-            call.respondText(backupAccount(call, accountsService, application))
+            call.respondText(backupAccount(call, application))
         }
         post("/accounts/syncGJAccount.php") {
-            call.respondText(syncAccount(call, accountsService, application))
+            call.respondText(syncAccount(call, application))
         }
         post("/accounts/loginGJAccount.php") {
-            call.respondText(loginAccount(call, accountsService, application))
+            call.respondText(loginAccount(call, application))
         }
         post("/accounts/registerGJAccount.php") {
-            call.respondText(registerAccount(call, accountsService))
+            call.respondText(registerAccount(call, application))
         }
     }
 }

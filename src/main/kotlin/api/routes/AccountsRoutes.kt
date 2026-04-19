@@ -2,13 +2,13 @@ package dev.xyze.lychee.api.routes
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.*
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
-import dev.xyze.lychee.services.AccountsService
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import kotlinx.serialization.json.*
@@ -26,7 +26,7 @@ class LoginRequestData(val username: String, val password: String)
 class MeResponseData(val accountId: Int, val userId: Int?, val username: String) {
 
 }
-fun Application.configureApiAccounts(accountsService: AccountsService, applicationData: ApplicationData) {
+fun Application.configureApiAccounts(applicationData: ApplicationData) {
     routing {
         post("/api/logout") {
             // authkey={}&mode={single|all}
@@ -135,7 +135,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, applicati
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                val details = accountsService.getAccountDetails(account.accountId)!!
+                val details = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
 
                 call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username)))
             }

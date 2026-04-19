@@ -1,9 +1,9 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
-import dev.xyze.lychee.services.AccountsService
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -43,7 +43,8 @@ class AuthenticationTest {
         dbManager = ApplicationData(
             dbContainer.jdbcUrl,
             dbContainer.username,
-            dbContainer.password
+            dbContainer.password,
+            saveDirectory = saveDir
         )
     }
 
@@ -79,17 +80,15 @@ class AuthenticationTest {
 
     @Test
     fun `attempted device auth with account linked`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
-
         val deviceId = "test-device"
 
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = accountsService.registerAccount("test-name", "test password", "test@test.test")
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
         assertNotNull(accountId)
 
-        accountsService.updateAccountUser(accountId, user.userId)
+        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
 
         application {
             configureAuthentication(dbManager)
@@ -114,17 +113,15 @@ class AuthenticationTest {
 
     @Test
     fun `session auth`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
-
         val deviceId = "test-device"
 
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = accountsService.registerAccount("test-name", "test password", "test@test.test")
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
         assertNotNull(accountId)
 
-        accountsService.updateAccountUser(accountId, user.userId)
+        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
         AuthManager.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
@@ -159,24 +156,22 @@ class AuthenticationTest {
 
     @Test
     fun `session auth, mismatched accountId`() = testApplication {
-        val accountsService = AccountsService(dbManager, saveDir)
-
         val deviceId = "test-device"
 
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = accountsService.registerAccount("test-name", "test password", "test@test.test")
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
         assertNotNull(accountId)
 
-        accountsService.updateAccountUser(accountId, user.userId)
+        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
         AuthManager.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
             dbManager
         )
 
-        val secondaryAccountId = accountsService.registerAccount("test-name2", "test password", "test2@test.test")
+        val secondaryAccountId = AccountsManager.registerAccount("test-name2", "test password", "test2@test.test", dbManager)
         assertNotNull(secondaryAccountId)
 
         application {

@@ -1,26 +1,24 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
-import dev.xyze.lychee.managers.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
-import org.jooq.impl.DSL.exists
+import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Accounts
-import java.nio.file.Path
-import kotlin.io.path.*
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.readText
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
-    data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
+object AccountsManager {
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
-    suspend fun registerAccount(username: String, password: String, email: String): Int {
+    suspend fun registerAccount(username: String, password: String, email: String, application: ApplicationData): Int {
         val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
 
-        return database.dsl
+        return application.dsl
             .insertInto(
                 Accounts.ACCOUNTS,
                 Accounts.ACCOUNTS.NAME,
@@ -33,18 +31,18 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
             .awaitSingle().value1()!!
     }
 
-    suspend fun checkAccountDetails(username: String, password: String, email: String): Int {
+    suspend fun checkAccountDetails(username: String, password: String, email: String, application: ApplicationData): Int {
         val passCheck = checkPassword(password)
         if (passCheck < 0) {
             return passCheck
         }
 
-        val nameCheck = checkUsername(username)
+        val nameCheck = checkUsername(username, application)
         if (nameCheck < 0) {
             return nameCheck
         }
 
-        val emailCheck = checkEmail(email)
+        val emailCheck = checkEmail(email, application)
         if (emailCheck < 0) {
             return emailCheck
         }
@@ -52,16 +50,18 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
         return 0
     }
 
-    private suspend fun checkEmail(email: String): Int {
+    private suspend fun checkEmail(email: String, application: ApplicationData): Int {
         // email validation is weird and it doesn't really matter
         if (!email.contains('@') || !email.contains('.')) {
             return -6
         }
 
-        val emailExists = database.dsl.select(exists(
-            database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.EMAIL.eq(email))
-        )).awaitSingle().value1()
+        val emailExists = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.EMAIL.eq(email))
+            )
+        ).awaitSingle().value1()
 
         if (emailExists) {
             return -3
@@ -85,7 +85,7 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
         return 1
     }
 
-    private suspend fun checkUsername(userName: String): Int {
+    private suspend fun checkUsername(userName: String, application: ApplicationData): Int {
         if (userName.length < 3) {
             return -9
         }
@@ -97,10 +97,12 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
             return -4
         }
 
-        val usernameExists = database.dsl.select(exists(
-            database.dsl.selectOne().from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.NAME.eq(userName))
-        )).awaitSingle().value1()
+        val usernameExists = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.NAME.eq(userName))
+            )
+        ).awaitSingle().value1()
 
         if (usernameExists) {
             return -2
@@ -114,36 +116,36 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
      * 
      * @return the accountId of the user, or null if none found
      */
-    suspend fun accountForUser(userId: Int): Int? {
-        return database.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
+    suspend fun accountForUser(userId: Int, application: ApplicationData): Int? {
+        return application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.USER_ID.eq(userId))
             .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
     }
 
-    suspend fun userForAccount(accountId: Int): Int? {
-        return database.dsl.select(Accounts.ACCOUNTS.USER_ID)
+    suspend fun userForAccount(accountId: Int, application: ApplicationData): Int? {
+        return application.dsl.select(Accounts.ACCOUNTS.USER_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.USER_ID)
     }
 
-    private suspend fun updateBackupFilename(accountId: Int, filename: String) {
-        database.dsl.update(Accounts.ACCOUNTS)
+    private suspend fun updateBackupFilename(accountId: Int, filename: String, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.BACKUP_FILENAME, filename)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    private suspend fun getBackupFilename(accountId: Int): String? {
-        return database.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
+    private suspend fun getBackupFilename(accountId: Int, application: ApplicationData): String? {
+        return application.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull()?.value1()
     }
 
-    private suspend fun deleteBackupData(filename: String) {
-        val savePath = saveBaseDir.resolve(filename)
+    private suspend fun deleteBackupData(filename: String, application: ApplicationData) {
+        val savePath = application.saveDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
             savePath.deleteIfExists()
@@ -151,11 +153,11 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    private suspend fun saveDataToFile(saveData: String): String {
+    private suspend fun saveDataToFile(saveData: String, application: ApplicationData): String {
         val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
-        val savePath = saveBaseDir.resolve(filename)
+        val savePath = application.saveDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
             savePath.toFile().writeText(saveData)
@@ -164,49 +166,51 @@ class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
         return filename
     }
 
-    suspend fun backupSaveData(accountId: Int, saveData: String) {
-        val currentBackup = this.getBackupFilename(accountId)
-        val newFilename = this.saveDataToFile(saveData)
-        this.updateBackupFilename(accountId, newFilename)
+    suspend fun backupSaveData(accountId: Int, saveData: String, application: ApplicationData) {
+        val currentBackup = this.getBackupFilename(accountId, application)
+        val newFilename = this.saveDataToFile(saveData, application)
+        this.updateBackupFilename(accountId, newFilename, application)
 
         if (currentBackup != null) {
-            this.deleteBackupData(currentBackup)
+            this.deleteBackupData(currentBackup, application)
         }
     }
 
-    suspend fun getSaveData(accountId: Int): String? {
-        val filename = this.getBackupFilename(accountId) ?: return null
-        val savePath = saveBaseDir.resolve(filename)
+    suspend fun getSaveData(accountId: Int, application: ApplicationData): String? {
+        val filename = this.getBackupFilename(accountId, application) ?: return null
+        val savePath = application.saveDirectory.resolve(filename)
 
         return withContext(Dispatchers.IO) {
             savePath.readText()
         }
     }
 
-    suspend fun updateAccountUser(accountId: Int, userId: Int) {
-        database.dsl.update(Accounts.ACCOUNTS)
+    suspend fun updateAccountUser(accountId: Int, userId: Int, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.USER_ID, userId)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun checkForOwner(): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne()
-                .from(Accounts.ACCOUNTS)
-                .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
-        )).awaitSingle().value1()
+    suspend fun checkForOwner(application: ApplicationData): Boolean {
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne()
+                    .from(Accounts.ACCOUNTS)
+                    .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
+            )
+        ).awaitSingle().value1()
     }
 
-    suspend fun promoteAccount(accountId: Int, level: Int) {
-        database.dsl.update(Accounts.ACCOUNTS)
+    suspend fun promoteAccount(accountId: Int, level: Int, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.PERMISSION_LEVEL, level)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun getAccountDetails(accountId: Int): AccountDetails? {
-        val info = database.dsl.select(
+    suspend fun getAccountDetails(accountId: Int, application: ApplicationData): AccountDetails? {
+        val info = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
             Accounts.ACCOUNTS.USER_ID
         )

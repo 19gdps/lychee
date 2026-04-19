@@ -1,7 +1,6 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
-import dev.xyze.lychee.services.AccountsService.AccountPair
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.currentOffsetDateTime
@@ -18,6 +17,8 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Base64
+
+data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
 
 private fun generateGJP2(password: String): String {
     val md = MessageDigest.getInstance("SHA-1")
