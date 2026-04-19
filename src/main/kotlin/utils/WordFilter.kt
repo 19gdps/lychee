@@ -20,4 +20,14 @@ object WordFilter {
 
         return cleaned
     }
+
+    fun filterAndCheck(s: String): String? {
+        val cleaned = s.filter { it.code in 32..126 || it.code == 8226 }
+
+        return cleaned.takeUnless {
+            wordList.any {
+                cleaned.contains(it)
+            }
+        }
+    }
 }

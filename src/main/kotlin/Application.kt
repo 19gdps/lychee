@@ -15,6 +15,8 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.services.*
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.utils.RateCommand
+import dev.xyze.lychee.utils.SendCommand
 import dev.xyze.lychee.utils.webhook.EmotesDefinition
 
 fun main(args: Array<String>) {
@@ -51,6 +53,11 @@ fun parseWebhookConfig(config: ApplicationConfig?) = config?.run {
     )
 } ?: WebhookConfig()
 
+fun registerCommands(levelsService: LevelsService) {
+    levelsService.registerCommand(SendCommand())
+    levelsService.registerCommand(RateCommand())
+}
+
 fun Application.module() {
     // we use awt for rate image gen, no need to display a window
     System.setProperty("java.awt.headless", "true")
@@ -76,6 +83,9 @@ fun Application.module() {
 
     val actionsService = ActionsService(databaseManager, webhookConfig)
     val levelsService = LevelsService(databaseManager, actionsService, currentDir)
+
+    registerCommands(levelsService)
+
     val usersService = UsersService(databaseManager)
     val commentsService = CommentsService(databaseManager, levelsService)
     val authService = AuthService(databaseManager)

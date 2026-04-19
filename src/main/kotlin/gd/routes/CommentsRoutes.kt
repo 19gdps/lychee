@@ -11,6 +11,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.ActionsService
 import dev.xyze.lychee.services.CommentsService
+import dev.xyze.lychee.utils.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
@@ -58,15 +59,33 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     }
 
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    val body = WordFilter.filter(assertGJNonNull(formParameters["comment"]))
+    var body = WordFilter.filter(assertGJNonNull(formParameters["comment"]))
 
-    val (user, _) = call.principal<GJUserPrincipal>()!!
+    val userInfo = call.principal<GJUserPrincipal>()!!
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    val response = commentsService.uploadComment(levelId, user, body, clientIp)
+    if (userInfo.accountId != null && body.startsWith('!')) {
+        val commandInfo = CommandUserInfo(
+            levelId,
+            userInfo.userId,
+            userInfo.accountId,
+            userInfo.permissions,
+            clientIp
+        )
+
+        if (commentsService.dispatchCommand(body.drop(1), commandInfo)) {
+            return "-10"
+        }
+    }
+
+    if (userInfo.permissions >= 1) {
+        body = "<cg>$body</c>"
+    }
+
+    val response = commentsService.uploadComment(levelId, userInfo.userId, body, clientIp)
     return response.toString()
 }
 

@@ -647,11 +647,19 @@ def map_level(level, system_acc):
     levels = []
     level_data = []
 
+    given_points = 0
     level_rating = 0
+
+    if level["starStars"] > 0:
+        given_points += 1
+
+    if level["starFeatured"]:
+        level_rating = 1
+        given_points += 1
+
     if level["starEpic"]:
         level_rating = 2
-    elif level["starFeatured"]:
-        level_rating = 1
+        given_points += level["starEpic"] * 2
 
     level_filename = str(level["levelID"])
 
@@ -669,7 +677,8 @@ def map_level(level, system_acc):
         level["likes"] - 100, level["starDemon"], level["starAuto"],
         level["starStars"], upload_date,
         rate_date, level_rating, level["userID"],
-        level["unlisted"], level["hostname"], level["giveNoCP"]
+        level["unlisted"], level["hostname"], level["giveNoCP"],
+        given_points
     ))
 
     level_data.append((
@@ -696,7 +705,8 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 likes, difficulty_demon, difficulty_auto,
                 stars, upload_date,
                 rate_date, rating, author_id,
-                unlisted, upload_ip, disable_points
+                unlisted, upload_ip, disable_points,
+                given_points
             ) FROM STDIN""") as copy:
                 for row in levels:
                     if row[0] > max_id:
@@ -1170,13 +1180,21 @@ def map_mod_action(action):
             value_dict = {"stars": stars, "difficulty": normalized_difficulty}
             action_type = "level_rate"
         case 2:
+            # feature level
             on_id = action["value3"]
-            value_dict = {"feature": action["value"] == "1"}
+            rating = 0
+            if action["value"] == "1":
+                rating = 1
+            value_dict = {"rating": rating}
             action_type = "level_rate"
         case 3: return None
         case 4:
+            # epic level
             on_id = action["value3"]
-            value_dict = {"epic": action["value"] == "1"}
+            rating = 0
+            if action["value"] == "1":
+                rating = 2
+            value_dict = {"rating": rating}
             action_type = "level_rate"
         case 6:
             on_id = action["value3"]

@@ -8,6 +8,16 @@ import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
+import dev.xyze.lychee.utils.BaseCommand
+import dev.xyze.lychee.utils.CommandUserInfo
+import dev.xyze.lychee.utils.webhook.ActionType
+import dev.xyze.lychee.utils.webhook.DifficultyType
+import dev.xyze.lychee.utils.webhook.LengthType
+import dev.xyze.lychee.utils.webhook.RateWebhookActionBy
+import dev.xyze.lychee.utils.webhook.RateWebhookLevel
+import dev.xyze.lychee.utils.webhook.RateWebhookSong
+import dev.xyze.lychee.utils.webhook.RatingType
+import dev.xyze.lychee.utils.webhook.getMainSongInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -26,6 +36,7 @@ import org.jooq.lychee.enums.LevelActionTypes
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
+import org.jooq.lychee.tables.LevelSends
 import org.jooq.lychee.tables.MapPacks
 import org.jooq.lychee.tables.PointShares
 import org.jooq.postgres.extensions.types.Inet
@@ -50,6 +61,8 @@ private fun formatDate(time: OffsetDateTime): String {
 const val EPIC_FEATURE_SCORE = 184594917
 
 class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path, val fakeEngagement: Boolean = true) {
+    val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
+
     data class UploadLevelData(
         val name: String, val description: String, val version: Int, val length: Int,
         val audioTrack: Int, val gameVersion: Int, val auto: Boolean, val password: Int,
@@ -863,5 +876,256 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 .awaitSingle()
 
         actionsService.updateTaskTime("clear_old_levels")
+    }
+
+    data class LevelRating(
+        val stars: Int,
+        val rating: Int,
+        val difficulty: Int,
+        val auto: Boolean,
+        val demon: Boolean,
+    )
+
+    suspend fun getOriginalLevelRating(levelId: Int): LevelRating {
+        val record = database.dsl.select(Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.DIFFICULTY,
+            Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.DIFFICULTY_DEMON
+        )
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        return LevelRating(
+            record.value1()!!,
+            record.value2()!!,
+            record.value3()!!,
+            record.value4()!!,
+            record.value5()!!
+        )
+    }
+
+    suspend fun createRateUpdateWebhook(byAccount: Int, levelId: Int, difficulty: DifficultyType, stars: Int, rating: RatingType, reason: String?) {
+        val levelRecord = database.dsl.select(
+            Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
+        )
+            .from(Levels.LEVELS
+                .join(LevelData.LEVEL_DATA)
+                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                    .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                .join(Users.USERS)
+                .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val levelName = levelRecord.value2()!!
+        val author = levelRecord.value3()!!
+
+        val byName = database.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        val reasonText = reason ?: "No reason provided."
+
+        val difficultyName = difficulty.description.replaceFirstChar { it.uppercase() }
+
+        val ratingName = when (rating) {
+            RatingType.NONE if stars == 0 -> "Unrated"
+            RatingType.NONE -> "Rated"
+            RatingType.FEATURE -> "Featured"
+            RatingType.SUPER -> "Super'd"
+        }
+
+        actionsService.postGenericWebhook(
+            ActionsService.WebhookType.PUBLIC_ACTIONS,
+            "Command - Rate",
+            "_${levelName}_ by $author ($levelId) was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            )
+        )
+    }
+
+    suspend fun createRateWebhook(action: ActionType, byAccount: Int, levelId: Int, difficulty: DifficultyType, stars: Int, rating: RatingType, reason: String?) {
+        // get all information for the level
+        val levelRecord = database.dsl.select(
+            Levels.LEVELS.DOWNLOADS, Levels.LEVELS.LIKES, Levels.LEVELS.AUTHOR_ID,
+            LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.SONG_ID,
+            LevelData.LEVEL_DATA.AUDIO_TRACK, Users.USERS.NAME, Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME
+        )
+            .from(Levels.LEVELS
+                .join(LevelData.LEVEL_DATA)
+                    .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                        .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                .leftJoin(Songs.SONGS)
+                    .on(Songs.SONGS.SONG_ID.eq(LevelData.LEVEL_DATA.SONG_ID))
+                .join(Users.USERS)
+                    .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val length = when (levelRecord.get(LevelData.LEVEL_DATA.LENGTH)) {
+            0 -> LengthType.TINY
+            1 -> LengthType.SHORT
+            2 -> LengthType.MEDIUM
+            3 -> LengthType.LONG
+            4 -> LengthType.EXTRA_LONG
+            else -> LengthType.EXTRA_LONG
+        }
+
+        val audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK) ?: 0
+        val song = if (audioTrack != 0) {
+            getMainSongInfo(audioTrack)
+        } else {
+            RateWebhookSong(
+                levelRecord.get(Songs.SONGS.TITLE) ?: "Unknown Song",
+                levelRecord.get(Songs.SONGS.ARTIST_NAME) ?: "Unknown Artist"
+            )
+        }
+
+        val byName = database.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        actionsService.postRateWebhook(
+            action = action,
+            level = RateWebhookLevel(
+                name = levelRecord.get(LevelData.LEVEL_DATA.NAME)!!,
+                author = levelRecord.get(Users.USERS.NAME)!!,
+                id = levelId,
+                downloads = levelRecord.get(Levels.LEVELS.DOWNLOADS)!!,
+                likes = levelRecord.get(Levels.LEVELS.LIKES)!!,
+                length = length,
+                difficulty = difficulty,
+                rating = rating,
+                stars = stars
+            ),
+            song = song,
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            ),
+            reason = reason,
+        )
+    }
+
+    data class SendLevelParams(
+        val difficulty: Int,
+        val demon: Boolean,
+        val auto: Boolean,
+        val stars: Int,
+        val rating: Int,
+        val reason: String?
+    )
+
+    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams): Boolean {
+        val inet = Inet.inet(ip)
+
+        database.dsl.insertInto(LevelSends.LEVEL_SENDS,
+            LevelSends.LEVEL_SENDS.LEVEL_ID, LevelSends.LEVEL_SENDS.ACCOUNT_ID, LevelSends.LEVEL_SENDS.IP,
+            LevelSends.LEVEL_SENDS.DIFFICULTY, LevelSends.LEVEL_SENDS.DEMON, LevelSends.LEVEL_SENDS.AUTO,
+            LevelSends.LEVEL_SENDS.STARS, LevelSends.LEVEL_SENDS.RATING, LevelSends.LEVEL_SENDS.REASON
+        )
+            .values(
+                levelId, accountId, inet,
+                params.difficulty, params.demon, params.auto,
+                params.stars, params.rating, params.reason
+            )
+            .awaitSingle()
+
+        return true
+    }
+
+    suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int) {
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.STARS, stars)
+            .set(Levels.LEVELS.DIFFICULTY, difficulty)
+            .set(Levels.LEVELS.DIFFICULTY_DEMON, demon)
+            .set(Levels.LEVELS.DIFFICULTY_AUTO, auto)
+            .set(Levels.LEVELS.RATING, rating)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+    }
+
+    /**
+     * updates the points granted for a level after a rate is performed
+     *
+     * note: this method assumes that all point shares are up-to-date
+     */
+    suspend fun updateLevelPoints(levelId: Int) {
+        val level = database.dsl.select(
+            Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.GIVEN_POINTS,
+            Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID
+        )
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        var projectedPoints = 0
+        if (level.get(Levels.LEVELS.STARS)!! > 0) {
+            projectedPoints++
+        }
+
+        val levelRating = level.get(Levels.LEVELS.RATING)!!
+        if (levelRating >= 1) {
+            projectedPoints += 1 // featured
+        }
+
+        if (levelRating >= 2) {
+            projectedPoints += 2 // epic
+        }
+
+        val disableHostPoints = level.get(Levels.LEVELS.DISABLE_POINTS)!!
+        val initialPoints = level.get(Levels.LEVELS.GIVEN_POINTS)!!
+        val pointsMod = projectedPoints - initialPoints
+
+        val sharedCreators = database.dsl.select(PointShares.POINT_SHARES.USER_ID)
+            .from(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .map { it.value1() }
+            .toMutableList()
+
+        if (!disableHostPoints) {
+            sharedCreators.add(level.get(Levels.LEVELS.AUTHOR_ID))
+        }
+
+        database.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.plus(pointsMod))
+            .where(Users.USERS.USER_ID.`in`(sharedCreators))
+            .awaitSingle()
+
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.GIVEN_POINTS, projectedPoints)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+    }
+
+    suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo): Boolean {
+        val command = registeredCommands[name] ?: return false
+
+        if (userInfo.permissions < command.requiredPermissions) {
+            if (!command.allowCreator || !this.hasCreatedLevel(userInfo.levelId, userInfo.userId)) {
+                return false
+            }
+        }
+
+        return command.onCommand(this, actionsService, userInfo, args)
+    }
+
+    fun registerCommand(command: BaseCommand) {
+        if (registeredCommands.contains(command.name)) {
+            throw IllegalStateException("attempted to register command that already exists")
+        }
+
+        registeredCommands[command.name] = command
     }
 }

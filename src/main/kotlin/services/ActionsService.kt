@@ -107,6 +107,23 @@ class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
+    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int, difficulty: DifficultyType, rating: Int) {
+        val actionsData = buildJsonObject {
+            put("stars", stars)
+            put("difficulty", difficulty.description)
+            put("rating", rating)
+        }.toString()
+
+        val inet = Inet.inet(user.ip)
+        database.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.LEVEL_DELETE, levelId, JSONB.valueOf(actionsData),
+        ).awaitSingle()
+    }
+
     suspend fun updateTaskTime(name: String) {
         val now = OffsetDateTime.now()
         database.dsl.insertInto(Tasks.TASKS,

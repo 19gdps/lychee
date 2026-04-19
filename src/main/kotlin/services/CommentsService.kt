@@ -2,6 +2,7 @@ package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
 import dev.xyze.lychee.gd.models.GJComment
+import dev.xyze.lychee.utils.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -190,5 +191,18 @@ class CommentsService(val database: DatabaseManager, val levelsService: LevelsSe
             .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .and(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .awaitSingle()
+    }
+
+    suspend fun dispatchCommand(command: String, userInfo: CommandUserInfo): Boolean {
+        if (command.isBlank()) {
+            return false
+        }
+
+        val parts = command.split( " ")
+
+        val name = parts.first()
+        val args = parts.drop(1)
+
+        return levelsService.dispatchCommand(name, args, userInfo)
     }
 }

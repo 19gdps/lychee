@@ -129,6 +129,7 @@ CREATE TABLE levels (
     rating INTEGER NOT NULL DEFAULT 0,
     rate_date TIMESTAMP WITH TIME ZONE,
     unlisted BOOLEAN NOT NULL DEFAULT FALSE,
+    given_points INTEGER NOT NULL DEFAULT 0,
     disable_points BOOLEAN NOT NULL DEFAULT FALSE,
     soft_deleted TIMESTAMP WITH TIME ZONE,
     upload_ip INET,
