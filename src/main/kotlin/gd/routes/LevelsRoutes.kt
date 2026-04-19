@@ -101,8 +101,8 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
     val params = LevelsService.SearchLevelData(
         query = assertGJNonNull(formParameters["str"]),
         type = LevelsService.SearchLevelType.fromInt(typeParam),
-        diff = formParameters["diff"]?.toIntOrNull(),
-        len = formParameters["len"]?.toIntOrNull(),
+        diff = formParameters["diff"]?.split(',')?.mapNotNull { it.toIntOrNull() },
+        len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         page = assertGJNonNull(formParameters["page"]?.toIntOrNull()),
         total = assertGJNonNull(formParameters["total"]?.toIntOrNull()),
         uncompleted = formParameters["uncompleted"] == "1",

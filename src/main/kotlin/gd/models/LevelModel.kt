@@ -22,6 +22,7 @@ data class GJLevel(
 	val audioTrack: Int,
 	val gameVersion: Int,
 	val likes: Int,
+	val length: Int,
 
 	@GJIndex(17)
 	val demon: Boolean,

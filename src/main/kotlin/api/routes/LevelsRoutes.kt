@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 fun Application.configureApiLevels(levelsService: LevelsService) {
     routing {
         authenticate("api") {
-            get("/v2/level/{id}/revisions") {
+            get("/v2/levels/{id}/revisions") {
                 val levelId = call.parameters["id"]?.toIntOrNull()
                     ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
@@ -40,18 +40,20 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
 
         }
         get("/v2/levels") {
-            val type = LevelsService.SearchLevelType.fromString(call.queryParameters["type"] ?: "recent")
+            val type = LevelsService.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
             val query = call.queryParameters["query"] ?: ""
             val noPoints = call.queryParameters["no_points"].toBoolean()
+            val diffs = call.queryParameters.getAll("diff")?.mapNotNull { it.toIntOrNull() }
+            val lens = call.queryParameters.getAll("length")?.mapNotNull { it.toIntOrNull() }
 
             val levels = levelsService.searchLevels(
                 LevelsService.SearchLevelData(
                     query = query,
                     type = type,
-                    diff = null,
-                    len = null,
+                    diff = diffs,
+                    len = lens,
                     page = page,
                     total = 10,
                     uncompleted = false,

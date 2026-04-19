@@ -165,8 +165,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
     data class SearchLevelData(
         val query: String,
         val type: SearchLevelType,
-        val diff: Int?,
-        val len: Int?,
+        val diff: List<Int>?,
+        val len: List<Int>?,
         val page: Int,
         val total: Int,
         val uncompleted: Boolean,
@@ -230,6 +230,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
                 LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
                 LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
+                LevelData.LEVEL_DATA.LENGTH,
                 Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
                 Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
                 Songs.SONGS.DOWNLOAD,
@@ -279,11 +280,16 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                             .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
                         // show unlisted iff the id matches
-                        query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
-                            .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
-                            .takeIf { params.currentUser != null }
-                                ?.or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-                        )
+                        if (params.currentUser != null) {
+                            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                                .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
+                                .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+                            )
+                        } else {
+                            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                                .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
+                            )
+                        }
 
                         handleUnlisted = true
                     } else {
@@ -317,10 +323,13 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
 
         if (!handleUnlisted) {
             // bypass unlisted if it's your own level
-            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
-                .takeIf { params.currentUser != null }
-                ?.or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-            )
+            if (params.currentUser != null) {
+                query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                    .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+                )
+            } else {
+                query.addConditions(Levels.LEVELS.UNLISTED.eq(false))
+            }
         }
 
         query.addConditions(Levels.LEVELS.SOFT_DELETED.isNull)
@@ -339,6 +348,36 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
 
         if (params.uncompleted && params.completedLevels != null) {
             query.addConditions(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
+        }
+
+        if (!params.len.isNullOrEmpty()) {
+            query.addConditions(
+                LevelData.LEVEL_DATA.LENGTH.`in`(params.len)
+            )
+        }
+
+        if (!params.diff.isNullOrEmpty()) {
+            // special diff filter
+            if (params.diff.size == 1) {
+                when (val specialFilter = params.diff.first()) {
+                    -1 -> query.addConditions(Levels.LEVELS.DIFFICULTY.eq(0)
+                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
+                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
+                    -2 -> query.addConditions(Levels.LEVELS.DIFFICULTY_DEMON.eq(true))
+                    -3 -> query.addConditions(Levels.LEVELS.DIFFICULTY_AUTO.eq(true))
+                    else -> if (specialFilter in 1..5)
+                        query.addConditions(Levels.LEVELS.DIFFICULTY.eq(specialFilter)
+                            .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
+                            .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
+                }
+            } else {
+                val diffsOnly = params.diff.filter { it in 1..5 }
+                query.addConditions(
+                    Levels.LEVELS.DIFFICULTY.`in`(diffsOnly)
+                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
+                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false))
+                )
+            }
         }
 
         if (params.audioTrack != null) {
@@ -424,6 +463,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
             gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
             likes = likes,
+            length = record.get(LevelData.LEVEL_DATA.LENGTH)!!,
             demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
             stars = record.get(Levels.LEVELS.STARS)!!,
             featureScore = featureScore,
@@ -541,7 +581,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.STARS, Levels.LEVELS.DIFFICULTY_AUTO,
             LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE,
             LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER,
-            LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT
+            LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT,
+            LevelData.LEVEL_DATA.LENGTH,
         )
             .from(Levels.LEVELS.join(LevelData.LEVEL_DATA)
                 .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
