@@ -429,21 +429,23 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
     }
 
     private fun mapApiLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): ApiLevel {
-        val songTitle = record.getValue(Songs.SONGS.TITLE)
+        val songTitle = if (levelData == null)
+            record.get(Songs.SONGS.TITLE)
+        else null
 
         // support levels that use unknown song ids
         val songInfo = if (songTitle != null)
             ApiSong(
                 id = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
                 title = songTitle,
-                artistId = record.getValue(Songs.SONGS.ARTIST_ID)!!,
-                artistName = record.getValue(Songs.SONGS.ARTIST_NAME)!!,
-                size = record.getValue(Songs.SONGS.SIZE)!!.toFloat(),
-                youtube = record.getValue(Songs.SONGS.VIDEO),
-                artistYoutube = record.getValue(Songs.SONGS.ARTIST_YOUTUBE),
+                artistId = record.get(Songs.SONGS.ARTIST_ID)!!,
+                artistName = record.get(Songs.SONGS.ARTIST_NAME)!!,
+                size = record.get(Songs.SONGS.SIZE)!!.toFloat(),
+                youtube = record.get(Songs.SONGS.VIDEO),
+                artistYoutube = record.get(Songs.SONGS.ARTIST_YOUTUBE),
                 artistApproved = true,
                 priority = 0,
-                download = record.getValue(Songs.SONGS.DOWNLOAD)!!
+                download = record.get(Songs.SONGS.DOWNLOAD)!!
             ) else null
 
         return ApiLevel(
@@ -454,8 +456,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
             author = ApiLevelUser(
                 id = record.get(Levels.LEVELS.AUTHOR_ID)!!,
-                name = record.getValue(Users.USERS.NAME)!!,
-                account = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                name = record.get(Users.USERS.NAME)!!,
+                account = if (levelData == null) record.get(Accounts.ACCOUNTS.ACCOUNT_ID) else null,
             ),
             difficulty = record.get(Levels.LEVELS.DIFFICULTY)!!,
             downloads = record.get(Levels.LEVELS.LIKES)!!,
