@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import java.net.InetAddress
+import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalSerializationApi::class)
 suspend fun searchComments(call: RoutingCall, commentsService: CommentsService): String {
@@ -59,7 +60,16 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     }
 
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    var body = WordFilter.filter(assertGJNonNull(formParameters["comment"]))
+    val percent = formParameters["percent"]?.toIntOrNull() ?: 0
+
+    var body = assertGJNonNull(formParameters["comment"])
+
+    val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
+    if (gameVersion >= 20) {
+        body = Base64.UrlSafe.decode(body).decodeToString()
+    }
+
+    body = WordFilter.filter(body)
 
     val userInfo = call.principal<GJUserPrincipal>()!!
 
@@ -85,7 +95,7 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
         body = "<cg>$body</c>"
     }
 
-    val response = commentsService.uploadComment(levelId, userInfo.userId, body, clientIp)
+    val response = commentsService.uploadComment(levelId, userInfo.userId, body, percent, clientIp)
     return response.toString()
 }
 
@@ -127,6 +137,9 @@ fun Application.configureComments(commentsService: CommentsService, actionsServi
         }
         authenticate("base") {
             post("/uploadGJComment19.php") {
+                call.respondText(uploadComment(call, commentsService))
+            }
+            post("/uploadGJComment21.php") {
                 call.respondText(uploadComment(call, commentsService))
             }
             post("/deleteGJComment19.php") {

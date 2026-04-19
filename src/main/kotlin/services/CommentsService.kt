@@ -93,7 +93,7 @@ class CommentsService(val database: DatabaseManager, val levelsService: LevelsSe
         return CommentsResponse(comments, users.values.toList(), count)
     }
 
-    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, ip: InetAddress): Long {
+    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress): Long {
         val inet = Inet.inet(ip)
 
         val isBanned = database.dsl.select(exists(
@@ -111,9 +111,9 @@ class CommentsService(val database: DatabaseManager, val levelsService: LevelsSe
 
         return database.dsl.insertInto(Comments.COMMENTS,
             Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID,
-            Comments.COMMENTS.BODY, Comments.COMMENTS.IP
+            Comments.COMMENTS.BODY, Comments.COMMENTS.IP, Comments.COMMENTS.PERCENT
         )
-            .values(levelId, authorId, comment, inet)
+            .values(levelId, authorId, comment, inet, percent)
             .returning(Comments.COMMENTS.COMMENT_ID)
             .awaitSingle().commentId ?: -1
     }
