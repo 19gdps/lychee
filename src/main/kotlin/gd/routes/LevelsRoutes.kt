@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiLevelUser
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
@@ -13,7 +14,7 @@ import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
-import dev.xyze.lychee.services.ActionsService
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.services.CommentsService
 import dev.xyze.lychee.services.LevelsService
 import dev.xyze.lychee.utils.WordFilter
@@ -303,7 +304,7 @@ suspend fun rateLevelStars(call: RoutingCall, levelsService: LevelsService) {
     levelsService.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId)
 }
 
-suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, actionsService: ActionsService): String {
+suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, applicationData: ApplicationData): String {
     // udid={}&accountID={}&levelID={}&secret=Wmfv2898gc9
 
     val formParameters = call.receiveParameters()
@@ -320,11 +321,11 @@ suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, actions
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
 
     if (userInfo.permissions > 1 || levelsService.canDeleteLevel(levelId, userInfo.userId)) {
-        actionsService.insertLevelDelete(ActionsService.ActionsUserIdentifier(
+        ActionsManager.insertLevelDelete(ActionsManager.ActionsUserIdentifier(
             accountId = userInfo.accountId,
             userId = userInfo.userId,
             ip = clientIp
-        ), levelId)
+        ), levelId, application = applicationData)
         levelsService.markLevelDeleted(levelId)
         return "1"
     }
@@ -332,7 +333,7 @@ suspend fun deleteLevel(call: RoutingCall, levelsService: LevelsService, actions
     return "-1"
 }
 
-fun Application.configureLevels(levelsService: LevelsService, commentsService: CommentsService, actionsService: ActionsService) {
+fun Application.configureLevels(levelsService: LevelsService, commentsService: CommentsService, applicationData: ApplicationData) {
     routing {
         authenticate("base") {
             post("/uploadGJLevel19.php") {
@@ -340,7 +341,7 @@ fun Application.configureLevels(levelsService: LevelsService, commentsService: C
                 call.respondText(levelId.toString())
             }
             post("/deleteGJLevelUser19.php") {
-                call.respondText(deleteLevel(call, levelsService, actionsService))
+                call.respondText(deleteLevel(call, levelsService, applicationData))
             }
         }
         authenticate("optional") {

@@ -15,6 +15,7 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.services.*
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.utils.*
 import dev.xyze.lychee.utils.webhook.EmotesDefinition
 
@@ -36,21 +37,7 @@ suspend fun runTasks(levelsService: LevelsService) {
     }
 }
 
-fun parseWebhookConfig(config: ApplicationConfig?) = config?.run {
-    WebhookConfig(
-        actionsUrl = propertyOrNull("actions_url")?.getString(),
-        sendsUrl = propertyOrNull("sends_url")?.getString(),
-        publicActionsUrl = propertyOrNull("public_actions_url")?.getString(),
-        emotes = EmotesDefinition(
-            star = propertyOrNull("emote_star")?.getString(),
-            unrate = propertyOrNull("emote_unrate")?.getString(),
-            download = propertyOrNull("emote_download")?.getString(),
-            like = propertyOrNull("emote_like")?.getString(),
-            time = propertyOrNull("emote_time")?.getString(),
-            note = propertyOrNull("emote_note")?.getString()
-        ),
-    )
-} ?: WebhookConfig()
+
 
 fun registerCommands(levelsService: LevelsService) {
     levelsService.registerCommand(SendCommand())
@@ -71,8 +58,7 @@ fun Application.module() {
     // we use awt for rate image gen, no need to display a window
     System.setProperty("java.awt.headless", "true")
 
-    val databaseConfig = environment.config.config("database")
-    val applicationData = ApplicationData(databaseConfig)
+    val applicationData = ApplicationData(environment.config)
     val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
     val saveDir = Paths.get("").toAbsolutePath().resolve("data/saves")
 
@@ -82,16 +68,7 @@ fun Application.module() {
     currentDir.createDirectories()
     saveDir.createDirectories()
 
-    val webhookConfig = parseWebhookConfig(
-        try {
-            environment.config.config("webhook")
-        } catch (_: ApplicationConfigurationException) {
-            null
-        }
-    )
-
-    val actionsService = ActionsService(applicationData, webhookConfig)
-    val levelsService = LevelsService(applicationData, actionsService, currentDir)
+    val levelsService = LevelsService(applicationData, currentDir)
 
     registerCommands(levelsService)
 
@@ -104,15 +81,15 @@ fun Application.module() {
     configureRouting()
 
     configureAuthentication(authService, applicationData, cronToken)
-    configureLevels(levelsService, commentsService, actionsService)
-    configureComments(commentsService, actionsService)
+    configureLevels(levelsService, commentsService, applicationData)
+    configureComments(commentsService, applicationData)
     configureUsers(applicationData)
     configureAccounts(accountsService, authService, applicationData)
     configureSongs(songsService)
 
     configureApiAccounts(accountsService, authService)
     configureApiLevels(levelsService)
-    configureApiActions(actionsService)
+    configureApiActions(applicationData)
     configureApiUsers(applicationData)
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"

@@ -10,6 +10,7 @@ import dev.xyze.lychee.api.models.PointShare
 import dev.xyze.lychee.api.models.PointShareUser
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJMapPack
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.utils.BaseCommand
 import dev.xyze.lychee.utils.CommandUserInfo
 import dev.xyze.lychee.utils.webhook.ActionType
@@ -53,7 +54,7 @@ import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
 
 
-class LevelsService(val database: ApplicationData, val actionsService: ActionsService, val levelBaseDir: Path) {
+class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
     val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
 
     data class UploadLevelData(
@@ -118,9 +119,9 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
 
             val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename)!!
 
-            actionsService.insertLevelUpdate(
+            ActionsManager.insertLevelUpdate(
                 trx.dsl(),
-                ActionsService.ActionsUserIdentifier(
+                ActionsManager.ActionsUserIdentifier(
                     accountId = accountId,
                     userId = authorId,
                     ip = info.uploadIp
@@ -894,7 +895,7 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
                 .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)))
                 .awaitSingle()
 
-        actionsService.updateTaskTime("clear_old_levels")
+        ActionsManager.updateTaskTime("clear_old_levels", database)
     }
 
     data class LevelRating(
@@ -1056,14 +1057,15 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
 
         val reasonText = if (reason != null) "\nReason: $reason" else ""
 
-        actionsService.postGenericWebhook(
-            if (private) ActionsService.WebhookType.MOD_ACTIONS else ActionsService.WebhookType.PUBLIC_ACTIONS,
+        ActionsManager.postGenericWebhook(
+            if (private) ActionsManager.WebhookType.MOD_ACTIONS else ActionsManager.WebhookType.PUBLIC_ACTIONS,
             "Command - $commandName",
             "_${levelName}_ by $author ($levelId) $verb $commandAction$reasonText",
             actionBy = RateWebhookActionBy(
                 name = byName,
                 id = byAccount
-            )
+            ),
+            application = database
         )
     }
 
@@ -1103,14 +1105,15 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
             RatingType.SUPER -> "Super'd"
         }
 
-        actionsService.postGenericWebhook(
-            ActionsService.WebhookType.PUBLIC_ACTIONS,
+        ActionsManager.postGenericWebhook(
+            ActionsManager.WebhookType.PUBLIC_ACTIONS,
             "Command - Rate",
             "_${levelName}_ by $author ($levelId) was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
             actionBy = RateWebhookActionBy(
                 name = byName,
                 id = byAccount
-            )
+            ),
+            application = database
         )
     }
 
@@ -1160,7 +1163,7 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
             .awaitSingle().value1()!!
 
-        actionsService.postRateWebhook(
+        ActionsManager.postRateWebhook(
             action = action,
             level = RateWebhookLevel(
                 name = levelRecord.get(LevelData.LEVEL_DATA.NAME)!!,
@@ -1179,6 +1182,7 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
                 id = byAccount
             ),
             reason = reason,
+            application = database
         )
     }
 
@@ -1292,7 +1296,7 @@ class LevelsService(val database: ApplicationData, val actionsService: ActionsSe
             }
         }
 
-        return command.onCommand(this, actionsService, userInfo, args)
+        return command.onCommand(this, userInfo, database, args)
     }
 
     fun registerCommand(command: BaseCommand) {

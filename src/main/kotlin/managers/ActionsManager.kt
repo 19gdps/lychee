@@ -1,4 +1,4 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.AccountStats
@@ -21,6 +21,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.parameters
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -47,15 +48,7 @@ import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
 
-data class WebhookConfig(
-    val actionsUrl: String? = null,
-    val sendsUrl: String? = null,
-    val publicActionsUrl: String? = null,
-
-    val emotes: EmotesDefinition? = null
-)
-
-class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
+object ActionsManager {
     private val client = HttpClient(CIO)
     data class ActionsUserIdentifier(
         val accountId: Int?,
@@ -85,9 +78,9 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertCommentDelete(user: ActionsUserIdentifier, commentId: Long) {
+    suspend fun insertCommentDelete(user: ActionsUserIdentifier, commentId: Long, application: ApplicationData) {
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
         ).values(
@@ -96,13 +89,13 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int, reason: String? = null) {
+    suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int, reason: String? = null, application: ApplicationData) {
         val actionsData = buildJsonObject {
             put("reason", reason)
         }.toString()
 
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
         ).values(
@@ -111,7 +104,7 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int? = null, difficulty: DifficultyType? = null, rating: Int? = null, hostPoints: Boolean? = null) {
+    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int? = null, difficulty: DifficultyType? = null, rating: Int? = null, hostPoints: Boolean? = null, application: ApplicationData) {
         val actionsData = buildJsonObject {
             if (stars != null) put("stars", stars)
             if (difficulty != null) put("difficulty", difficulty.description)
@@ -120,7 +113,7 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         }.toString()
 
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
         ).values(
@@ -129,13 +122,13 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelSharePoints(user: ActionsUserIdentifier, levelId: Int, targetUser: Int) {
+    suspend fun insertLevelSharePoints(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, application: ApplicationData) {
         val actionsData = buildJsonObject {
             put("target", targetUser)
         }.toString()
 
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
         ).values(
@@ -144,9 +137,9 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelClearSharePoints(user: ActionsUserIdentifier, levelId: Int) {
+    suspend fun insertLevelClearSharePoints(user: ActionsUserIdentifier, levelId: Int, application: ApplicationData) {
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
         ).values(
@@ -155,7 +148,7 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int) {
+    suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int, application: ApplicationData) {
         val actionsPreData = buildJsonObject {
             put("author", originalUser)
         }.toString()
@@ -165,7 +158,7 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         }.toString()
 
         val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
+        application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
             Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2,
@@ -176,9 +169,9 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun updateTaskTime(name: String) {
+    suspend fun updateTaskTime(name: String, application: ApplicationData) {
         val now = OffsetDateTime.now()
-        database.dsl.insertInto(Tasks.TASKS,
+        application.dsl.insertInto(Tasks.TASKS,
             Tasks.TASKS.NAME, Tasks.TASKS.LAST_EXECUTED)
             .values(name, now)
             .onConflict()
@@ -187,9 +180,9 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
             .awaitSingle()
     }
 
-    private suspend fun getLevelStats(): LevelStats {
+    private suspend fun getLevelStats(application: ApplicationData): LevelStats {
         // this is dumb. we should cache it?
-        val statsRecord = database.dsl.select(
+        val statsRecord = application.dsl.select(
             count(), // total_total
             count().filterWhere(Levels.LEVELS.STARS.eq(inline(0))), // total_unrated
             count().filterWhere(Levels.LEVELS.STARS.greaterThan(inline(0))), // total_rated
@@ -268,8 +261,8 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         )
     }
 
-    private suspend fun getAccountsStats(): AccountStats {
-        val userCount = database.dsl.select(
+    private suspend fun getAccountsStats(application: ApplicationData): AccountStats {
+        val userCount = application.dsl.select(
             count(),
             count()
                 .filterWhere(Users.USERS.STATS_UPDATED
@@ -281,19 +274,19 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
             .from(Users.USERS)
             .awaitSingle()
 
-        val accountCount = database.dsl.select(count())
+        val accountCount = application.dsl.select(count())
             .from(Accounts.ACCOUNTS)
             .awaitSingle().value1()
 
-        val actionsCount = database.dsl.select(count())
+        val actionsCount = application.dsl.select(count())
             .from(Actions.ACTIONS)
             .awaitSingle().value1()
 
-        val levelActionsCount = database.dsl.select(count())
+        val levelActionsCount = application.dsl.select(count())
             .from(LevelActions.LEVEL_ACTIONS)
             .awaitSingle().value1()
 
-        val commentActionsCount = database.dsl.select(count())
+        val commentActionsCount = application.dsl.select(count())
             .from(CommentActions.COMMENT_ACTIONS)
             .awaitSingle().value1()
 
@@ -306,8 +299,8 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         )
     }
 
-    private suspend fun getCommentsStats(): CommentStats {
-        val commentsCounts = database.dsl.select(
+    private suspend fun getCommentsStats(application: ApplicationData): CommentStats {
+        val commentsCounts = application.dsl.select(
             count(),
             count().filterWhere(Accounts.ACCOUNTS.PERMISSION_LEVEL.greaterThan(0))
         ).from(Comments.COMMENTS)
@@ -321,8 +314,8 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         )
     }
 
-    private suspend fun getLeaderboardsStats(): LeaderboardStats {
-        val leaderboardSums = database.dsl.select(
+    private suspend fun getLeaderboardsStats(application: ApplicationData): LeaderboardStats {
+        val leaderboardSums = application.dsl.select(
             count().filterWhere(Bans.BANS.TYPE.isNull),
             count().filterWhere(Bans.BANS.TYPE.isNotNull),
             sum(Users.USERS.STARS).filterWhere(Bans.BANS.TYPE.isNull),
@@ -334,7 +327,7 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
             .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
             .awaitSingle()
 
-        val totalPoints = database.dsl.select(
+        val totalPoints = application.dsl.select(
             sum(Users.USERS.POINTS),
         )
             .from(Users.USERS)
@@ -354,24 +347,24 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         )
     }
 
-    suspend fun getStatsShort(toFetch: Collection<ShortStatTypes>): Map<ShortStatTypes, Int> {
+    suspend fun getStatsShort(toFetch: Collection<ShortStatTypes>, application: ApplicationData): Map<ShortStatTypes, Int> {
         // for the purposes of time measurement, we always fetch stats
-        val leaderboardStats = this.getLeaderboardsStats()
+        val leaderboardStats = this.getLeaderboardsStats(application)
 
         val r = mutableMapOf<ShortStatTypes, Int>()
 
         for (stat in toFetch) {
             val insert = when (stat) {
-                ShortStatTypes.TOTAL_LEVELS -> database.dsl.select(count())
+                ShortStatTypes.TOTAL_LEVELS -> application.dsl.select(count())
                     .from(Levels.LEVELS)
                     .awaitSingle().value1()
-                ShortStatTypes.TOTAL_SONGS -> database.dsl.select(count())
+                ShortStatTypes.TOTAL_SONGS -> application.dsl.select(count())
                     .from(Songs.SONGS)
                     .awaitSingle().value1()
-                ShortStatTypes.TOTAL_COMMENTS -> database.dsl.select(count())
+                ShortStatTypes.TOTAL_COMMENTS -> application.dsl.select(count())
                     .from(Comments.COMMENTS)
                     .awaitSingle().value1()
-                ShortStatTypes.TOTAL_ACCOUNTS -> database.dsl.select(count())
+                ShortStatTypes.TOTAL_ACCOUNTS -> application.dsl.select(count())
                     .from(Accounts.ACCOUNTS)
                     .awaitSingle().value1()
                 ShortStatTypes.TOTAL_USERS -> leaderboardStats.unbanned
@@ -386,12 +379,12 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         return r
     }
 
-    suspend fun getFullStats(): ApiStats {
+    suspend fun getFullStats(application: ApplicationData): ApiStats {
         return ApiStats(
-            level = this.getLevelStats(),
-            account = this.getAccountsStats(),
-            comment = this.getCommentsStats(),
-            leaderboard = this.getLeaderboardsStats()
+            level = this.getLevelStats(application),
+            account = this.getAccountsStats(application),
+            comment = this.getCommentsStats(application),
+            leaderboard = this.getLeaderboardsStats(application)
         )
     }
 
@@ -401,11 +394,11 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         MOD_ACTIONS
     }
 
-    suspend fun postGenericWebhook(type: WebhookType, title: String, details: String, actionBy: RateWebhookActionBy, accentColor: Int? = null) {
+    suspend fun postGenericWebhook(type: WebhookType, title: String, details: String, actionBy: RateWebhookActionBy, accentColor: Int? = null, application: ApplicationData) {
         val url = when (type) {
-            WebhookType.PUBLIC_ACTIONS -> config.publicActionsUrl
-            WebhookType.SENDS -> config.sendsUrl
-            WebhookType.MOD_ACTIONS -> config.actionsUrl
+            WebhookType.PUBLIC_ACTIONS -> application.webhookConfig.publicActionsUrl
+            WebhookType.SENDS -> application.webhookConfig.sendsUrl
+            WebhookType.MOD_ACTIONS -> application.webhookConfig.actionsUrl
         } ?: return
 
         val container = ContainerComponent(
@@ -441,15 +434,16 @@ class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
         level: RateWebhookLevel,
         song: RateWebhookSong,
         actionBy: RateWebhookActionBy,
-        reason: String? = null
+        reason: String? = null,
+        application: ApplicationData
     ) {
-        val url = if (action == ActionType.SEND) config.sendsUrl else config.publicActionsUrl
+        val url = if (action == ActionType.SEND) application.webhookConfig.sendsUrl else application.webhookConfig.publicActionsUrl
         if (url == null) {
             return
         }
 
         val payload = Json.encodeToString(
-            createRateWebhook(action, level, song, actionBy, reason, config.emotes)
+            createRateWebhook(action, level, song, actionBy, reason, application.webhookConfig.emotes)
         )
 
         val response = client.post(url) {

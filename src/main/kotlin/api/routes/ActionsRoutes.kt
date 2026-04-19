@@ -1,7 +1,8 @@
 package dev.xyze.lychee.api.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ShortStatTypes
-import dev.xyze.lychee.services.ActionsService
+import dev.xyze.lychee.managers.ActionsManager
 import io.ktor.server.application.Application
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
@@ -9,14 +10,14 @@ import io.ktor.server.routing.routing
 import kotlin.time.measureTimedValue
 
 
-fun Application.configureApiActions(actionsService: ActionsService) {
+fun Application.configureApiActions(applicationData: ApplicationData) {
     routing {
         get("/v2/stats") {
-            call.respond(actionsService.getFullStats())
+            call.respond(ActionsManager.getFullStats(applicationData))
         }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
-            val (levelStats, duration) = measureTimedValue { actionsService.getStatsShort(fetch) }
+            val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch, applicationData) }
 
             val statsDesc = levelStats.entries.map { (type, value) ->
                 when (type) {

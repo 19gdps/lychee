@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.ApplicationData
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.request.*
@@ -9,7 +10,7 @@ import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
-import dev.xyze.lychee.services.ActionsService
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.services.CommentsService
 import dev.xyze.lychee.utils.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
@@ -99,7 +100,7 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
     return response.toString()
 }
 
-suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, actionsService: ActionsService): String {
+suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, applicationData: ApplicationData): String {
     // udid={}&accountID={}&commentID={}&levelID={}&secret=Wmfd2893gb7
 
     val formParameters = call.receiveParameters()
@@ -118,11 +119,11 @@ suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, a
     }
 
     if (permissions > 1 || commentsService.canDeleteComment(levelId, commentId, user)) {
-        actionsService.insertCommentDelete(ActionsService.ActionsUserIdentifier(
+        ActionsManager.insertCommentDelete(ActionsManager.ActionsUserIdentifier(
             accountId = account,
             userId = user,
             ip = clientIp
-        ), commentId)
+        ), commentId, application = applicationData)
         commentsService.deleteComment(levelId, commentId)
         return "1"
     }
@@ -130,7 +131,7 @@ suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, a
     return "-1"
 }
 
-fun Application.configureComments(commentsService: CommentsService, actionsService: ActionsService) {
+fun Application.configureComments(commentsService: CommentsService, applicationData: ApplicationData) {
     routing {
         post("/getGJComments19.php") {
             call.respondText(searchComments(call, commentsService))
@@ -143,7 +144,7 @@ fun Application.configureComments(commentsService: CommentsService, actionsServi
                 call.respondText(uploadComment(call, commentsService))
             }
             post("/deleteGJComment19.php") {
-                call.respondText(deleteComment(call, commentsService, actionsService))
+                call.respondText(deleteComment(call, commentsService, applicationData))
             }
         }
     }
