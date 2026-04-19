@@ -528,9 +528,13 @@ def map_song(song, is_reupload, system_acc):
     songs = []
     reupload_songs = []
 
+    download_link = song["download"]
+    if ":" not in download_link:
+        download_link = urllib.parse.unquote(download_link)
+
     songs.append((
         song["ID"], song["name"], song["authorID"],
-        song["authorName"], song["size"], song["download"],
+        song["authorName"], song["size"], download_link,
     ))
 
     if is_reupload:

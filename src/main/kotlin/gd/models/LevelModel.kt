@@ -1,7 +1,22 @@
 package dev.xyze.lychee.gd.models
 
+import dev.xyze.lychee.api.models.ApiLevel
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+
+private fun formatDate(time: Instant): String {
+	val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
+		.withZone(ZoneId.of("UTC"))
+
+	return fmt.format(time.toJavaInstant())
+}
+
+const val USE_ACHIEVEMENT_VALS = true
+const val EPIC_FEATURE_SCORE = 184594917
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
@@ -47,4 +62,49 @@ data class GJLevel(
 
 	@GJIndex(45)
 	val objects: Int,
-)
+) {
+	companion object {
+		fun fromApiLevel(level: ApiLevel): GJLevel {
+			val baseRating = level.rating
+			val chosenDifficulty = level.difficulty
+			val epic = if (baseRating >= 2) 1 else 0
+			val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else baseRating
+
+			val likes = if (USE_ACHIEVEMENT_VALS) level.likes + 100
+				else level.likes
+
+			val downloads = if (USE_ACHIEVEMENT_VALS) level.downloads + 300
+				else level.downloads
+
+			return GJLevel(
+                id = level.id,
+                name = level.name,
+                description = level.description,
+                levelData = level.levelData,
+                version = level.version,
+                authorId = level.author.id,
+                difficultyCount = 10,
+                difficultySum = chosenDifficulty * 10,
+                downloads = downloads,
+                audioTrack = level.audioTrack,
+                gameVersion = level.gameVersion,
+                likes = likes,
+                length = level.length,
+                demon = level.demon,
+                stars = level.stars,
+                featureScore = featureScore,
+                auto = level.auto,
+                replay = level.replay,
+                password = level.password,
+                uploadDate = level.uploadDate?.let { formatDate(it) },
+                updateDate = level.updateDate?.let { formatDate(it) },
+                originalId = level.originalId,
+                twoPlayer = level.twoPlayer,
+                songId = level.songId ?: 0,
+                capacityString = level.capacityString,
+                epic = epic,
+                objects = level.objects
+            )
+		}
+	}
+}

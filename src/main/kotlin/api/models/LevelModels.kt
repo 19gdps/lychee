@@ -26,3 +26,46 @@ data class PointShare(
     val creatorId: Int,
     val shares: List<PointShareUser>,
 )
+
+@Serializable
+data class ApiLevelUser(
+    val id: Int,
+    val name: String,
+    val account: Int?,
+)
+
+@Serializable
+data class ApiLevel(
+    val id: Int,
+    val name: String,
+    val description: String,
+    val levelData: String? = null,
+    val version: Int,
+    val author: ApiLevelUser,
+    val difficulty: Int,
+    val downloads: Int,
+    val audioTrack: Int,
+    val gameVersion: Int,
+    val likes: Int,
+    val length: Int,
+    val demon: Boolean,
+    val stars: Int,
+    val rating: Int,
+    val auto: Boolean,
+    val replay: String? = null,
+    val password: Int,
+    val uploadDate: Instant?,
+    val updateDate: Instant?,
+    val originalId: Int,
+    val twoPlayer: Boolean,
+    val songId: Int? = null,
+    val song: ApiSong? = null,
+    val capacityString: String? = null,
+    val objects: Int,
+)
+
+@Serializable
+data class ApiSearchLevelsResponse(
+    val levels: List<ApiLevel>,
+    val total: Int,
+)

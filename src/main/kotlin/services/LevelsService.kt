@@ -1,12 +1,14 @@
 package dev.xyze.lychee.services
 
 import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.api.models.ApiLevel
+import dev.xyze.lychee.api.models.ApiLevelUser
+import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
+import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.LevelRevision
 import dev.xyze.lychee.api.models.PointShare
 import dev.xyze.lychee.api.models.PointShareUser
 import dev.xyze.lychee.gd.models.GJError
-import dev.xyze.lychee.gd.models.GJSong
-import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.utils.BaseCommand
 import dev.xyze.lychee.utils.CommandUserInfo
@@ -22,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Accounts
@@ -43,7 +44,6 @@ import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import kotlin.io.path.readText
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
@@ -52,15 +52,8 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
 
-private fun formatDate(time: OffsetDateTime): String {
-    val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
-    return fmt.format(time)
-}
 
-// magic constant by absolute
-const val EPIC_FEATURE_SCORE = 184594917
-
-class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path, val fakeEngagement: Boolean = true) {
+class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path) {
     val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
 
     data class UploadLevelData(
@@ -435,120 +428,71 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         return query
     }
 
-    @Serializable
-    data class LevelUser(
-        val userId: Int,
-        val name: String,
-        val accountId: Int,
-    )
+    private fun mapApiLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): ApiLevel {
+        val songTitle = record.getValue(Songs.SONGS.TITLE)
 
-    @Serializable
-    data class LevelsResponse(
-        val levels: List<GJLevel>,
-        val songs: List<GJSong>,
-        val users: List<LevelUser>,
-        val count: Int,
-    )
+        // support levels that use unknown song ids
+        val songInfo = if (songTitle != null)
+            ApiSong(
+                id = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
+                title = songTitle,
+                artistId = record.getValue(Songs.SONGS.ARTIST_ID)!!,
+                artistName = record.getValue(Songs.SONGS.ARTIST_NAME)!!,
+                size = record.getValue(Songs.SONGS.SIZE)!!.toFloat(),
+                youtube = record.getValue(Songs.SONGS.VIDEO),
+                artistYoutube = record.getValue(Songs.SONGS.ARTIST_YOUTUBE),
+                artistApproved = true,
+                priority = 0,
+                download = record.getValue(Songs.SONGS.DOWNLOAD)!!
+            ) else null
 
-    private fun mapLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): GJLevel {
-        // evil db -> record mapping logic
-        val baseRating = record.get(Levels.LEVELS.RATING) ?: 0
-        val chosenDifficulty = record.get(Levels.LEVELS.DIFFICULTY)!!
-        val epic = if (baseRating >= 2) 1 else 0
-        val featureScore = if (epic > 0) EPIC_FEATURE_SCORE else baseRating
-
-        val likes = if (fakeEngagement) record.get(Levels.LEVELS.LIKES)!! + 100
-        else record.get(Levels.LEVELS.LIKES)!!
-
-        val downloads = if (fakeEngagement) record.get(Levels.LEVELS.DOWNLOADS)!! + 300
-        else record.get(Levels.LEVELS.DOWNLOADS)!!
-
-        return GJLevel(
+        return ApiLevel(
             id = record.get(Levels.LEVELS.LEVEL_ID)!!,
             name = record.get(LevelData.LEVEL_DATA.NAME)!!,
             description = record.get(LevelData.LEVEL_DATA.DESCRIPTION)!!,
             levelData = levelData,
             version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
-            authorId = record.get(Levels.LEVELS.AUTHOR_ID)!!,
-            difficultyCount = 10,
-            difficultySum = chosenDifficulty * 10,
-            downloads = downloads,
+            author = ApiLevelUser(
+                id = record.get(Levels.LEVELS.AUTHOR_ID)!!,
+                name = record.getValue(Users.USERS.NAME)!!,
+                account = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+            ),
+            difficulty = record.get(Levels.LEVELS.DIFFICULTY)!!,
+            downloads = record.get(Levels.LEVELS.LIKES)!!,
             audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
             gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
-            likes = likes,
+            likes = record.get(Levels.LEVELS.LIKES)!!,
             length = record.get(LevelData.LEVEL_DATA.LENGTH)!!,
             demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
             stars = record.get(Levels.LEVELS.STARS)!!,
-            featureScore = featureScore,
+            rating = record.get(Levels.LEVELS.RATING)!!,
             auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
             replay = if (levelData != null && withRecord) record.get(LevelData.LEVEL_DATA.REPLAY) else null,
             password = record.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
-            uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.let { formatDate(it) },
-            updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.let { formatDate(it) },
+            uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.toInstant()?.toKotlinInstant(),
+            updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.toInstant()?.toKotlinInstant(),
             originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
             twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
-            songId = record.get(LevelData.LEVEL_DATA.SONG_ID)!!,
+            songId = record.get(LevelData.LEVEL_DATA.SONG_ID) ?: 0,
+            song = songInfo,
             capacityString = if (levelData != null) record.get(LevelData.LEVEL_DATA.CAPACITY_STRING) else null,
-            epic = epic,
             objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
         )
     }
 
-    suspend fun searchLevels(params: SearchLevelData): LevelsResponse {
+    suspend fun searchLevels(params: SearchLevelData): ApiSearchLevelsResponse {
         val totalCount = buildSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
-            return LevelsResponse(
-                levels = emptyList(),
-                songs = emptyList(),
-                users = emptyList(),
-                count = 0
-            )
+            return ApiSearchLevelsResponse(emptyList(), 0)
         }
 
-        val records = buildSearchQuery(params, false)
-
-        val levels = mutableListOf<GJLevel>()
-        val songs = mutableMapOf<Int, GJSong>()
-        val users = mutableMapOf<Int, LevelUser>()
-
-        for (record in records) {
-            val levelData = mapLevelRecord(record)
-            levels.add(levelData)
-
-            val songTitle = record.getValue(Songs.SONGS.TITLE)
-            if (levelData.songId != 0 && !songs.contains(levelData.songId) && songTitle != null) {
-                val songData = GJSong(
-                    id = levelData.songId,
-                    title = songTitle,
-                    artistId = record.getValue(Songs.SONGS.ARTIST_ID)!!,
-                    artistName = record.getValue(Songs.SONGS.ARTIST_NAME)!!,
-                    size = record.getValue(Songs.SONGS.SIZE)!!.toFloat(),
-                    youtube = record.getValue(Songs.SONGS.VIDEO),
-                    artistYoutube = record.getValue(Songs.SONGS.ARTIST_YOUTUBE),
-                    artistApproved = true,
-                    priority = 0,
-                    download = record.getValue(Songs.SONGS.DOWNLOAD)!!
-                )
-
-                songs[levelData.songId] = songData
-            }
-
-            if (!users.contains(levelData.authorId)) {
-                val accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID) ?: 0
-                val userName = record.getValue(Users.USERS.NAME)!!
-
-                users[levelData.authorId] = LevelUser(levelData.authorId, userName, accountId)
-            }
+        val levels = buildSearchQuery(params, false).map {
+            mapApiLevelRecord(it)
         }
 
-        return LevelsResponse(
-            levels,
-            songs.values.toList(),
-            users.values.toList(),
-            totalCount
-        )
+        return ApiSearchLevelsResponse(levels, totalCount)
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -585,7 +529,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
         }
     }
 
-    suspend fun downloadLevel(id: Int, withRecord: Boolean): GJLevel? {
+    suspend fun downloadLevel(id: Int, withRecord: Boolean): ApiLevel? {
         val levelRecord = database.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
@@ -606,7 +550,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             .awaitFirstOrNull() ?: return null
 
         val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!)
-        return mapLevelRecord(levelRecord, levelData, withRecord)
+        return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 
     data class MapPacksResponse(

@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.models
 
+import dev.xyze.lychee.api.models.ApiSong
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
 import kotlinx.serialization.descriptors.*
@@ -36,4 +37,22 @@ data class GJSong(
 
 	@Serializable(with = UrlEncodedString::class)
 	val download: String
-)
+) {
+	companion object {
+		fun fromApiSong(song: ApiSong): GJSong {
+			return GJSong(
+                id = song.id,
+                title = song.title,
+                artistId = song.artistId,
+                artistName = song.artistName,
+                size = song.size,
+                youtube = song.youtube,
+                artistYoutube = song.artistYoutube,
+                artistApproved = song.artistApproved,
+                priority = song.priority,
+                download = song.download
+            )
+		}
+	}
+}
+

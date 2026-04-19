@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.api.models.ApiLevelUser
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.request.*
@@ -8,6 +9,8 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.GJLevel
+import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.ActionsService
@@ -122,23 +125,40 @@ suspend fun searchLevels(call: RoutingCall, levelsService: LevelsService): Strin
         currentUser = userInfo?.userId
     )
 
-    val levels = levelsService.searchLevels(params)
+    val searchResults = levelsService.searchLevels(params)
 
-    val levelString = levels.levels.joinToString("|") { level ->
+    val levels = mutableListOf<GJLevel>()
+    val songs = mutableMapOf<Int, GJSong>()
+    val users = mutableMapOf<Int, ApiLevelUser>()
+
+    for (record in searchResults.levels) {
+        val levelData = GJLevel.fromApiLevel(record)
+        levels.add(levelData)
+
+        if (record.song != null && !songs.contains(levelData.songId)) {
+            songs[levelData.songId] = GJSong.fromApiSong(record.song)
+        }
+
+        if (!users.contains(levelData.authorId)) {
+            users[levelData.authorId] = record.author
+        }
+    }
+
+    val levelString = levels.joinToString("|") { level ->
         encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
     }
-    val songString = levels.songs.joinToString("~:~") { song ->
+    val songString = songs.values.joinToString("~:~") { song ->
         encodeToGJFormat(song, GJEncoderOptions(overrideSeparator = "~|~", additionalEscapes = listOf("#", "~:~")))
     }
-    val usersString = levels.users.joinToString("|") { (userId, userName, accountId) ->
+    val usersString = users.values.joinToString("|") { (userId, userName, accountId) ->
         val cleanUserName = userName.filterNot { c -> c == '#' || c == '|' }
-        "$userId:$cleanUserName:$accountId"
+        "$userId:$cleanUserName:${accountId ?: 0}"
     }
 
     val total = 10
     val offset = params.page * total
 
-    val pageString = "${levels.count}:$offset:$total"
+    val pageString = "${searchResults.total}:$offset:$total"
 
     return "$levelString#$usersString#$songString#$pageString"
 }
@@ -161,7 +181,8 @@ suspend fun downloadLevel(call: RoutingCall, levelsService: LevelsService): Stri
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val extras = formParameters["extras"] == "1"
 
-    val level = levelsService.downloadLevel(id, extras) ?: throw GJError(-1)
+    val level = levelsService.downloadLevel(id, extras)
+        ?.let { GJLevel.fromApiLevel(it) } ?: throw GJError(-1)
 
     val countDownload = formParameters["inc"] == "1"
     if (countDownload) {
