@@ -1,14 +1,14 @@
 package dev.xyze.lychee
 
-import io.ktor.server.config.ApplicationConfig
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import io.ktor.server.config.ApplicationConfig
 import org.flywaydb.core.Flyway
-import org.jooq.SQLDialect
 import org.jooq.DSLContext
+import org.jooq.SQLDialect
 import org.jooq.impl.DSL
 
-class DatabaseManager(val url: String, val user: String, val pass: String) {
+class ApplicationData(val url: String, val user: String, val pass: String) {
     val dataSource: HikariDataSource
     val dsl: DSLContext
 

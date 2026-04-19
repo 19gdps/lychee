@@ -72,7 +72,7 @@ fun Application.module() {
     System.setProperty("java.awt.headless", "true")
 
     val databaseConfig = environment.config.config("database")
-    val databaseManager = DatabaseManager(databaseConfig)
+    val applicationData = ApplicationData(databaseConfig)
     val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
     val saveDir = Paths.get("").toAbsolutePath().resolve("data/saves")
 
@@ -90,31 +90,30 @@ fun Application.module() {
         }
     )
 
-    val actionsService = ActionsService(databaseManager, webhookConfig)
-    val levelsService = LevelsService(databaseManager, actionsService, currentDir)
+    val actionsService = ActionsService(applicationData, webhookConfig)
+    val levelsService = LevelsService(applicationData, actionsService, currentDir)
 
     registerCommands(levelsService)
 
-    val usersService = UsersService(databaseManager)
-    val commentsService = CommentsService(databaseManager, levelsService)
-    val authService = AuthService(databaseManager)
-    val accountsService = AccountsService(authService, databaseManager, saveDir)
-    val songsService = SongsService(databaseManager)
+    val commentsService = CommentsService(applicationData, levelsService)
+    val authService = AuthService(applicationData)
+    val accountsService = AccountsService(authService, applicationData, saveDir)
+    val songsService = SongsService(applicationData)
 
     configureSerialization()
     configureRouting()
 
-    configureAuthentication(usersService, authService, cronToken)
+    configureAuthentication(authService, applicationData, cronToken)
     configureLevels(levelsService, commentsService, actionsService)
     configureComments(commentsService, actionsService)
-    configureUsers(usersService)
-    configureAccounts(accountsService, usersService, authService)
+    configureUsers(applicationData)
+    configureAccounts(accountsService, authService, applicationData)
     configureSongs(songsService)
 
     configureApiAccounts(accountsService, authService)
     configureApiLevels(levelsService)
     configureApiActions(actionsService)
-    configureApiUsers(usersService)
+    configureApiUsers(applicationData)
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
     if (scheduleTasks) {

@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJSong
 import io.ktor.client.*
@@ -25,7 +25,7 @@ internal const val REQUEST_MAX = 1
 
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
-class SongsService(val database: DatabaseManager) {
+class SongsService(val database: ApplicationData) {
     private val client = HttpClient(CIO) {
         install(UserAgent) {
             agent = ""

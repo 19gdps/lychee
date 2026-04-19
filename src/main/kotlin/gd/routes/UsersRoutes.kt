@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.ApplicationData
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
@@ -8,13 +9,13 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
-import dev.xyze.lychee.services.UsersService
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.text.toIntOrNull
 import kotlin.math.min
 
-suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int {
+suspend fun updateUserScore(call: RoutingCall, application: ApplicationData): Int {
     // udid=%s&accountID=%i&userName=%s&stars=%i&demons=%i&icon=%i&color1=%i&color2=%i&iconType=%i&coins=%i&special=%i&gameVersion=%i&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -27,7 +28,7 @@ suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int 
         throw InvalidGJRequestException()
     }
 
-    val stats = UsersService.UserStats(
+    val stats = UsersManager.UserStats(
         stars = assertGJNonNull(formParameters["stars"]?.toIntOrNull()),
         demons = assertGJNonNull(formParameters["demons"]?.toIntOrNull()),
         icon = assertGJNonNull(formParameters["icon"]?.toIntOrNull()),
@@ -39,13 +40,13 @@ suspend fun updateUserScore(call: RoutingCall, usersService: UsersService): Int 
     )
 
     val (user, _) = call.principal<GJUserPrincipal>()!!
-    usersService.updateScore(user, stats)
+    UsersManager.updateScore(user, stats, application)
 
     return user
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getTopCreators(call: RoutingCall, usersService: UsersService): String {
+suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): String {
     // type=top&udid=%s&accountID=%i&count=100&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -60,14 +61,14 @@ suspend fun getTopCreators(call: RoutingCall, usersService: UsersService): Strin
         accountId == null || accountId == 0
     }
 
-    val creators = usersService.getTopUsers(true, keepId, count)
+    val creators = UsersManager.getTopUsers(true, keepId, count, application)
     return creators.joinToString("|") { user ->
         encodeToGJFormat(user, GJEncoderOptions(additionalEscapes = listOf("|")))
     }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getScores(call: RoutingCall, usersService: UsersService): String {
+suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     // type={top, week, relative}&udid=%s&accountID=%i&count={100, 100, 50}&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -86,9 +87,9 @@ suspend fun getScores(call: RoutingCall, usersService: UsersService): String {
     val type = assertGJNonNull(formParameters["type"])
 
     val users = when (type) {
-        "top" -> usersService.getTopUsers(false, keepId, count)
-        "relative" -> usersService.getRelativeUser(accountId, keepId, count)
-        "week" -> usersService.getTopWeek(keepId, count)
+        "top" -> UsersManager.getTopUsers(false, keepId, count, application)
+        "relative" -> UsersManager.getRelativeUser(accountId, keepId, count, application)
+        "week" -> UsersManager.getTopWeek(keepId, count, false, application)
         else -> throw InvalidGJRequestException()
     }
 
@@ -97,11 +98,11 @@ suspend fun getScores(call: RoutingCall, usersService: UsersService): String {
     }
 }
 
-fun Application.configureUsers(usersService: UsersService) {
+fun Application.configureUsers(application: ApplicationData) {
     routing {
         authenticate("base") {
             post("/updateGJUserScore19.php") {
-                val userId = updateUserScore(call, usersService)
+                val userId = updateUserScore(call, application)
                 call.respondText(userId.toString())
             }
         }
@@ -110,10 +111,10 @@ fun Application.configureUsers(usersService: UsersService) {
             call.respondText("-1")
         }
         post("/getGJScores19.php") {
-            call.respondText(getScores(call, usersService))
+            call.respondText(getScores(call, application))
         }
         post("/getGJCreators19.php") {
-            call.respondText(getTopCreators(call, usersService))
+            call.respondText(getTopCreators(call, application))
         }
     }
 }

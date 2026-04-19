@@ -1,26 +1,26 @@
 package dev.xyze.lychee.api.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.LeaderboardRow
 import dev.xyze.lychee.api.models.SuccessResponse
-import dev.xyze.lychee.services.UsersService
-import io.ktor.http.HttpStatusCode
+import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.application.Application
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 
-fun Application.configureApiUsers(usersService: UsersService) {
+fun Application.configureApiUsers(database: ApplicationData) {
     routing {
         get("/v2/users") {
             val type = call.request.queryParameters["type"] ?: "stars"
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
 
             val users = when (type) {
-                "creators" -> usersService.getTopUsers(true, null, count)
+                "creators" -> UsersManager.getTopUsers(true, null, count, database)
                     .map { LeaderboardRow.fromGJUser(it) }
-                else -> usersService.getTopUsers(false, null, count)
+                else -> UsersManager.getTopUsers(false, null, count, database)
                     .map { LeaderboardRow.fromGJUser(it) }
             }
 
@@ -30,7 +30,7 @@ fun Application.configureApiUsers(usersService: UsersService) {
             val type = call.request.queryParameters["daily"].toBoolean()
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
 
-            val users = usersService.getTopWeek(null, count, type)
+            val users = UsersManager.getTopWeek(null, count, type, database)
 
             call.respond(SuccessResponse(users))
         }
@@ -38,8 +38,7 @@ fun Application.configureApiUsers(usersService: UsersService) {
             val userId = call.parameters["id"]?.toIntOrNull()
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val user = LeaderboardRow.fromGJUser(usersService.getUserInfo(userId)
-                ?: return@get call.respond(HttpStatusCode.NotFound))
+            val user = LeaderboardRow.fromGJUser(UsersManager.getUserInfo(userId, database))
 
             call.respond(SuccessResponse(user))
         }

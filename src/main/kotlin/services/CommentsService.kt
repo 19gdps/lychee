@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.models.GJComment
 import dev.xyze.lychee.utils.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirst
@@ -17,7 +17,7 @@ import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 
-class CommentsService(val database: DatabaseManager, val levelsService: LevelsService) {
+class CommentsService(val database: ApplicationData, val levelsService: LevelsService) {
     data class CommentsResponse(
         val comments: List<GJComment>,
         val users: List<Triple<Int, String, Int>>,

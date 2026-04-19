@@ -1,7 +1,6 @@
 package dev.xyze.lychee
 
 import io.ktor.server.application.*
-import dev.xyze.lychee.services.UsersService
 import io.ktor.server.auth.*
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.services.AuthService
@@ -9,19 +8,19 @@ import io.ktor.server.plugins.doublereceive.*
 import io.ktor.server.plugins.forwardedheaders.*
 
 fun Application.configureAuthentication(
-    usersServiceInst: UsersService,
     authServiceInst: AuthService,
+    applicationDataInst: ApplicationData,
     cronToken: String? = null,
 ) {
     install(XForwardedHeaders)
     install(DoubleReceive)
     install(Authentication) {
         gjauth("base") {
-            usersService = usersServiceInst
+            applicationData = applicationDataInst
             authService = authServiceInst
         }
         gjauth("optional") {
-            usersService = usersServiceInst
+            applicationData = applicationDataInst
             authService = authServiceInst
             optional = true
         }

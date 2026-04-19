@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.AccountStats
 import dev.xyze.lychee.api.models.ApiStats
 import dev.xyze.lychee.api.models.CommentStats
@@ -55,7 +55,7 @@ data class WebhookConfig(
     val emotes: EmotesDefinition? = null
 )
 
-class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
+class ActionsService(val database: ApplicationData, val config: WebhookConfig) {
     private val client = HttpClient(CIO)
     data class ActionsUserIdentifier(
         val accountId: Int?,

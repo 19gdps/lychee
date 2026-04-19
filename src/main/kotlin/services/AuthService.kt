@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.services.AccountsService.AccountPair
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -28,7 +28,7 @@ private fun generateGJP2(password: String): String {
     return md.digest().toHexString()
 }
 
-class AuthService(val database: DatabaseManager) {
+class AuthService(val database: ApplicationData) {
     val argon2Encoder: Argon2PasswordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
     val bcryptEncoder = BCryptPasswordEncoder()
 

@@ -1,12 +1,13 @@
 package dev.xyze.lychee.plugins
 
+import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.auth.*
 import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.plugins.origin
 import dev.xyze.lychee.services.AuthService
-import dev.xyze.lychee.services.UsersService
 import dev.xyze.lychee.utils.WordFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +18,7 @@ data class GJUserPrincipal(val userId: Int, val accountId: Int?, val permissions
 data class GJAccountPrincipal(val accountId: Int, val permissions: Int)
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
-    private var usersService = config.usersService!!
+    private var applicationData = config.applicationData!!
     private var authService = config.authService!!
     private var optional = config.optional ?: false
 
@@ -58,11 +59,11 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
                 val filteredName = if (userName != null) WordFilter.filter(userName) else null
-                val result = usersService.getUser(udid, filteredName)
+                val result = UsersManager.getUser(udid, filteredName, applicationData)
                 if (result != null && result.accountId == null) { // block registered users from unregistered auth
                     // update username if name received in post is different
                     if (!filteredName.isNullOrEmpty() && result.userName != filteredName) {
-                        usersService.updateUsername(result.userId, filteredName)
+                        UsersManager.updateUsername(result.userId, filteredName, applicationData)
                     }
 
                     principal = GJUserPrincipal(result.userId, null, 0)
@@ -104,7 +105,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
     }
 
     class Config internal constructor(name: String?) : AuthenticationProvider.Config(name) {
-        var usersService: UsersService? = null
+        var applicationData: ApplicationData? = null
         var authService: AuthService? = null
         var optional: Boolean? = null
 

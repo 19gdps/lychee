@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiLevel
 import dev.xyze.lychee.api.models.ApiLevelUser
 import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
@@ -53,7 +53,7 @@ import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
 
 
-class LevelsService(val database: DatabaseManager, val actionsService: ActionsService, val levelBaseDir: Path) {
+class LevelsService(val database: ApplicationData, val actionsService: ActionsService, val levelBaseDir: Path) {
     val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
 
     data class UploadLevelData(

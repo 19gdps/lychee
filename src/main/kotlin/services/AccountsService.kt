@@ -1,6 +1,6 @@
 package dev.xyze.lychee.services
 
-import dev.xyze.lychee.DatabaseManager
+import dev.xyze.lychee.ApplicationData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -12,7 +12,7 @@ import kotlin.io.path.*
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-class AccountsService(val authService: AuthService, val database: DatabaseManager, val saveBaseDir: Path) {
+class AccountsService(val authService: AuthService, val database: ApplicationData, val saveBaseDir: Path) {
     data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 

@@ -15,6 +15,7 @@
     - [ ] Change password
     - [ ] Change username
     - [ ] Enable 2.2 login
+    - [ ] Account activation
     - [ ] Make session
     - [ ] Forgot password
     - [ ] Active devices

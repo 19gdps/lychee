@@ -1,15 +1,16 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
+import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
 import dev.xyze.lychee.services.AuthService
-import dev.xyze.lychee.services.UsersService
 import dev.xyze.lychee.utils.WordFilter
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
@@ -47,8 +48,8 @@ suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService)
 suspend fun loginAccount(
     call: RoutingCall,
     accountsService: AccountsService,
-    usersService: UsersService,
     authService: AuthService,
+    application: ApplicationData,
 ): String {
     // udid=%s&userName=%s&password=%s&secret=
     val formParameters = call.receiveParameters()
@@ -61,7 +62,7 @@ suspend fun loginAccount(
     val udid = assertGJNonNull(formParameters["udid"])
     val password = assertGJNonNull(formParameters["password"])
 
-    val baseAccount = usersService.getUser(udid, userName)!!
+    val baseAccount = UsersManager.getUser(udid, userName, application)!!
 
     val (accountId, userId) = authService.checkLogin(userName, password)
         ?: throw GJError(-1)
@@ -72,17 +73,17 @@ suspend fun loginAccount(
 
     if (userId == null) {
         accountsService.updateAccountUser(accountId, baseAccount.userId)
-        usersService.clearUserDevice(baseAccount.userId)
+        UsersManager.clearUserDevice(baseAccount.userId, application)
         return "$accountId,${baseAccount.userId}"
     }
 
     if (baseAccount.userId != userId) {
-        usersService.mergeUser(baseAccount.userId, userId)
+        UsersManager.mergeUser(baseAccount.userId, userId, application)
     }
 
     // update user's name to reflect account name, if they don't match
     if (baseAccount.userName != userName) {
-        usersService.updateUsername(userId, userName)
+        UsersManager.updateUsername(userId, userName, application)
     }
 
     return "$accountId,$userId"
@@ -135,7 +136,7 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, aut
         ?: throw GJError(-1)
 }
 
-fun Application.configureAccounts(accountsService: AccountsService, usersService: UsersService, authService: AuthService) {
+fun Application.configureAccounts(accountsService: AccountsService, authService: AuthService, application: ApplicationData) {
     routing {
         post("/accounts/backupGJAccount.php") {
             call.respondText(backupAccount(call, accountsService, authService))
@@ -144,7 +145,7 @@ fun Application.configureAccounts(accountsService: AccountsService, usersService
             call.respondText(syncAccount(call, accountsService, authService))
         }
         post("/accounts/loginGJAccount.php") {
-            call.respondText(loginAccount(call, accountsService, usersService, authService))
+            call.respondText(loginAccount(call, accountsService, authService, application))
         }
         post("/accounts/registerGJAccount.php") {
             call.respondText(registerAccount(call, accountsService))
