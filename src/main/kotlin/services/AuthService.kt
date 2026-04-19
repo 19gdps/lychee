@@ -58,17 +58,16 @@ class AuthService(val database: DatabaseManager) {
         val userData = database.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
-            Accounts.ACCOUNTS.GJP2,
+            Accounts.ACCOUNTS.LEGACY_GJP2,
             Accounts.ACCOUNTS.PERMISSION_LEVEL
         ).from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull() ?: return null
 
-        val encodedPassword = userData.get(Accounts.ACCOUNTS.GJP2)
+        val encodedPassword = userData.get(Accounts.ACCOUNTS.LEGACY_GJP2)
             ?: return null
 
-        val (matches, _) = checkPasswordSafe(gjp2, encodedPassword)
-        if (!matches) {
+        if (encodedPassword != gjp2) {
             return null
         }
 
