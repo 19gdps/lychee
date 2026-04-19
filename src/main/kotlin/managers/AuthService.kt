@@ -1,4 +1,4 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.services.AccountsService.AccountPair
@@ -28,7 +28,7 @@ private fun generateGJP2(password: String): String {
     return md.digest().toHexString()
 }
 
-class AuthService(val database: ApplicationData) {
+object AuthManager {
     val argon2Encoder: Argon2PasswordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
     val bcryptEncoder = BCryptPasswordEncoder()
 
@@ -54,8 +54,8 @@ class AuthService(val database: ApplicationData) {
         }
     }
 
-    suspend fun checkGJP2(accountId: Int, gjp2: String): AccountPair? {
-        val userData = database.dsl.select(
+    suspend fun checkGJP2(accountId: Int, gjp2: String, application: ApplicationData): AccountPair? {
+        val userData = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
             Accounts.ACCOUNTS.LEGACY_GJP2,
@@ -79,21 +79,21 @@ class AuthService(val database: ApplicationData) {
         )
     }
 
-    suspend fun upgradeAccountPassword(accountId: Int, password: String) {
+    suspend fun upgradeAccountPassword(accountId: Int, password: String, application: ApplicationData) {
         val encodedPassword = argon2Encoder.encode(password)
 
         val gjp2 = generateGJP2(password)
         val encodedGJP2 = argon2Encoder.encode(gjp2)
 
-        database.dsl.update(Accounts.ACCOUNTS)
+        application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.PASSWORD, encodedPassword)
             .set(Accounts.ACCOUNTS.GJP2, encodedGJP2)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun checkLogin(userName: String, password: String): AccountPair? {
-        val userData = database.dsl.select(
+    suspend fun checkLogin(userName: String, password: String, application: ApplicationData): AccountPair? {
+        val userData = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
             Accounts.ACCOUNTS.PASSWORD,
@@ -110,7 +110,7 @@ class AuthService(val database: ApplicationData) {
 
         val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         if (shouldUpgrade) {
-            upgradeAccountPassword(accountId, password)
+            upgradeAccountPassword(accountId, password, application)
         }
 
         return AccountPair(
@@ -120,13 +120,13 @@ class AuthService(val database: ApplicationData) {
         )
     }
 
-    suspend fun createToken(accountId: Int, ip: String): String {
+    suspend fun createToken(accountId: Int, ip: String, application: ApplicationData): String {
         val tokenGenerator = KeyGenerators.secureRandom(18)
         val tokenBytes = tokenGenerator.generateKey()
 
         val token = Base64.getUrlEncoder().encodeToString(tokenBytes)
 
-        database.dsl.insertInto(Tokens.TOKENS,
+        application.dsl.insertInto(Tokens.TOKENS,
             Tokens.TOKENS.KEY,
             Tokens.TOKENS.ACCOUNT_ID,
             Tokens.TOKENS.ORIGIN_IP
@@ -142,8 +142,8 @@ class AuthService(val database: ApplicationData) {
      *
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
-    suspend fun checkToken(token: String): AccountPair? {
-        return database.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL)
+    suspend fun checkToken(token: String, application: ApplicationData): AccountPair? {
+        return application.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL)
             .from(Tokens.TOKENS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
@@ -154,22 +154,22 @@ class AuthService(val database: ApplicationData) {
                 }
     }
 
-    suspend fun clearToken(token: String) {
-        database.dsl.deleteFrom(Tokens.TOKENS)
+    suspend fun clearToken(token: String, application: ApplicationData) {
+        application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.KEY.eq(token))
             .awaitSingle()
     }
 
-    suspend fun clearAllTokens(accountId: Int) {
-        database.dsl.deleteFrom(Tokens.TOKENS)
+    suspend fun clearAllTokens(accountId: Int, application: ApplicationData) {
+        application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun checkSession(accountId: Int, ip: InetAddress): AccountPair? {
+    suspend fun checkSession(accountId: Int, ip: InetAddress, application: ApplicationData): AccountPair? {
         val inet = Inet.inet(ip)
 
-        val sessionData = database.dsl.select(
+        val sessionData = application.dsl.select(
             Sessions.SESSIONS.CREATION, Users.USERS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL
         ).from(Sessions.SESSIONS)
             .join(Accounts.ACCOUNTS)
@@ -184,7 +184,7 @@ class AuthService(val database: ApplicationData) {
 
         if (ChronoUnit.DAYS.between(session.toInstant(), Instant.now()) > 7L) {
             // clear old session
-            database.dsl.deleteFrom(Sessions.SESSIONS)
+            application.dsl.deleteFrom(Sessions.SESSIONS)
                 .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
                 .and(Sessions.SESSIONS.IP.eq(inet))
                 .awaitSingle()
@@ -194,8 +194,8 @@ class AuthService(val database: ApplicationData) {
         return AccountPair(accountId, sessionData.value2(), sessionData.value3()!!)
     }
 
-    suspend fun createSession(accountId: Int, ip: InetAddress) {
-        database.dsl.insertInto(Sessions.SESSIONS,
+    suspend fun createSession(accountId: Int, ip: InetAddress, application: ApplicationData) {
+        application.dsl.insertInto(Sessions.SESSIONS,
             Sessions.SESSIONS.ACCOUNT_ID,
             Sessions.SESSIONS.IP
         )

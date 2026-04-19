@@ -4,13 +4,13 @@ import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
+import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
-import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.utils.WordFilter
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, accountsService: AccountsService): Int {
@@ -48,7 +48,6 @@ suspend fun registerAccount(call: RoutingCall, accountsService: AccountsService)
 suspend fun loginAccount(
     call: RoutingCall,
     accountsService: AccountsService,
-    authService: AuthService,
     application: ApplicationData,
 ): String {
     // udid=%s&userName=%s&password=%s&secret=
@@ -64,7 +63,7 @@ suspend fun loginAccount(
 
     val baseAccount = UsersManager.getUser(udid, userName, application)!!
 
-    val (accountId, userId) = authService.checkLogin(userName, password)
+    val (accountId, userId) = AuthManager.checkLogin(userName, password, application)
         ?: throw GJError(-1)
 
     if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
@@ -89,7 +88,7 @@ suspend fun loginAccount(
     return "$accountId,$userId"
 }
 
-suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, authService: AuthService): String {
+suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, applicationData: ApplicationData): String {
     // userName=%s&password=%s&saveData=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -102,7 +101,7 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, a
     val userName = assertGJNonNull(formParameters["userName"])
     val password = assertGJNonNull(formParameters["password"])
 
-    val (accountId, _) = authService.checkLogin(userName, password) ?:
+    val (accountId, _) = AuthManager.checkLogin(userName, password, applicationData) ?:
         throw GJError(-2)
 
     val saveData = assertGJNonNull(formParameters["saveData"])
@@ -116,7 +115,7 @@ suspend fun backupAccount(call: RoutingCall, accountsService: AccountsService, a
     return "1"
 }
 
-suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, authService: AuthService): String {
+suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, applicationData: ApplicationData): String {
     // userName=%s&password=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -129,23 +128,23 @@ suspend fun syncAccount(call: RoutingCall, accountsService: AccountsService, aut
     val userName = assertGJNonNull(formParameters["userName"])
     val password = assertGJNonNull(formParameters["password"])
 
-    val (accountId, _) = authService.checkLogin(userName, password) ?:
+    val (accountId, _) = AuthManager.checkLogin(userName, password, applicationData) ?:
         throw GJError(-2)
 
     return accountsService.getSaveData(accountId)
         ?: throw GJError(-1)
 }
 
-fun Application.configureAccounts(accountsService: AccountsService, authService: AuthService, application: ApplicationData) {
+fun Application.configureAccounts(accountsService: AccountsService, application: ApplicationData) {
     routing {
         post("/accounts/backupGJAccount.php") {
-            call.respondText(backupAccount(call, accountsService, authService))
+            call.respondText(backupAccount(call, accountsService, application))
         }
         post("/accounts/syncGJAccount.php") {
-            call.respondText(syncAccount(call, accountsService, authService))
+            call.respondText(syncAccount(call, accountsService, application))
         }
         post("/accounts/loginGJAccount.php") {
-            call.respondText(loginAccount(call, accountsService, authService, application))
+            call.respondText(loginAccount(call, accountsService, application))
         }
         post("/accounts/registerGJAccount.php") {
             call.respondText(registerAccount(call, accountsService))

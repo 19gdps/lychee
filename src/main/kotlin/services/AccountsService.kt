@@ -1,6 +1,7 @@
 package dev.xyze.lychee.services
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.managers.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -12,12 +13,12 @@ import kotlin.io.path.*
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-class AccountsService(val authService: AuthService, val database: ApplicationData, val saveBaseDir: Path) {
+class AccountsService(val database: ApplicationData, val saveBaseDir: Path) {
     data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
     suspend fun registerAccount(username: String, password: String, email: String): Int {
-        val (encodedPassword, encodedGJP2) = authService.encodePassword(password)
+        val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
 
         return database.dsl
             .insertInto(

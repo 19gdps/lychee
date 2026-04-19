@@ -1,9 +1,9 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import dev.xyze.lychee.services.AccountsService
-import dev.xyze.lychee.services.AuthService
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -49,15 +49,13 @@ class AuthenticationTest {
 
     @Test
     fun `device authentication with username overwriting`() = testApplication {
-        val authService = AuthService(dbManager)
-
         val deviceId = "test-device"
 
         val user = UsersManager.getUser(deviceId, "test-name1", dbManager)
         assertNotNull(user)
 
         application {
-            configureAuthentication(authService, dbManager)
+            configureAuthentication(dbManager)
         }
 
         routing {
@@ -81,8 +79,7 @@ class AuthenticationTest {
 
     @Test
     fun `attempted device auth with account linked`() = testApplication {
-        val authService = AuthService(dbManager)
-        val accountsService = AccountsService(authService, dbManager, saveDir)
+        val accountsService = AccountsService(dbManager, saveDir)
 
         val deviceId = "test-device"
 
@@ -95,7 +92,7 @@ class AuthenticationTest {
         accountsService.updateAccountUser(accountId, user.userId)
 
         application {
-            configureAuthentication(authService, dbManager)
+            configureAuthentication(dbManager)
         }
 
         routing {
@@ -117,8 +114,7 @@ class AuthenticationTest {
 
     @Test
     fun `session auth`() = testApplication {
-        val authService = AuthService(dbManager)
-        val accountsService = AccountsService(authService, dbManager, saveDir)
+        val accountsService = AccountsService(dbManager, saveDir)
 
         val deviceId = "test-device"
 
@@ -129,13 +125,14 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        authService.createSession(
+        AuthManager.createSession(
             accountId,
-            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
+            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
+            dbManager
         )
 
         application {
-            configureAuthentication(authService, dbManager)
+            configureAuthentication(dbManager)
         }
 
         routing {
@@ -162,8 +159,7 @@ class AuthenticationTest {
 
     @Test
     fun `session auth, mismatched accountId`() = testApplication {
-        val authService = AuthService(dbManager)
-        val accountsService = AccountsService(authService, dbManager, saveDir)
+        val accountsService = AccountsService(dbManager, saveDir)
 
         val deviceId = "test-device"
 
@@ -174,16 +170,17 @@ class AuthenticationTest {
         assertNotNull(accountId)
 
         accountsService.updateAccountUser(accountId, user.userId)
-        authService.createSession(
+        AuthManager.createSession(
             accountId,
-            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
+            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
+            dbManager
         )
 
         val secondaryAccountId = accountsService.registerAccount("test-name2", "test password", "test2@test.test")
         assertNotNull(secondaryAccountId)
 
         application {
-            configureAuthentication(authService, dbManager)
+            configureAuthentication(dbManager)
         }
 
         routing {

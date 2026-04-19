@@ -1,13 +1,14 @@
 package dev.xyze.lychee.api.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.*
+import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.services.AccountsService
-import dev.xyze.lychee.services.AuthService
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import kotlinx.serialization.json.*
@@ -25,7 +26,7 @@ class LoginRequestData(val username: String, val password: String)
 class MeResponseData(val accountId: Int, val userId: Int?, val username: String) {
 
 }
-fun Application.configureApiAccounts(accountsService: AccountsService, authService: AuthService) {
+fun Application.configureApiAccounts(accountsService: AccountsService, applicationData: ApplicationData) {
     routing {
         post("/api/logout") {
             // authkey={}&mode={single|all}
@@ -46,11 +47,11 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
             }
 
             if (mode == "single") {
-                authService.clearToken(token)
+                AuthManager.clearToken(token, applicationData)
             } else {
-                val result = authService.checkToken(token)
+                val result = AuthManager.checkToken(token, applicationData)
                 if (result != null) {
-                    authService.clearAllTokens(result.accountId)
+                    AuthManager.clearAllTokens(result.accountId, applicationData)
                 }
             }
 
@@ -75,7 +76,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
                 return@post
             }
 
-            val (accountId, _) = authService.checkLogin(username, password) ?: run {
+            val (accountId, _) = AuthManager.checkLogin(username, password, applicationData) ?: run {
                 call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Incorrect credentials")
@@ -84,7 +85,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
             }
 
             val clientIp = call.request.origin.remoteAddress
-            val token = authService.createToken(accountId, clientIp)
+            val token = AuthManager.createToken(accountId, clientIp, applicationData)
             call.respond(buildJsonObject {
                     put("success", true)
                     put("message", "Successfully logged in!")
@@ -102,7 +103,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
                 return@post
             }
 
-            val result = authService.checkToken(token) ?: run {
+            val result = AuthManager.checkToken(token, applicationData) ?: run {
                 call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Invalid token")
@@ -111,7 +112,7 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
             }
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            authService.createSession(result.accountId, clientIp)
+            AuthManager.createSession(result.accountId, clientIp, applicationData)
 
             call.respond(buildJsonObject {
                     put("success", true)
@@ -121,11 +122,11 @@ fun Application.configureApiAccounts(accountsService: AccountsService, authServi
         post("/v2/account/login") {
             val params = call.receive<LoginRequestData>()
 
-            val (accountId, _) = authService.checkLogin(params.username, params.password) ?:
+            val (accountId, _) = AuthManager.checkLogin(params.username, params.password, applicationData) ?:
                 return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
             val clientIp = call.request.origin.remoteAddress
-            val token = authService.createToken(accountId, clientIp)
+            val token = AuthManager.createToken(accountId, clientIp, applicationData)
             call.respond(SuccessResponse(LoginResponseData(token)))
         }
 

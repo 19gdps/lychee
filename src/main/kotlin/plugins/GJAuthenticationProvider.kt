@@ -1,13 +1,13 @@
 package dev.xyze.lychee.plugins
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.auth.*
 import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.plugins.origin
-import dev.xyze.lychee.services.AuthService
 import dev.xyze.lychee.utils.WordFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +19,6 @@ data class GJAccountPrincipal(val accountId: Int, val permissions: Int)
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
     private var applicationData = config.applicationData!!
-    private var authService = config.authService!!
     private var optional = config.optional ?: false
 
     override suspend fun onAuthenticate(context: AuthenticationContext) {
@@ -32,7 +31,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
         val authorizationHeader = call.request.headers[HttpHeaders.Authorization]
         if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
             val token = authorizationHeader.substringAfter("Bearer ")
-            val tokenCheck = authService.checkToken(token)
+            val tokenCheck = AuthManager.checkToken(token, applicationData)
             
             if (tokenCheck != null) {
                 // the userid should be present for an ingame user, but good to have the fallback anyways
@@ -71,7 +70,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
             }
         } else {
             if (gjp2 != null) {
-                val result = authService.checkGJP2(accountId, gjp2)
+                val result = AuthManager.checkGJP2(accountId, gjp2, applicationData)
                 if (result != null && result.userId != null) {
                     principal = GJUserPrincipal(result.userId, result.accountId, result.permissionLevel)
                 }
@@ -80,7 +79,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                     InetAddress.getByName(call.request.origin.remoteAddress)
                 }
 
-                val result = authService.checkSession(accountId, clientIp)
+                val result = AuthManager.checkSession(accountId, clientIp, applicationData)
                 if (result != null && result.userId != null) {
                     principal = GJUserPrincipal(
                         result.userId, accountId, result.permissionLevel
@@ -106,7 +105,6 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
 
     class Config internal constructor(name: String?) : AuthenticationProvider.Config(name) {
         var applicationData: ApplicationData? = null
-        var authService: AuthService? = null
         var optional: Boolean? = null
 
         internal fun build() = GJAuthenticationProvider(this)

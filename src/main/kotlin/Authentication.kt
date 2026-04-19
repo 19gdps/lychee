@@ -1,14 +1,13 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.managers.AuthManager
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.plugins.*
-import dev.xyze.lychee.services.AuthService
 import io.ktor.server.plugins.doublereceive.*
 import io.ktor.server.plugins.forwardedheaders.*
 
 fun Application.configureAuthentication(
-    authServiceInst: AuthService,
     applicationDataInst: ApplicationData,
     cronToken: String? = null,
 ) {
@@ -17,16 +16,14 @@ fun Application.configureAuthentication(
     install(Authentication) {
         gjauth("base") {
             applicationData = applicationDataInst
-            authService = authServiceInst
         }
         gjauth("optional") {
             applicationData = applicationDataInst
-            authService = authServiceInst
             optional = true
         }
         bearer("api") {
             authenticate { tokenChallenge ->
-                authServiceInst.checkToken(tokenChallenge.token)
+                AuthManager.checkToken(tokenChallenge.token, applicationDataInst)
                     ?.run { GJAccountPrincipal(accountId, permissionLevel) }
             }
         }
@@ -35,7 +32,8 @@ fun Application.configureAuthentication(
                 if (!cronToken.isNullOrEmpty() && cronToken == tokenChallenge.token) {
                     true
                 } else {
-                    val userPermissions = authServiceInst.checkToken(tokenChallenge.token)?.permissionLevel ?: 0
+                    val userPermissions = AuthManager.checkToken(tokenChallenge.token, applicationDataInst)
+                        ?.permissionLevel ?: 0
                     if (userPermissions >= 2) {
                         true
                     } else {
