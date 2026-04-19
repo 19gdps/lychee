@@ -780,7 +780,8 @@ def map_comment(comment):
     isSpam -> comments.hidden
     """
 
-    body = gj_b64decode(comment["comment"])
+    body = gj_b64decode(comment["comment"]).removeprefix("<cg>").removesuffix("</c>")
+
     timestamp = datetime.datetime.fromtimestamp(comment["timestamp"], datetime.timezone.utc)
     return (
         comment["userID"], body, comment["levelID"],

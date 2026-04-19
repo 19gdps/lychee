@@ -95,10 +95,6 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
         }
     }
 
-    if (userInfo.permissions >= 1) {
-        body = "<cg>$body</c>"
-    }
-
     val response = commentsService.uploadComment(levelId, userInfo.userId, body, percent, clientIp)
     return response.toString()
 }
