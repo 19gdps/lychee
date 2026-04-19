@@ -44,7 +44,8 @@ class AuthenticationTest {
             dbContainer.jdbcUrl,
             dbContainer.username,
             dbContainer.password,
-            saveDirectory = saveDir
+            saveDirectory = saveDir,
+            levelsDirectory = saveDir,
         )
     }
 

@@ -1,4 +1,4 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.format.decodeFromGJFormat
@@ -25,7 +25,7 @@ internal const val REQUEST_MAX = 1
 
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
-class SongsService(val database: ApplicationData) {
+object SongsManager {
     private val client = HttpClient(CIO) {
         install(UserAgent) {
             agent = ""
@@ -55,14 +55,14 @@ class SongsService(val database: ApplicationData) {
         }
     }
 
-    suspend fun getSongFallback(id: Int): GJSong? {
+    suspend fun getSongFallback(id: Int, application: ApplicationData): GJSong? {
         val possible = fetchSong(id) ?: return null
 
         if (id in 5_000_000..<10000000) {
             return null
         }
 
-        database.dsl.insertInto(Songs.SONGS,
+        application.dsl.insertInto(Songs.SONGS,
             Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
             Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
             Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE)
@@ -76,10 +76,10 @@ class SongsService(val database: ApplicationData) {
         return possible
     }
 
-    suspend fun getSong(id: Int): GJSong? {
-        val song = database.dsl.selectFrom(Songs.SONGS)
+    suspend fun getSong(id: Int, application: ApplicationData): GJSong? {
+        val song = application.dsl.selectFrom(Songs.SONGS)
             .where(Songs.SONGS.SONG_ID.eq(id))
-            .awaitFirstOrNull() ?: return getSongFallback(id)
+            .awaitFirstOrNull() ?: return getSongFallback(id, application)
 
         return GJSong(
             id = song.songId,

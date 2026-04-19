@@ -1,4 +1,4 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiLevel
@@ -10,7 +10,6 @@ import dev.xyze.lychee.api.models.PointShare
 import dev.xyze.lychee.api.models.PointShareUser
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJMapPack
-import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.utils.BaseCommand
 import dev.xyze.lychee.utils.CommandUserInfo
 import dev.xyze.lychee.utils.webhook.ActionType
@@ -25,36 +24,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
-import org.jooq.lychee.tables.Levels
-import org.jooq.lychee.tables.Songs
-import org.jooq.lychee.tables.Accounts
-import org.jooq.lychee.tables.Users
-import java.nio.file.Path
-import org.jooq.impl.DSL.*
-import org.jooq.*
+import org.jooq.DSLContext
+import org.jooq.JoinType
+import org.jooq.Record
+import org.jooq.SelectQuery
+import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.enums.LevelActionTypes
+import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.LevelSends
+import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.MapPacks
 import org.jooq.lychee.tables.PointShares
+import org.jooq.lychee.tables.Songs
+import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
-import kotlin.io.path.readText
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
+import kotlin.io.path.readText
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
 
-
-class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
+object LevelsManager {
     val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
 
     data class UploadLevelData(
@@ -68,12 +68,14 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val inet = Inet.inet(info.uploadIp)
 
         dsl.update(LevelData.LEVEL_DATA)
-            .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, currentOffsetDateTime())
-            .where(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
+            .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, DSL.currentOffsetDateTime())
+            .where(
+                LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
                 .and(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId)))
             .awaitFirstOrNull()
 
-        return dsl.insertInto(LevelData.LEVEL_DATA,
+        return dsl.insertInto(
+            LevelData.LEVEL_DATA,
             LevelData.LEVEL_DATA.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.AUDIO_TRACK,
             LevelData.LEVEL_DATA.GAME_VERSION, LevelData.LEVEL_DATA.AUTO, LevelData.LEVEL_DATA.PASSWORD,
@@ -90,22 +92,35 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         ).returning(LevelData.LEVEL_DATA.DATA_ID).awaitSingle().dataId
     }
 
-    suspend fun uploadLevel(info: UploadLevelData, accountId: Int?, authorId: Int, dataFilename: String): Int = database.dsl.transactionCoroutine { trx ->
-        val isBanned = database.dsl.select(exists(
-            database.dsl.selectOne().from(Bans.BANS)
-                .where(Bans.BANS.USER_ID.eq(authorId)
-                    .and(Bans.BANS.TYPE.eq(BanTypes.CREATOR)))
-        )).awaitSingle().value1()
+    suspend fun uploadLevel(
+        info: UploadLevelData,
+        accountId: Int?,
+        authorId: Int,
+        dataFilename: String,
+        application: ApplicationData
+    ): Int = application.dsl.transactionCoroutine { trx ->
+        val isBanned = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Bans.BANS)
+                    .where(
+                        Bans.BANS.USER_ID.eq(authorId)
+                            .and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
+                    )
+            )
+        ).awaitSingle().value1()
         if (isBanned) {
             throw GJError(-1)
         }
 
         val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
-            .from(Levels.LEVELS
+            .from(
+                Levels.LEVELS
                 .innerJoin(LevelData.LEVEL_DATA)
-                .on(Levels.LEVELS.LEVEL_ID.eq(LevelData.LEVEL_DATA.LEVEL_ID)
+                .on(
+                    Levels.LEVELS.LEVEL_ID.eq(LevelData.LEVEL_DATA.LEVEL_ID)
                     .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull)))
-            .where(Levels.LEVELS.AUTHOR_ID.eq(authorId)
+            .where(
+                Levels.LEVELS.AUTHOR_ID.eq(authorId)
                 .and(LevelData.LEVEL_DATA.NAME.eq(info.name))
                 .and(Levels.LEVELS.SOFT_DELETED.isNull))
             .orderBy(Levels.LEVELS.UPLOAD_DATE.desc())
@@ -130,7 +145,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
 
             levelId
         } else {
-            val levelId = trx.dsl().insertInto(Levels.LEVELS,
+            val levelId = trx.dsl().insertInto(
+                Levels.LEVELS,
                 Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.UPLOAD_IP
             ).values(authorId, inet)
                 .returning(Levels.LEVELS.LEVEL_ID)
@@ -142,25 +158,28 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress): Boolean {
+    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress, application: ApplicationData): Boolean {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(1)
 
-        return database.dsl.select(exists(selectOne()
-            .from(Levels.LEVELS)
-            .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
-            .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
-                .and(Levels.LEVELS.SOFT_DELETED.isNull))
+        return application.dsl.select(
+            DSL.exists(
+                DSL.selectOne()
+                    .from(Levels.LEVELS)
+                    .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
+                    .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull)
+            )
 
         ).awaitSingle().value1()
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun storeLevelData(levelData: String): String {
+    suspend fun storeLevelData(levelData: String, application: ApplicationData): String {
         val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
-        val levelPath = levelBaseDir.resolve(filename)
+        val levelPath = application.levelsDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
             levelPath.toFile().writeText(levelData)
@@ -221,12 +240,12 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean): SelectQuery<Record> {
-        val query = database.dsl.selectQuery()
+    private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean, application: ApplicationData): SelectQuery<Record> {
+        val query = application.dsl.selectQuery()
         query.addFrom(Levels.LEVELS)
 
         if (isCount) {
-            query.addSelect(count(Levels.LEVELS.LEVEL_ID))
+            query.addSelect(DSL.count(Levels.LEVELS.LEVEL_ID))
         } else {
             // beautiful fetch query
             query.addSelect(
@@ -246,7 +265,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             )
         }
 
-        query.addJoin(LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+        query.addJoin(
+            LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
             .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
 
         query.addConditions(LevelData.LEVEL_DATA.GAME_VERSION.lessOrEqual(params.gameVersion))
@@ -263,7 +283,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
 
         // these are directly copied from GMDPrivateServer
         if (params.type == SearchLevelType.TRENDING) {
-            query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(currentOffsetDateTime().sub(7)))
+            query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(7)))
         }
 
         if (params.type == SearchLevelType.MAGIC) {
@@ -283,17 +303,20 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                 SearchLevelType.SEARCH_STRING -> {
                     val possibleId = params.query.toIntOrNull()
                     if (possibleId != null) {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWith(params.query)
+                        query.addConditions(
+                            LevelData.LEVEL_DATA.NAME.startsWith(params.query)
                             .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
                         // show unlisted iff the id matches
                         if (params.currentUser != null) {
-                            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                            query.addConditions(
+                                Levels.LEVELS.UNLISTED.eq(false)
                                 .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
                                 .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
                             )
                         } else {
-                            query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                            query.addConditions(
+                                Levels.LEVELS.UNLISTED.eq(false)
                                 .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
                             )
                         }
@@ -331,7 +354,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         if (!handleUnlisted) {
             // bypass unlisted if it's your own level
             if (params.currentUser != null) {
-                query.addConditions(Levels.LEVELS.UNLISTED.eq(false)
+                query.addConditions(
+                    Levels.LEVELS.UNLISTED.eq(false)
                     .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
                 )
             } else {
@@ -367,13 +391,15 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             // special diff filter
             if (params.diff.size == 1) {
                 when (val specialFilter = params.diff.first()) {
-                    -1 -> query.addConditions(Levels.LEVELS.DIFFICULTY.eq(0)
+                    -1 -> query.addConditions(
+                        Levels.LEVELS.DIFFICULTY.eq(0)
                         .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
                         .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
                     -2 -> query.addConditions(Levels.LEVELS.DIFFICULTY_DEMON.eq(true))
                     -3 -> query.addConditions(Levels.LEVELS.DIFFICULTY_AUTO.eq(true))
                     else -> if (specialFilter in 1..5)
-                        query.addConditions(Levels.LEVELS.DIFFICULTY.eq(specialFilter)
+                        query.addConditions(
+                            Levels.LEVELS.DIFFICULTY.eq(specialFilter)
                             .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
                             .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
                 }
@@ -391,16 +417,21 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             if (params.customSong) {
                 query.addConditions(LevelData.LEVEL_DATA.SONG_ID.equal(params.audioTrack))
             } else {
-                query.addConditions(LevelData.LEVEL_DATA.AUDIO_TRACK.equal(params.audioTrack - 1)
-                    .and(LevelData.LEVEL_DATA.SONG_ID.eq(inline(0))))
+                query.addConditions(
+                    LevelData.LEVEL_DATA.AUDIO_TRACK.equal(params.audioTrack - 1)
+                    .and(LevelData.LEVEL_DATA.SONG_ID.eq(DSL.inline(0))))
             }
         } else if (params.customSong) {
-            query.addConditions(LevelData.LEVEL_DATA.SONG_ID.notEqual(inline(0)))
+            query.addConditions(LevelData.LEVEL_DATA.SONG_ID.notEqual(DSL.inline(0)))
         }
 
         if (!isCount) {
-            query.addJoin(Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(Songs.SONGS.SONG_ID))
-            query.addJoin(Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Accounts.ACCOUNTS.USER_ID))
+            query.addJoin(
+                Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(
+                    Songs.SONGS.SONG_ID))
+            query.addJoin(
+                Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(
+                    Accounts.ACCOUNTS.USER_ID))
             query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
 
             val total = 10 // gd is weird with this value, fix to 10 levels
@@ -483,15 +514,15 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         )
     }
 
-    suspend fun searchLevels(params: SearchLevelData): ApiSearchLevelsResponse {
-        val totalCount = buildSearchQuery(params, true)
+    suspend fun searchLevels(params: SearchLevelData, application: ApplicationData): ApiSearchLevelsResponse {
+        val totalCount = buildSearchQuery(params, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
             return ApiSearchLevelsResponse(emptyList(), 0)
         }
 
-        val levels = buildSearchQuery(params, false).map {
+        val levels = buildSearchQuery(params, false, application).map {
             mapApiLevelRecord(it)
         }
 
@@ -499,8 +530,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun getLevelRevisions(levelId: Int): List<LevelRevision> {
-        return database.dsl.select(LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ABANDONED_SINCE)
+    fun getLevelRevisions(levelId: Int, application: ApplicationData): List<LevelRevision> {
+        return application.dsl.select(LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ABANDONED_SINCE)
             .from(LevelData.LEVEL_DATA)
             .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId))
             .orderBy(LevelData.LEVEL_DATA.CREATED_AT.desc())
@@ -513,8 +544,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             }
     }
 
-    private suspend fun getLevelData(filename: String): String {
-        val levelPath = levelBaseDir.resolve(filename)
+    private suspend fun getLevelData(filename: String, application: ApplicationData): String {
+        val levelPath = application.levelsDirectory.resolve(filename)
         if (!levelPath.isRegularFile()) {
             return ""
         }
@@ -524,16 +555,16 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    suspend fun clearLevelData(filename: String) {
-        val levelPath = levelBaseDir.resolve(filename)
+    suspend fun clearLevelData(filename: String, application: ApplicationData) {
+        val levelPath = application.levelsDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
             levelPath.deleteIfExists()
         }
     }
 
-    suspend fun downloadLevel(id: Int, withRecord: Boolean): ApiLevel? {
-        val levelRecord = database.dsl.select(
+    suspend fun downloadLevel(id: Int, withRecord: Boolean, application: ApplicationData): ApiLevel? {
+        val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DOWNLOADS,
@@ -544,15 +575,18 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT,
             LevelData.LEVEL_DATA.LENGTH,
         )
-            .from(Levels.LEVELS.join(LevelData.LEVEL_DATA)
-                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+            .from(
+                Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                .on(
+                    LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
                     .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
             )
-            .where(Levels.LEVELS.LEVEL_ID.eq(id)
+            .where(
+                Levels.LEVELS.LEVEL_ID.eq(id)
                 .and(Levels.LEVELS.SOFT_DELETED.isNull))
             .awaitFirstOrNull() ?: return null
 
-        val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!)
+        val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!, application)
         return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 
@@ -562,11 +596,11 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val count: Int,
     )
 
-    fun getSharedPoints(): List<PointShare> {
+    fun getSharedPoints(application: ApplicationData): List<PointShare> {
         val levelUser = Users.USERS.`as`("level_user")
         val shareUser = Users.USERS.`as`("share_user")
 
-        val shares = database.dsl.select(
+        val shares = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.AUTHOR_ID, levelUser.NAME,
             PointShares.POINT_SHARES.USER_ID, shareUser.NAME
         )
@@ -600,8 +634,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    fun getAllMapPacks(): MapPacksResponse {
-        val packRecords = database.dsl.selectFrom(MapPacks.MAP_PACKS).map {
+    fun getAllMapPacks(application: ApplicationData): MapPacksResponse {
+        val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS).map {
             GJMapPack(
                 packId = it.packId!!,
                 packName = it.name,
@@ -621,8 +655,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         )
     }
 
-    suspend fun getMapPacks(page: Int): MapPacksResponse {
-        val packRecords = database.dsl.selectFrom(MapPacks.MAP_PACKS)
+    suspend fun getMapPacks(page: Int, application: ApplicationData): MapPacksResponse {
+        val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
                 .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
                 .offset(page * 10)
                 .limit(10)
@@ -639,56 +673,71 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                     )
                 }
 
-        val packCount = database.dsl.selectCount()
+        val packCount = application.dsl.selectCount()
             .from(MapPacks.MAP_PACKS)
             .awaitSingle().value1()
 
         return MapPacksResponse(packRecords, page * 10, packCount)
     }
 
-    suspend fun checkLevelExists(levelId: Int): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(Levels.LEVELS)
-                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
-                .and(Levels.LEVELS.SOFT_DELETED.isNull)
-        )).awaitSingle().value1()
+    suspend fun checkLevelExists(levelId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Levels.LEVELS)
+                    .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull)
+            )
+        ).awaitSingle().value1()
     }
 
-    private suspend fun hasActionForType(levelId: Int, ip: InetAddress, userId: Int?, type: LevelActionTypes): Boolean {
-        if (!this.checkLevelExists(levelId)) {
+    private suspend fun hasActionForType(
+        levelId: Int,
+        ip: InetAddress,
+        userId: Int?,
+        type: LevelActionTypes,
+        application: ApplicationData
+    ): Boolean {
+        if (!this.checkLevelExists(levelId, application)) {
             return true
         }
 
         val inet = Inet.inet(ip)
 
         if (userId != null) {
-            return database.dsl.select(exists(
-                database.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
-                    .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
-                    .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
-                    .and(LevelActions.LEVEL_ACTIONS.USER_ID.eq(userId)
-                        .or(LevelActions.LEVEL_ACTIONS.IP.eq(inet)))
-            )).awaitSingle().value1()
+            return application.dsl.select(
+                DSL.exists(
+                    application.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                        .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                        .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                        .and(
+                            LevelActions.LEVEL_ACTIONS.USER_ID.eq(userId)
+                                .or(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
+                        )
+                )
+            ).awaitSingle().value1()
         }
 
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
-                .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
-                .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
-                .and(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
-        )).awaitSingle().value1()
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                    .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                    .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                    .and(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
+            )
+        ).awaitSingle().value1()
     }
 
-    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE)) {
+    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
         val value = if (isLike) 1 else -1
 
-        database.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
                 LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
                 LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
                 LevelActions.LEVEL_ACTIONS.USER_ID)
@@ -702,15 +751,16 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD)) {
+    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
 
-        database.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
                 LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
                 LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
                 LevelActions.LEVEL_ACTIONS.USER_ID)
@@ -724,15 +774,16 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT)) {
+    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
 
-        database.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(LevelActions.LEVEL_ACTIONS,
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
                 LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
                 LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
                 LevelActions.LEVEL_ACTIONS.USER_ID)
@@ -741,14 +792,15 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         }
     }
 
-    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY)) {
+    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
 
-        database.dsl.insertInto(LevelActions.LEVEL_ACTIONS,
+        application.dsl.insertInto(
+            LevelActions.LEVEL_ACTIONS,
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
             LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
             LevelActions.LEVEL_ACTIONS.USER_ID)
@@ -756,14 +808,15 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             .awaitSingle()
     }
 
-    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS)) {
+    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
 
-        database.dsl.insertInto(LevelActions.LEVEL_ACTIONS,
+        application.dsl.insertInto(
+            LevelActions.LEVEL_ACTIONS,
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
             LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
             LevelActions.LEVEL_ACTIONS.USER_ID)
@@ -771,8 +824,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             .awaitSingle()
     }
 
-    suspend fun changeLevelCreator(levelId: Int, targetId: Int) {
-        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+    suspend fun changeLevelCreator(levelId: Int, targetId: Int, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
@@ -783,24 +836,26 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.update(Levels.LEVELS)
+        application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.AUTHOR_ID, targetId)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
         // check if the user has shared points already
-        val hasPointShare = database.dsl.select(exists(
-            database.dsl.selectOne()
-                .from(PointShares.POINT_SHARES)
-                .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
-                .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
-        )).awaitSingle().value1()
+        val hasPointShare = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne()
+                    .from(PointShares.POINT_SHARES)
+                    .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
+                    .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            )
+        ).awaitSingle().value1()
 
         val disableHostPoints = levelInfo.value3() ?: false
         val pointsMod = levelInfo.value1() ?: 0
 
         if (!disableHostPoints && pointsMod != 0) {
-            database.dsl.update(Users.USERS)
+            application.dsl.update(Users.USERS)
                 .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
                 .where(Users.USERS.USER_ID.eq(originalAuthor))
                 .awaitSingle()
@@ -812,12 +867,12 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                 return
             }
 
-            database.dsl.update(Users.USERS)
+            application.dsl.update(Users.USERS)
                 .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
                 .where(Users.USERS.USER_ID.eq(targetId))
                 .awaitSingle()
 
-            database.dsl.deleteFrom(PointShares.POINT_SHARES)
+            application.dsl.deleteFrom(PointShares.POINT_SHARES)
                 .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
                 .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
                 .awaitSingle()
@@ -829,73 +884,78 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.update(Users.USERS)
+        application.dsl.update(Users.USERS)
             .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
             .where(Users.USERS.USER_ID.eq(targetId))
             .awaitSingle()
     }
 
-    suspend fun getLevelCreator(levelId: Int): Int {
-        return database.dsl.select(Levels.LEVELS.AUTHOR_ID)
+    suspend fun getLevelCreator(levelId: Int, application: ApplicationData): Int {
+        return application.dsl.select(Levels.LEVELS.AUTHOR_ID)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle().value1()!!
     }
 
-    suspend fun hasCreatedLevel(levelId: Int, userId: Int): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne()
-                .from(Levels.LEVELS)
-                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
-                .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
-        )).awaitSingle().value1()
+    suspend fun hasCreatedLevel(levelId: Int, userId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne()
+                    .from(Levels.LEVELS)
+                    .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                    .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
+            )
+        ).awaitSingle().value1()
     }
 
-    suspend fun canDeleteLevel(levelId: Int, userId: Int): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne()
-                .from(Levels.LEVELS)
-                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
-                .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
-                .and(Levels.LEVELS.STARS.equal(0))
-        )).awaitSingle().value1()
+    suspend fun canDeleteLevel(levelId: Int, userId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne()
+                    .from(Levels.LEVELS)
+                    .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                    .and(Levels.LEVELS.AUTHOR_ID.eq(userId))
+                    .and(Levels.LEVELS.STARS.equal(0))
+            )
+        ).awaitSingle().value1()
     }
 
-    suspend fun markLevelDeleted(levelId: Int) {
-        database.dsl.update(Levels.LEVELS)
-            .set(Levels.LEVELS.SOFT_DELETED, currentOffsetDateTime())
+    suspend fun markLevelDeleted(levelId: Int, application: ApplicationData) {
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.SOFT_DELETED, DSL.currentOffsetDateTime())
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        this.updateLevelPoints(levelId)
+        this.updateLevelPoints(levelId, application)
     }
 
-    suspend fun clearOldDeletedLevels() {
+    suspend fun clearOldDeletedLevels(application: ApplicationData) {
         // delete old versions (abandoned at least 30 days ago)
-        val oldData = database.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.DATA_FILENAME)
+        val oldData = application.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.DATA_FILENAME)
             .from(Levels.LEVELS)
             .innerJoin(LevelData.LEVEL_DATA)
             .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID))
-            .where(Levels.LEVELS.SOFT_DELETED.le(currentOffsetDateTime().sub(30)))
-            .or(LevelData.LEVEL_DATA.ABANDONED_SINCE.le(currentOffsetDateTime().sub(30)))
+            .where(Levels.LEVELS.SOFT_DELETED.le(DSL.currentOffsetDateTime().sub(30)))
+            .or(LevelData.LEVEL_DATA.ABANDONED_SINCE.le(DSL.currentOffsetDateTime().sub(30)))
 
         for (level in oldData) {
             val filename = level.value3()!!
-            clearLevelData(filename)
+            clearLevelData(filename, application)
 
             val dataId = level.value2()!!
-            database.dsl.deleteFrom(LevelData.LEVEL_DATA)
+            application.dsl.deleteFrom(LevelData.LEVEL_DATA)
                 .where(LevelData.LEVEL_DATA.DATA_ID.eq(dataId))
                 .awaitSingle()
         }
 
         // delete levels with no data records
-        database.dsl.deleteFrom(Levels.LEVELS)
-            .whereNotExists(selectOne().from(LevelData.LEVEL_DATA)
+        application.dsl.deleteFrom(Levels.LEVELS)
+            .whereNotExists(
+                DSL.selectOne().from(LevelData.LEVEL_DATA)
                 .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)))
                 .awaitSingle()
 
-        ActionsManager.updateTaskTime("clear_old_levels", database)
+        ActionsManager.updateTaskTime("clear_old_levels", application)
     }
 
     data class LevelRating(
@@ -906,8 +966,9 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val demon: Boolean,
     )
 
-    suspend fun getOriginalLevelRating(levelId: Int): LevelRating {
-        val record = database.dsl.select(Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.DIFFICULTY,
+    suspend fun getOriginalLevelRating(levelId: Int, application: ApplicationData): LevelRating {
+        val record = application.dsl.select(
+            Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.DIFFICULTY,
             Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.DIFFICULTY_DEMON
         )
             .from(Levels.LEVELS)
@@ -923,16 +984,16 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         )
     }
 
-    suspend fun updateLevelRating(levelId: Int, rating: Int) {
-        database.dsl.update(Levels.LEVELS)
+    suspend fun updateLevelRating(levelId: Int, rating: Int, application: ApplicationData) {
+        application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.RATING, rating)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
-        this.updateLevelPoints(levelId)
+        this.updateLevelPoints(levelId, application)
     }
 
-    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean) {
-        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
@@ -942,7 +1003,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.update(Levels.LEVELS)
+        application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.DISABLE_POINTS, pointsDisabled)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
@@ -956,26 +1017,26 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
 
         val pointsMod = if (pointsDisabled) -givenPoints else givenPoints
 
-        database.dsl.update(Users.USERS)
+        application.dsl.update(Users.USERS)
             .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
             .where(Users.USERS.USER_ID.eq(author))
             .awaitSingle()
     }
 
-    suspend fun lookupTarget(name: String): Int? {
+    suspend fun lookupTarget(name: String, application: ApplicationData): Int? {
         val idLookup = name.toIntOrNull()
         if (idLookup != null) {
             return idLookup
         }
 
-        return database.dsl.select(Users.USERS.USER_ID)
+        return application.dsl.select(Users.USERS.USER_ID)
             .from(Users.USERS)
             .where(Users.USERS.NAME.equalIgnoreCase(name))
             .awaitFirstOrNull()?.value1()
     }
 
-    suspend fun sharePoints(levelId: Int, targetUser: Int) {
-        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID)
+    suspend fun sharePoints(levelId: Int, targetUser: Int, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
@@ -987,7 +1048,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.insertInto(PointShares.POINT_SHARES, PointShares.POINT_SHARES.LEVEL_ID, PointShares.POINT_SHARES.USER_ID)
+        application.dsl.insertInto(PointShares.POINT_SHARES, PointShares.POINT_SHARES.LEVEL_ID, PointShares.POINT_SHARES.USER_ID)
             .values(levelId, targetUser)
             .awaitSingle()
 
@@ -995,14 +1056,14 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.update(Users.USERS)
+        application.dsl.update(Users.USERS)
             .set(Users.USERS.POINTS, Users.USERS.POINTS.add(givenPoints))
             .where(Users.USERS.USER_ID.eq(targetUser))
             .awaitSingle()
     }
 
-    suspend fun removeAllShares(levelId: Int) {
-        val sharedUsers = database.dsl.select(PointShares.POINT_SHARES.USER_ID)
+    suspend fun removeAllShares(levelId: Int, application: ApplicationData) {
+        val sharedUsers = application.dsl.select(PointShares.POINT_SHARES.USER_ID)
             .from(PointShares.POINT_SHARES)
             .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
             .map { it.value1() }
@@ -1011,11 +1072,11 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.deleteFrom(PointShares.POINT_SHARES)
+        application.dsl.deleteFrom(PointShares.POINT_SHARES)
             .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        val pointMod = database.dsl.select(Levels.LEVELS.GIVEN_POINTS)
+        val pointMod = application.dsl.select(Levels.LEVELS.GIVEN_POINTS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle().value1()
@@ -1024,22 +1085,34 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        database.dsl.update(Users.USERS)
+        application.dsl.update(Users.USERS)
             .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointMod))
             .where(Users.USERS.USER_ID.`in`(sharedUsers))
             .awaitSingle()
     }
 
-    suspend fun createGenericUpdateWebhook(byAccount: Int, levelId: Int, commandName: String, commandAction: String, reason: String? = null, verb: String = "was", private: Boolean = false) {
-        val levelRecord = database.dsl.select(
+    suspend fun createGenericUpdateWebhook(
+        byAccount: Int,
+        levelId: Int,
+        commandName: String,
+        commandAction: String,
+        application: ApplicationData,
+        reason: String? = null,
+        verb: String = "was",
+        private: Boolean = false
+    ) {
+        val levelRecord = application.dsl.select(
             Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
         )
-            .from(Levels.LEVELS
+            .from(
+                Levels.LEVELS
                 .join(LevelData.LEVEL_DATA)
-                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                .on(
+                    LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
                     .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
                 .join(Users.USERS)
-                .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                .on(
+                    Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
                 )
             )
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1048,7 +1121,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val levelName = levelRecord.value2()!!
         val author = levelRecord.value3()!!
 
-        val byName = database.dsl.select(Users.USERS.NAME)
+        val byName = application.dsl.select(Users.USERS.NAME)
             .from(Accounts.ACCOUNTS)
             .join(Users.USERS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
@@ -1065,20 +1138,31 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                 name = byName,
                 id = byAccount
             ),
-            application = database
+            application = application
         )
     }
 
-    suspend fun createRateUpdateWebhook(byAccount: Int, levelId: Int, difficulty: DifficultyType, stars: Int, rating: RatingType, reason: String?) {
-        val levelRecord = database.dsl.select(
+    suspend fun createRateUpdateWebhook(
+        byAccount: Int,
+        levelId: Int,
+        difficulty: DifficultyType,
+        stars: Int,
+        rating: RatingType,
+        reason: String?,
+        application: ApplicationData
+    ) {
+        val levelRecord = application.dsl.select(
             Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
         )
-            .from(Levels.LEVELS
+            .from(
+                Levels.LEVELS
                 .join(LevelData.LEVEL_DATA)
-                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                .on(
+                    LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
                     .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
                 .join(Users.USERS)
-                .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                .on(
+                    Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
                 )
             )
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1087,7 +1171,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val levelName = levelRecord.value2()!!
         val author = levelRecord.value3()!!
 
-        val byName = database.dsl.select(Users.USERS.NAME)
+        val byName = application.dsl.select(Users.USERS.NAME)
             .from(Accounts.ACCOUNTS)
             .join(Users.USERS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
@@ -1113,25 +1197,37 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                 name = byName,
                 id = byAccount
             ),
-            application = database
+            application = application
         )
     }
 
-    suspend fun createRateWebhook(action: ActionType, byAccount: Int, levelId: Int, difficulty: DifficultyType, stars: Int, rating: RatingType, reason: String?) {
+    suspend fun createRateWebhook(
+        action: ActionType,
+        byAccount: Int,
+        levelId: Int,
+        difficulty: DifficultyType,
+        stars: Int,
+        rating: RatingType,
+        reason: String?,
+        application: ApplicationData
+    ) {
         // get all information for the level
-        val levelRecord = database.dsl.select(
+        val levelRecord = application.dsl.select(
             Levels.LEVELS.DOWNLOADS, Levels.LEVELS.LIKES, Levels.LEVELS.AUTHOR_ID,
             LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.SONG_ID,
             LevelData.LEVEL_DATA.AUDIO_TRACK, Users.USERS.NAME, Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME
         )
-            .from(Levels.LEVELS
+            .from(
+                Levels.LEVELS
                 .join(LevelData.LEVEL_DATA)
-                    .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
                         .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
                 .leftJoin(Songs.SONGS)
                     .on(Songs.SONGS.SONG_ID.eq(LevelData.LEVEL_DATA.SONG_ID))
                 .join(Users.USERS)
-                    .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                    .on(
+                        Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
                 )
             )
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1156,7 +1252,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             )
         }
 
-        val byName = database.dsl.select(Users.USERS.NAME)
+        val byName = application.dsl.select(Users.USERS.NAME)
             .from(Accounts.ACCOUNTS)
             .join(Users.USERS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
@@ -1182,7 +1278,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
                 id = byAccount
             ),
             reason = reason,
-            application = database
+            application = application
         )
     }
 
@@ -1195,10 +1291,11 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         val reason: String?
     )
 
-    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams): Boolean {
+    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams, application: ApplicationData): Boolean {
         val inet = Inet.inet(ip)
 
-        database.dsl.insertInto(LevelSends.LEVEL_SENDS,
+        application.dsl.insertInto(
+            LevelSends.LEVEL_SENDS,
             LevelSends.LEVEL_SENDS.LEVEL_ID, LevelSends.LEVEL_SENDS.ACCOUNT_ID, LevelSends.LEVEL_SENDS.IP,
             LevelSends.LEVEL_SENDS.DIFFICULTY, LevelSends.LEVEL_SENDS.DEMON, LevelSends.LEVEL_SENDS.AUTO,
             LevelSends.LEVEL_SENDS.STARS, LevelSends.LEVEL_SENDS.RATING, LevelSends.LEVEL_SENDS.REASON
@@ -1213,8 +1310,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
         return true
     }
 
-    suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int) {
-        database.dsl.update(Levels.LEVELS)
+    suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int, application: ApplicationData) {
+        application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.STARS, stars)
             .set(Levels.LEVELS.DIFFICULTY, difficulty)
             .set(Levels.LEVELS.DIFFICULTY_DEMON, demon)
@@ -1223,7 +1320,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        this.updateLevelPoints(levelId)
+        this.updateLevelPoints(levelId, application)
     }
 
     /**
@@ -1231,8 +1328,8 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
      *
      * note: this method assumes that all point shares are up-to-date
      */
-    suspend fun updateLevelPoints(levelId: Int) {
-        val level = database.dsl.select(
+    suspend fun updateLevelPoints(levelId: Int, application: ApplicationData) {
+        val level = application.dsl.select(
             Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.GIVEN_POINTS,
             Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.SOFT_DELETED
         )
@@ -1266,7 +1363,7 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             return
         }
 
-        val sharedCreators = database.dsl.select(PointShares.POINT_SHARES.USER_ID)
+        val sharedCreators = application.dsl.select(PointShares.POINT_SHARES.USER_ID)
             .from(PointShares.POINT_SHARES)
             .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
             .map { it.value1() }
@@ -1276,27 +1373,27 @@ class LevelsService(val database: ApplicationData, val levelBaseDir: Path) {
             sharedCreators.add(level.get(Levels.LEVELS.AUTHOR_ID))
         }
 
-        database.dsl.update(Users.USERS)
+        application.dsl.update(Users.USERS)
             .set(Users.USERS.POINTS, Users.USERS.POINTS.plus(pointsMod))
             .where(Users.USERS.USER_ID.`in`(sharedCreators))
             .awaitSingle()
 
-        database.dsl.update(Levels.LEVELS)
+        application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.GIVEN_POINTS, projectedPoints)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
 
-    suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo): Boolean {
+    suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo, application: ApplicationData): Boolean {
         val command = registeredCommands[name] ?: return false
 
         if (userInfo.permissions < command.requiredPermissions) {
-            if (!command.allowCreator || !this.hasCreatedLevel(userInfo.levelId, userInfo.userId)) {
+            if (!command.allowCreator || !this.hasCreatedLevel(userInfo.levelId, userInfo.userId, application)) {
                 return false
             }
         }
 
-        return command.onCommand(this, userInfo, database, args)
+        return command.onCommand(userInfo, application, args)
     }
 
     fun registerCommand(command: BaseCommand) {

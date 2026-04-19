@@ -11,7 +11,7 @@ import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
-import dev.xyze.lychee.services.CommentsService
+import dev.xyze.lychee.managers.CommentsManager
 import dev.xyze.lychee.utils.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
@@ -22,7 +22,7 @@ import java.net.InetAddress
 import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun searchComments(call: RoutingCall, commentsService: CommentsService): String {
+suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData): String {
     // levelID={}&page={}&userID={}&total={}&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
 
@@ -33,7 +33,7 @@ suspend fun searchComments(call: RoutingCall, commentsService: CommentsService):
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
 
-    val comments = commentsService.getComments(levelId, page)
+    val comments = CommentsManager.getComments(levelId, page, applicationData)
 
     val commentString = comments.comments.joinToString("|") { comment ->
         encodeToGJFormat(comment, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
@@ -52,7 +52,7 @@ suspend fun searchComments(call: RoutingCall, commentsService: CommentsService):
     return "$commentString#$usersString#$pageString"
 }
 
-suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): String {
+suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): String {
     // udid=%s&accountID=%i&userName=%s&levelID=%i&comment=%s&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -87,7 +87,7 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
             clientIp
         )
 
-        if (commentsService.dispatchCommand(body.drop(1), commandInfo)) {
+        if (CommentsManager.dispatchCommand(body.drop(1), commandInfo, applicationData)) {
             return if (gameVersion >= 21) {
                 "temp_0_Command executed successfully!"
             } else {
@@ -96,11 +96,11 @@ suspend fun uploadComment(call: RoutingCall, commentsService: CommentsService): 
         }
     }
 
-    val response = commentsService.uploadComment(levelId, userInfo.userId, body, percent, clientIp)
+    val response = CommentsManager.uploadComment(levelId, userInfo.userId, body, percent, clientIp, applicationData)
     return response.toString()
 }
 
-suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, applicationData: ApplicationData): String {
+suspend fun deleteComment(call: RoutingCall, applicationData: ApplicationData): String {
     // udid={}&accountID={}&commentID={}&levelID={}&secret=Wmfd2893gb7
 
     val formParameters = call.receiveParameters()
@@ -118,33 +118,33 @@ suspend fun deleteComment(call: RoutingCall, commentsService: CommentsService, a
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    if (permissions > 1 || commentsService.canDeleteComment(levelId, commentId, user)) {
+    if (permissions > 1 || CommentsManager.canDeleteComment(levelId, commentId, user, applicationData)) {
         ActionsManager.insertCommentDelete(ActionsManager.ActionsUserIdentifier(
             accountId = account,
             userId = user,
             ip = clientIp
         ), commentId, application = applicationData)
-        commentsService.deleteComment(levelId, commentId)
+        CommentsManager.deleteComment(levelId, commentId, applicationData)
         return "1"
     }
 
     return "-1"
 }
 
-fun Application.configureComments(commentsService: CommentsService, applicationData: ApplicationData) {
+fun Application.configureComments(applicationData: ApplicationData) {
     routing {
         post("/getGJComments19.php") {
-            call.respondText(searchComments(call, commentsService))
+            call.respondText(searchComments(call, applicationData))
         }
         authenticate("base") {
             post("/uploadGJComment19.php") {
-                call.respondText(uploadComment(call, commentsService))
+                call.respondText(uploadComment(call, applicationData))
             }
             post("/uploadGJComment21.php") {
-                call.respondText(uploadComment(call, commentsService))
+                call.respondText(uploadComment(call, applicationData))
             }
             post("/deleteGJComment19.php") {
-                call.respondText(deleteComment(call, commentsService, applicationData))
+                call.respondText(deleteComment(call, applicationData))
             }
         }
     }

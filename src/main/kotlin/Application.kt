@@ -10,9 +10,9 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import io.ktor.server.netty.EngineMain
 
-import dev.xyze.lychee.services.*
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.utils.*
 
 fun main(args: Array<String>) {
@@ -22,30 +22,30 @@ fun main(args: Array<String>) {
 val TASK_OFFSET_PERIOD = 4.hours
 val TASK_WAIT_PERIOD = 24.hours
 
-suspend fun runTasks(levelsService: LevelsService) {
+suspend fun runTasks(applicationData: ApplicationData) {
     while (true) {
         val delayOffset = Random.nextLong(-TASK_OFFSET_PERIOD.inWholeSeconds, TASK_OFFSET_PERIOD.inWholeSeconds)
         val fullDelay = TASK_WAIT_PERIOD + delayOffset.seconds
 
         delay(fullDelay)
 
-        levelsService.clearOldDeletedLevels()
+        LevelsManager.clearOldDeletedLevels(applicationData)
     }
 }
 
-fun registerCommands(levelsService: LevelsService) {
-    levelsService.registerCommand(SendCommand())
-    levelsService.registerCommand(RateCommand())
-    levelsService.registerCommand(DeleteCommand())
-    levelsService.registerCommand(FeatureCommand())
-    levelsService.registerCommand(UnfeatureCommand())
-    levelsService.registerCommand(EpicCommand())
-    levelsService.registerCommand(UnepicCommand())
-    levelsService.registerCommand(NoPointsCommand())
-    levelsService.registerCommand(GivePointsCommand())
-    levelsService.registerCommand(SharePointsCommand())
-    levelsService.registerCommand(NoSharePointsCommand())
-    levelsService.registerCommand(SetAccountCommand())
+fun registerCommands() {
+    LevelsManager.registerCommand(SendCommand())
+    LevelsManager.registerCommand(RateCommand())
+    LevelsManager.registerCommand(DeleteCommand())
+    LevelsManager.registerCommand(FeatureCommand())
+    LevelsManager.registerCommand(UnfeatureCommand())
+    LevelsManager.registerCommand(EpicCommand())
+    LevelsManager.registerCommand(UnepicCommand())
+    LevelsManager.registerCommand(NoPointsCommand())
+    LevelsManager.registerCommand(GivePointsCommand())
+    LevelsManager.registerCommand(SharePointsCommand())
+    LevelsManager.registerCommand(NoSharePointsCommand())
+    LevelsManager.registerCommand(SetAccountCommand())
 }
 
 fun Application.module() {
@@ -58,37 +58,32 @@ fun Application.module() {
     currentDir.createDirectories()
     saveDir.createDirectories()
 
-    val applicationData = ApplicationData(environment.config, saveDir)
+    val applicationData = ApplicationData(environment.config, saveDir, currentDir)
 
     val cronConfig = environment.config.config("cron")
     val cronToken = cronConfig.propertyOrNull("endpoint_token")?.getString()
 
-    val levelsService = LevelsService(applicationData, currentDir)
-
-    registerCommands(levelsService)
-
-    val commentsService = CommentsService(applicationData, levelsService)
-    val songsService = SongsService(applicationData)
+    registerCommands()
 
     configureSerialization()
     configureRouting()
 
     configureAuthentication(applicationData, cronToken)
-    configureLevels(levelsService, commentsService, applicationData)
-    configureComments(commentsService, applicationData)
+    configureLevels(applicationData)
+    configureComments(applicationData)
     configureUsers(applicationData)
     configureAccounts(applicationData)
-    configureSongs(songsService)
+    configureSongs(applicationData)
 
     configureApiAccounts(applicationData)
-    configureApiLevels(levelsService)
+    configureApiLevels(applicationData)
     configureApiActions(applicationData)
     configureApiUsers(applicationData)
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
     if (scheduleTasks) {
         launch {
-            runTasks(levelsService)
+            runTasks(applicationData)
         }
     }
 }

@@ -1,12 +1,13 @@
 package dev.xyze.lychee.api.routes
 
+import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.plugins.GJAccountPrincipal
-import dev.xyze.lychee.services.LevelsService
+import dev.xyze.lychee.managers.LevelsManager
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
@@ -18,7 +19,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 
-fun Application.configureApiLevels(levelsService: LevelsService) {
+fun Application.configureApiLevels(applicationData: ApplicationData) {
     routing {
         authenticate("api") {
             get("/v2/levels/{id}/revisions") {
@@ -32,15 +33,15 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(levelsService.getLevelRevisions(levelId)))
+                call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId, applicationData)))
             }
         }
         get("/v2/levels/shared_points") {
-            call.respond(SuccessResponse(levelsService.getSharedPoints()))
+            call.respond(SuccessResponse(LevelsManager.getSharedPoints(applicationData)))
 
         }
         get("/v2/levels") {
-            val type = LevelsService.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
+            val type = LevelsManager.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
             val query = call.queryParameters["query"] ?: ""
@@ -48,8 +49,8 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
             val diffs = call.queryParameters.getAll("diff")?.mapNotNull { it.toIntOrNull() }
             val lens = call.queryParameters.getAll("length")?.mapNotNull { it.toIntOrNull() }
 
-            val levels = levelsService.searchLevels(
-                LevelsService.SearchLevelData(
+            val levels = LevelsManager.searchLevels(
+                LevelsManager.SearchLevelData(
                     query = query,
                     type = type,
                     diff = diffs,
@@ -69,7 +70,8 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
                     completedLevels = null,
                     noCreatorPoints = noPoints,
                     currentUser = null
-                )
+                ),
+                applicationData
             )
 
             call.respond(SuccessResponse(levels))
@@ -78,7 +80,7 @@ fun Application.configureApiLevels(levelsService: LevelsService) {
         authenticate("cron") {
             post("/v2/cron/delete-old-levels") {
                 application.launch {
-                    levelsService.clearOldDeletedLevels()
+                    LevelsManager.clearOldDeletedLevels(applicationData)
                 }
 
                 call.respond(HttpStatusCode.Accepted)

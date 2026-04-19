@@ -1,4 +1,4 @@
-package dev.xyze.lychee.services
+package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.models.GJComment
@@ -6,26 +6,26 @@ import dev.xyze.lychee.utils.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
-import org.jooq.impl.DSL.exists
+import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.BanTypes
-import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.CommentActions
+import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 
-class CommentsService(val database: ApplicationData, val levelsService: LevelsService) {
+object CommentsManager {
     data class CommentsResponse(
         val comments: List<GJComment>,
         val users: List<Triple<Int, String, Int>>,
         val count: Int,
     )
 
-    suspend fun getComments(levelId: Int, page: Int): CommentsResponse {
-        if (!levelsService.checkLevelExists(levelId)) {
+    suspend fun getComments(levelId: Int, page: Int, application: ApplicationData): CommentsResponse {
+        if (!LevelsManager.checkLevelExists(levelId, application)) {
             return CommentsResponse(
                 comments = emptyList(),
                 users = emptyList(),
@@ -33,7 +33,7 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
             )
         }
 
-        val count = database.dsl.selectCount().from(Comments.COMMENTS)
+        val count = application.dsl.selectCount().from(Comments.COMMENTS)
             .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .and(Comments.COMMENTS.HIDDEN.eq(false))
             .awaitFirst().value1()
@@ -46,7 +46,7 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
             )
         }
 
-        val records = database.dsl.select(
+        val records = application.dsl.select(
                 Comments.COMMENTS.BODY,
                 Comments.COMMENTS.AUTHOR_ID,
                 Comments.COMMENTS.LIKES,
@@ -54,7 +54,8 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
                 Accounts.ACCOUNTS.ACCOUNT_ID,
                 Users.USERS.NAME
             )
-            .from(Comments.COMMENTS
+            .from(
+                Comments.COMMENTS
                 .leftOuterJoin(Users.USERS)
                 .on(Users.USERS.USER_ID.eq(Comments.COMMENTS.AUTHOR_ID))
                 .leftOuterJoin(Accounts.ACCOUNTS)
@@ -93,23 +94,28 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
         return CommentsResponse(comments, users.values.toList(), count)
     }
 
-    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress): Long {
+    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress, application: ApplicationData): Long {
         val inet = Inet.inet(ip)
 
-        val isBanned = database.dsl.select(exists(
-            database.dsl.selectOne().from(Bans.BANS)
-                .where(Bans.BANS.USER_ID.eq(authorId)
-                    .and(Bans.BANS.TYPE.eq(BanTypes.COMMENT)))
-        )).awaitSingle().value1()
+        val isBanned = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Bans.BANS)
+                    .where(
+                        Bans.BANS.USER_ID.eq(authorId)
+                            .and(Bans.BANS.TYPE.eq(BanTypes.COMMENT))
+                    )
+            )
+        ).awaitSingle().value1()
         if (isBanned) {
             return -10
         }
 
-        if (!levelsService.checkLevelExists(levelId)) {
+        if (!LevelsManager.checkLevelExists(levelId, application)) {
             return -1
         }
 
-        return database.dsl.insertInto(Comments.COMMENTS,
+        return application.dsl.insertInto(
+            Comments.COMMENTS,
             Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID,
             Comments.COMMENTS.BODY, Comments.COMMENTS.IP, Comments.COMMENTS.PERCENT
         )
@@ -118,45 +124,54 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
             .awaitSingle().commentId ?: -1
     }
 
-    private suspend fun checkCommentExists(commentId: Long): Boolean {
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(Comments.COMMENTS)
-                .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
-        )).awaitSingle().value1()
+    private suspend fun checkCommentExists(commentId: Long, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(Comments.COMMENTS)
+                    .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
+            )
+        ).awaitSingle().value1()
     }
 
-    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?): Boolean {
-        if (!this.checkCommentExists(commentId)) {
+    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?, application: ApplicationData): Boolean {
+        if (!this.checkCommentExists(commentId, application)) {
             return true
         }
 
         val inet = Inet.inet(ip)
 
         if (userId != null) {
-            return database.dsl.select(exists(
-                database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
-                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
-                    .and(CommentActions.COMMENT_ACTIONS.USER_ID.eq(userId)
-                        .or(CommentActions.COMMENT_ACTIONS.IP.eq(inet)))
-            )).awaitSingle().value1()
+            return application.dsl.select(
+                DSL.exists(
+                    application.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                        .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                        .and(
+                            CommentActions.COMMENT_ACTIONS.USER_ID.eq(userId)
+                                .or(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
+                        )
+                )
+            ).awaitSingle().value1()
         }
 
-        return database.dsl.select(exists(
-            database.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
-                .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
-                .and(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
-        )).awaitSingle().value1()
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(CommentActions.COMMENT_ACTIONS)
+                    .where(CommentActions.COMMENT_ACTIONS.COMMENT_ID.eq(commentId))
+                    .and(CommentActions.COMMENT_ACTIONS.IP.eq(inet))
+            )
+        ).awaitSingle().value1()
     }
 
-    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?) {
-        if (this.hasLikedComment(commentId, ip, userId)) {
+    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasLikedComment(commentId, ip, userId, application)) {
             return
         }
 
         val inet = Inet.inet(ip)
 
-        database.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(CommentActions.COMMENT_ACTIONS,
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                CommentActions.COMMENT_ACTIONS,
                 CommentActions.COMMENT_ACTIONS.COMMENT_ID, CommentActions.COMMENT_ACTIONS.IS_LIKE,
                 CommentActions.COMMENT_ACTIONS.IP, CommentActions.COMMENT_ACTIONS.USER_ID)
                 .values(commentId, isLike, inet, userId)
@@ -170,12 +185,12 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
         }
     }
 
-    suspend fun canDeleteComment(levelId: Int, commentId: Long, userId: Int): Boolean {
-        if (!levelsService.checkLevelExists(levelId)) {
+    suspend fun canDeleteComment(levelId: Int, commentId: Long, userId: Int, application: ApplicationData): Boolean {
+        if (!LevelsManager.checkLevelExists(levelId, application)) {
             return false
         }
 
-        val commentAuthor = database.dsl.select(Comments.COMMENTS.AUTHOR_ID)
+        val commentAuthor = application.dsl.select(Comments.COMMENTS.AUTHOR_ID)
             .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .and(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .awaitFirstOrNull()?.value1() ?: return false
@@ -183,17 +198,17 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
             return true
         }
 
-        return levelsService.hasCreatedLevel(levelId, userId)
+        return LevelsManager.hasCreatedLevel(levelId, userId, application)
     }
 
-    suspend fun deleteComment(levelId: Int, commentId: Long) {
-        database.dsl.deleteFrom(Comments.COMMENTS)
+    suspend fun deleteComment(levelId: Int, commentId: Long, application: ApplicationData) {
+        application.dsl.deleteFrom(Comments.COMMENTS)
             .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .and(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
 
-    suspend fun dispatchCommand(command: String, userInfo: CommandUserInfo): Boolean {
+    suspend fun dispatchCommand(command: String, userInfo: CommandUserInfo, application: ApplicationData): Boolean {
         if (command.isBlank()) {
             return false
         }
@@ -203,6 +218,6 @@ class CommentsService(val database: ApplicationData, val levelsService: LevelsSe
         val name = parts.first()
         val args = parts.drop(1)
 
-        return levelsService.dispatchCommand(name, args, userInfo)
+        return LevelsManager.dispatchCommand(name, args, userInfo, application)
     }
 }

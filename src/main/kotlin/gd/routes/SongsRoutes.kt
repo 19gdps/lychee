@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.routes
 
+import dev.xyze.lychee.ApplicationData
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.request.*
@@ -8,11 +9,11 @@ import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
-import dev.xyze.lychee.services.SongsService
+import dev.xyze.lychee.managers.SongsManager
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getSongInfo(call: RoutingCall, songsService: SongsService): String {
+suspend fun getSongInfo(call: RoutingCall, applicationData: ApplicationData): String {
     // songID=%i&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
 
@@ -21,15 +22,15 @@ suspend fun getSongInfo(call: RoutingCall, songsService: SongsService): String {
     }
 
     val songId = assertGJNonNull(formParameters["songID"]?.toIntOrNull())
-    val song = songsService.getSong(songId) ?: throw GJError(-1)
+    val song = SongsManager.getSong(songId, applicationData) ?: throw GJError(-1)
 
     return encodeToGJFormat(song, GJEncoderOptions(overrideSeparator = "~|~"))
 }
 
-fun Application.configureSongs(songsService: SongsService) {
+fun Application.configureSongs(applicationData: ApplicationData) {
     routing {
         post("/getGJSongInfo.php") {
-            call.respondText(getSongInfo(call, songsService))
+            call.respondText(getSongInfo(call, applicationData))
         }
     }
 }

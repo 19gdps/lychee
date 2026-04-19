@@ -41,11 +41,12 @@ class ApplicationData(
     val pass: String,
     val webhookConfig: WebhookConfig = WebhookConfig(),
     val saveDirectory: Path,
+    val levelsDirectory: Path,
 ) {
     val dataSource: HikariDataSource
     val dsl: DSLContext
 
-    constructor(config: ApplicationConfig, saveDirectory: Path) : this(
+    constructor(config: ApplicationConfig, saveDirectory: Path, levelsDirectory: Path) : this(
         config.config("database").property("url").getString(),
         config.config("database").property("user").getString(),
         config.config("database").property("password").getString(),
@@ -56,7 +57,8 @@ class ApplicationData(
                 null
             }
         ),
-        saveDirectory
+        saveDirectory,
+        levelsDirectory
     )
 
     fun migrate() {

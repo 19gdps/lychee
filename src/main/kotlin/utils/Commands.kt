@@ -2,7 +2,7 @@ package dev.xyze.lychee.utils
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.managers.ActionsManager
-import dev.xyze.lychee.services.LevelsService
+import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.utils.webhook.ActionType
 import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.RatingType
@@ -21,14 +21,13 @@ abstract class BaseCommand {
     open val requiredPermissions = 0
     open val allowCreator = false
 
-    abstract suspend fun onCommand(levelsService: LevelsService, userInfo: CommandUserInfo, applicationData: ApplicationData, args: List<String>): Boolean
+    abstract suspend fun onCommand(userInfo: CommandUserInfo, applicationData: ApplicationData, args: List<String>): Boolean
 }
 
 class SendCommand : BaseCommand() {
     override val name = "send"
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
@@ -42,18 +41,19 @@ class SendCommand : BaseCommand() {
             it.isBlank()
         }
 
-        val sendWebhook = levelsService.sendLevel(
+        val sendWebhook = LevelsManager.sendLevel(
             userInfo.levelId,
             userInfo.accountId!!,
             userInfo.ip,
-            LevelsService.SendLevelParams(
+            LevelsManager.SendLevelParams(
                 difficulty = difficulty,
                 demon = demon,
                 auto = auto,
                 stars = stars,
                 rating = rating,
                 reason = reason
-            )
+            ),
+            applicationData
         )
 
         if (sendWebhook) {
@@ -66,14 +66,15 @@ class SendCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            levelsService.createRateWebhook(
+            LevelsManager.createRateWebhook(
                 ActionType.SEND,
                 userInfo.accountId,
                 userInfo.levelId,
                 difficultyType,
                 stars,
                 ratingType,
-                reason
+                reason,
+                applicationData
             )
         }
 
@@ -86,7 +87,6 @@ class RateCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
@@ -101,9 +101,9 @@ class RateCommand : BaseCommand() {
             it.isBlank()
         }
 
-        val originalRating = levelsService.getOriginalLevelRating(userInfo.levelId)
+        val originalRating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
 
-        levelsService.rateLevel(userInfo.levelId, stars, difficulty, demon, auto, rating)
+        LevelsManager.rateLevel(userInfo.levelId, stars, difficulty, demon, auto, rating, applicationData)
 
         val difficultyType = DifficultyType.fromString(difficultyName)
             ?: DifficultyType.NA
@@ -136,14 +136,15 @@ class RateCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            levelsService.createRateWebhook(
+            LevelsManager.createRateWebhook(
                 action,
                 userInfo.accountId,
                 userInfo.levelId,
                 webhookDifficulty,
                 if (isUnrate) originalRating.stars else stars,
                 ratingType,
-                reason
+                reason,
+                applicationData
             )
         } else {
             val ratingType = when (rating) {
@@ -152,13 +153,14 @@ class RateCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            levelsService.createRateUpdateWebhook(
+            LevelsManager.createRateUpdateWebhook(
                 userInfo.accountId,
                 userInfo.levelId,
                 difficultyType,
                 stars,
                 ratingType,
-                reason
+                reason,
+                applicationData
             )
         }
 
@@ -172,7 +174,6 @@ class DeleteCommand : BaseCommand() {
     override val allowCreator = true
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
@@ -181,7 +182,7 @@ class DeleteCommand : BaseCommand() {
             it.isBlank()
         }
 
-        levelsService.markLevelDeleted(userInfo.levelId)
+        LevelsManager.markLevelDeleted(userInfo.levelId, applicationData)
         ActionsManager.insertLevelDelete(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId,
@@ -192,14 +193,14 @@ class DeleteCommand : BaseCommand() {
             reason,
             applicationData
         )
-        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true)
+        LevelsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true, application = applicationData)
 
         return true
     }
 }
 
-suspend fun updateLevelRating(levelsService: LevelsService, userInfo: CommandUserInfo, applicationData: ApplicationData, targetRating: Int) {
-    levelsService.updateLevelRating(userInfo.levelId, targetRating)
+suspend fun updateLevelRating(userInfo: CommandUserInfo, applicationData: ApplicationData, targetRating: Int) {
+    LevelsManager.updateLevelRating(userInfo.levelId, targetRating, applicationData)
     ActionsManager.insertLevelRate(
         ActionsManager.ActionsUserIdentifier(
             accountId = userInfo.accountId!!,
@@ -216,13 +217,18 @@ class UnfeatureCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(levelsService, userInfo, applicationData, 0)
-        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Feature", "featured")
+        updateLevelRating(userInfo, applicationData, 0)
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId!!,
+            userInfo.levelId,
+            "Feature",
+            "featured",
+            applicationData
+        )
 
         return true
     }
@@ -233,13 +239,18 @@ class FeatureCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(levelsService, userInfo, applicationData, 1)
-        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Feature", "featured")
+        updateLevelRating(userInfo, applicationData, 1)
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId!!,
+            userInfo.levelId,
+            "Feature",
+            "featured",
+            applicationData
+        )
 
         return true
     }
@@ -250,13 +261,18 @@ class UnepicCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(levelsService, userInfo, applicationData, 1)
-        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Unsuper", "unsuper'd")
+        updateLevelRating(userInfo, applicationData, 1)
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId!!,
+            userInfo.levelId,
+            "Unsuper",
+            "unsuper'd",
+            applicationData
+        )
 
         return true
     }
@@ -268,13 +284,18 @@ class EpicCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(levelsService, userInfo, applicationData, 2)
-        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Super", "super'd")
+        updateLevelRating(userInfo, applicationData, 2)
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId!!,
+            userInfo.levelId,
+            "Super",
+            "super'd",
+            applicationData
+        )
 
         return true
     }
@@ -286,12 +307,11 @@ class NoPointsCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        levelsService.toggleHostPoints(userInfo.levelId, true)
+        LevelsManager.toggleHostPoints(userInfo.levelId, true, applicationData)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -301,7 +321,14 @@ class NoPointsCommand : BaseCommand() {
             userInfo.levelId, null,null, null, true,
             applicationData
         )
-        levelsService.createGenericUpdateWebhook(userInfo.accountId, userInfo.levelId, "No Creator Points", "give no creator points", verb="was set to")
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId,
+            userInfo.levelId,
+            "No Creator Points",
+            "give no creator points",
+            verb="was set to",
+            application = applicationData
+        )
 
         return true
     }
@@ -312,12 +339,11 @@ class GivePointsCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        levelsService.toggleHostPoints(userInfo.levelId, false)
+        LevelsManager.toggleHostPoints(userInfo.levelId, false, applicationData)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -327,7 +353,14 @@ class GivePointsCommand : BaseCommand() {
             userInfo.levelId, null,null, null, false,
             applicationData
         )
-        levelsService.createGenericUpdateWebhook(userInfo.accountId, userInfo.levelId, "Give Creator Points", "give creator points", verb="was set to")
+        LevelsManager.createGenericUpdateWebhook(
+            userInfo.accountId,
+            userInfo.levelId,
+            "Give Creator Points",
+            "give creator points",
+            verb="was set to",
+            application = applicationData
+        )
 
         return true
     }
@@ -339,15 +372,14 @@ class SharePointsCommand : BaseCommand() {
     override val allowCreator = true
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ")
-        val targetId = levelsService.lookupTarget(targetAcc) ?: return false
+        val targetId = LevelsManager.lookupTarget(targetAcc, applicationData) ?: return false
 
-        levelsService.sharePoints(userInfo.levelId, targetId)
+        LevelsManager.sharePoints(userInfo.levelId, targetId, applicationData)
         ActionsManager.insertLevelSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -368,12 +400,11 @@ class NoSharePointsCommand : BaseCommand() {
     override val allowCreator = true
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        levelsService.removeAllShares(userInfo.levelId)
+        LevelsManager.removeAllShares(userInfo.levelId, applicationData)
         ActionsManager.insertLevelClearSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -393,21 +424,20 @@ class SetAccountCommand : BaseCommand() {
     override val requiredPermissions = 1
 
     override suspend fun onCommand(
-        levelsService: LevelsService,
         userInfo: CommandUserInfo,
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ")
-        val targetId = levelsService.lookupTarget(targetAcc) ?: return false
+        val targetId = LevelsManager.lookupTarget(targetAcc, applicationData) ?: return false
 
-        val originalId = levelsService.getLevelCreator(userInfo.levelId)
+        val originalId = LevelsManager.getLevelCreator(userInfo.levelId, applicationData)
 
         if (originalId == targetId) {
             return true
         }
 
-        levelsService.changeLevelCreator(userInfo.levelId, targetId)
+        LevelsManager.changeLevelCreator(userInfo.levelId, targetId, applicationData)
         ActionsManager.insertLevelChangeAccount(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
