@@ -463,4 +463,16 @@ object UsersManager {
             .where(Users.USERS.NAME.equalIgnoreCase(name))
             .awaitFirstOrNull()?.value1()
     }
+
+    suspend fun hasBan(userId: Int, ban: BanTypes, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            exists(
+                application.dsl.selectOne().from(Bans.BANS)
+                    .where(
+                        Bans.BANS.USER_ID.eq(userId)
+                            .and(Bans.BANS.TYPE.eq(ban))
+                    )
+            )
+        ).awaitSingle().value1()
+    }
 }

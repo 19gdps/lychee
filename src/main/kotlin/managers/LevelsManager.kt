@@ -6,7 +6,6 @@ import dev.xyze.lychee.api.models.ApiLevelUser
 import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
 import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.LevelRevision
-import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.utils.commands.BaseCommand
 import dev.xyze.lychee.utils.commands.CommandUserInfo
@@ -20,9 +19,7 @@ import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
-import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.tables.Accounts
-import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.MapPacks
@@ -85,19 +82,6 @@ object LevelsManager {
         dataFilename: String,
         application: ApplicationData
     ): Int = application.dsl.transactionCoroutine { trx ->
-        val isBanned = application.dsl.select(
-            DSL.exists(
-                application.dsl.selectOne().from(Bans.BANS)
-                    .where(
-                        Bans.BANS.USER_ID.eq(authorId)
-                            .and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
-                    )
-            )
-        ).awaitSingle().value1()
-        if (isBanned) {
-            throw GJError(-1)
-        }
-
         val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
             .from(
                 Levels.LEVELS
@@ -158,6 +142,20 @@ object LevelsManager {
             )
 
         ).awaitSingle().value1()
+    }
+
+    suspend fun uploadedInPastDay(userId: Int, ip: InetAddress, application: ApplicationData): Int {
+        val inet = Inet.inet(ip)
+        val targetTime = OffsetDateTime.now().minusHours(24)
+
+        return application.dsl.select(
+            DSL.count()
+        )
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
+            .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
+            .and(Levels.LEVELS.SOFT_DELETED.isNull)
+            .awaitSingle().value1()
     }
 
     @OptIn(ExperimentalUuidApi::class)

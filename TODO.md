@@ -8,7 +8,6 @@
   - [ ] description
   - [ ] public
   - [ ] unlist
-- [ ] Check send bans when performing sends
 - Tools page infrastructure
   - Account pages
     - [ ] Register account

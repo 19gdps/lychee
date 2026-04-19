@@ -18,12 +18,14 @@ import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
 import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlinx.serialization.ExperimentalSerializationApi
+import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 
 suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): Int {
@@ -50,11 +52,20 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
 
     val (user, account) = call.principal<GJUserPrincipal>()!!
 
+    val isBanned = UsersManager.hasBan(user, BanTypes.CREATOR, applicationData)
+    if (isBanned) {
+        throw GJError(-1)
+    }
+
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
     if (LevelsManager.hasUploadedInPastHour(user, clientIp, applicationData)) {
+        return -1
+    }
+
+    if (LevelsManager.uploadedInPastDay(user, clientIp, applicationData) >= 5) {
         return -1
     }
 
