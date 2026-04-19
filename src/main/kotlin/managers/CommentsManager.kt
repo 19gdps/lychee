@@ -2,7 +2,7 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.gd.models.GJComment
-import dev.xyze.lychee.utils.CommandUserInfo
+import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle

@@ -13,7 +13,7 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
 import dev.xyze.lychee.managers.LevelsManager
-import dev.xyze.lychee.utils.*
+import dev.xyze.lychee.utils.commands.*
 
 fun main(args: Array<String>) {
     EngineMain.main(args)

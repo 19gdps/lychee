@@ -8,8 +8,8 @@ import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.LevelRevision
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJMapPack
-import dev.xyze.lychee.utils.BaseCommand
-import dev.xyze.lychee.utils.CommandUserInfo
+import dev.xyze.lychee.utils.commands.BaseCommand
+import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle

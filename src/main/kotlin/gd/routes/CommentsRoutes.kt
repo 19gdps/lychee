@@ -12,7 +12,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
-import dev.xyze.lychee.utils.CommandUserInfo
+import dev.xyze.lychee.utils.commands.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers

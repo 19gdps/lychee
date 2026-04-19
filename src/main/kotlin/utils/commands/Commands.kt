@@ -1,4 +1,4 @@
-package dev.xyze.lychee.utils
+package dev.xyze.lychee.utils.commands
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.managers.ActionsManager
@@ -9,6 +9,7 @@ import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.webhook.ActionType
 import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.RatingType
+import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 
 data class CommandUserInfo(
@@ -35,6 +36,11 @@ class SendCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
+        val isBanned = UsersManager.hasBan(userInfo.userId, BanTypes.SEND, applicationData)
+        if (isBanned) {
+            return false
+        }
+
         val difficultyName = args.getOrNull(0)?.lowercase() ?: return false
         val (difficulty, demon, auto) = DifficultyType.fromString(difficultyName)?.toGJValues()
             ?: return false
