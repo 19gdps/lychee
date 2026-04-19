@@ -24,6 +24,7 @@ import io.ktor.http.contentType
 import io.ktor.http.parameters
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
@@ -148,15 +149,7 @@ object ActionsManager {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("author", originalUser)
-        }.toString()
-
-        val actionsPostData = buildJsonObject {
-            put("author", targetUser)
-        }.toString()
-
+    private suspend fun insertLevelEdit(user: ActionsUserIdentifier, levelId: Int, dataPre: JsonObject, dataPost: JsonObject, application: ApplicationData) {
         val inet = Inet.inet(user.ip)
         application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
@@ -164,8 +157,85 @@ object ActionsManager {
             Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2,
         ).values(
             user.accountId, user.userId, inet,
-            ActionTypes.SHARE_POINTS, levelId,
-            JSONB.valueOf(actionsPreData), JSONB.valueOf(actionsPostData)
+            ActionTypes.LEVEL_EDIT, levelId,
+            JSONB.valueOf(dataPre.toString()), JSONB.valueOf(dataPost.toString())
+        ).awaitSingle()
+    }
+
+    suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("author", originalUser)
+        }
+
+        val actionsPostData = buildJsonObject {
+            put("author", targetUser)
+        }
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
+    }
+
+    suspend fun insertLevelRename(user: ActionsUserIdentifier, levelId: Int, originalName: String, newName: String, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("name", originalName)
+        }
+
+        val actionsPostData = buildJsonObject {
+            put("name", newName)
+        }
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
+    }
+
+    suspend fun insertLevelPasswordChange(user: ActionsUserIdentifier, levelId: Int, originalPass: Int, newPass: Int, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("password", originalPass)
+        }
+
+        val actionsPostData = buildJsonObject {
+            put("password", newPass)
+        }
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
+    }
+
+    suspend fun insertLevelSongChange(user: ActionsUserIdentifier, levelId: Int, originalSong: Int, newSong: Int, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("song_id", originalSong)
+        }
+
+        val actionsPostData = buildJsonObject {
+            put("song_id", newSong)
+        }
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
+    }
+
+    suspend fun insertLevelDescriptionChange(user: ActionsUserIdentifier, levelId: Int, original: String, new: String, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("description", original)
+        }
+
+        val actionsPostData = buildJsonObject {
+            put("description", new)
+        }
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
+    }
+
+    suspend fun insertLevelPublicityChange(user: ActionsUserIdentifier, levelId: Int, unlisted: Boolean, application: ApplicationData) {
+        val actionsPreData = buildJsonObject {
+            put("unlisted", unlisted)
+        }
+
+        val inet = Inet.inet(user.ip)
+        application.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
+            Actions.ACTIONS.VALUE1,
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.LEVEL_PUBLICITY, levelId,
+            JSONB.valueOf(actionsPreData.toString()),
         ).awaitSingle()
     }
 

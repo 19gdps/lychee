@@ -46,6 +46,15 @@ fun registerCommands() {
     LevelsManager.registerCommand(SharePointsCommand())
     LevelsManager.registerCommand(NoSharePointsCommand())
     LevelsManager.registerCommand(SetAccountCommand())
+    LevelsManager.registerCommand(RenameCommand())
+    LevelsManager.registerCommand(PasswordCommand())
+    LevelsManager.registerCommand(RemovePasswordCommand())
+    LevelsManager.registerCommand(DisableCopyCommand())
+    LevelsManager.registerCommand(SongCommand())
+    LevelsManager.registerCommand(DescriptionCommand())
+    LevelsManager.registerCommand(UnlistCommand())
+    LevelsManager.registerCommand(PublicCommand())
+
 }
 
 fun Application.module() {

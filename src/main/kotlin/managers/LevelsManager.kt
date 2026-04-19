@@ -10,6 +10,7 @@ import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.utils.commands.BaseCommand
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
@@ -749,6 +750,113 @@ object LevelsManager {
             .awaitSingle()
 
         LevelPointsManager.updateLevelPoints(levelId, application)
+    }
+
+    suspend fun renameLevel(levelId: Int, newName: String, application: ApplicationData): String {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DATA_ID,
+        )
+            .from(
+                Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+            )
+            .where(
+                Levels.LEVELS.LEVEL_ID.eq(levelId)
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
+            .awaitFirst()
+
+        val oldName = levelRecord.value2()!!
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.NAME, newName)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(levelRecord.value3()))
+            .awaitSingle()
+
+        return oldName
+    }
+
+    suspend fun changeLevelPassword(levelId: Int, newPassword: Int, application: ApplicationData): Int {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.PASSWORD, LevelData.LEVEL_DATA.DATA_ID,
+        )
+            .from(
+                Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+            )
+            .where(
+                Levels.LEVELS.LEVEL_ID.eq(levelId)
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
+            .awaitFirst()
+
+        val oldPassword = levelRecord.value2()!!
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.PASSWORD, newPassword)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(levelRecord.value3()))
+            .awaitSingle()
+
+        return oldPassword
+    }
+
+    suspend fun changeLevelSongId(levelId: Int, newSong: Int, application: ApplicationData): Int {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.DATA_ID,
+        )
+            .from(
+                Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+            )
+            .where(
+                Levels.LEVELS.LEVEL_ID.eq(levelId)
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
+            .awaitFirst()
+
+        val oldSong = levelRecord.value2()!!
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.SONG_ID, newSong)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(levelRecord.value3()))
+            .awaitSingle()
+
+        return oldSong
+    }
+
+    suspend fun changeLevelDescription(levelId: Int, newDescription: String, application: ApplicationData): String {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DESCRIPTION, LevelData.LEVEL_DATA.DATA_ID,
+        )
+            .from(
+                Levels.LEVELS.join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+            )
+            .where(
+                Levels.LEVELS.LEVEL_ID.eq(levelId)
+                    .and(Levels.LEVELS.SOFT_DELETED.isNull))
+            .awaitFirst()
+
+        val oldDescription = levelRecord.value2()!!
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.DESCRIPTION, newDescription)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(levelRecord.value3()))
+            .awaitSingle()
+
+        return oldDescription
+    }
+
+    suspend fun updateLevelPublicity(levelId: Int, unlisted: Boolean, application: ApplicationData) {
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.UNLISTED, unlisted)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
     }
 
     suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo, application: ApplicationData): Boolean {

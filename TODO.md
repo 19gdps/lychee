@@ -1,13 +1,6 @@
 # TODO List
 
 ## Important features
-- Commands
-  - [ ] rename
-  - [ ] pass
-  - [ ] song
-  - [ ] description
-  - [ ] public
-  - [ ] unlist
 - Tools page infrastructure
   - Account pages
     - [ ] Register account

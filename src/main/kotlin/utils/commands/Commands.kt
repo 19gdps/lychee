@@ -187,6 +187,12 @@ class DeleteCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
+        // block deleting rated levels
+        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
+        if (rating.stars >= 0) {
+            return false
+        }
+
         val reason = args.joinToString(" ").takeUnless {
             it.isBlank()
         }
@@ -385,7 +391,9 @@ class SharePointsCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        val targetAcc = args.joinToString(" ")
+        val targetAcc = args.joinToString(" ").takeUnless {
+            it.isBlank()
+        } ?: return false
         val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
 
         LevelPointsManager.sharePoints(userInfo.levelId, targetId, applicationData)
@@ -437,7 +445,9 @@ class SetAccountCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        val targetAcc = args.joinToString(" ")
+        val targetAcc = args.joinToString(" ").takeUnless {
+            it.isBlank()
+        } ?: return false
         val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
 
         val originalId = LevelsManager.getLevelCreator(userInfo.levelId, applicationData)
@@ -454,6 +464,212 @@ class SetAccountCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, targetId, originalId,
+            applicationData
+        )
+
+        return true
+    }
+}
+
+class RenameCommand : BaseCommand() {
+    override val name = "rename"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        val newName = args.joinToString(" ").takeUnless {
+            it.isBlank()
+        } ?: return false
+
+        val oldName = LevelsManager.renameLevel(userInfo.levelId, newName, applicationData)
+        ActionsManager.insertLevelRename(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId,
+            oldName, newName, applicationData
+        )
+
+        return true
+    }
+}
+
+suspend fun changeLevelPassword(userInfo: CommandUserInfo, applicationData: ApplicationData, password: Int) {
+    val oldPassword = LevelsManager.changeLevelPassword(userInfo.levelId, password, applicationData)
+    ActionsManager.insertLevelPasswordChange(
+        ActionsManager.ActionsUserIdentifier(
+            accountId = userInfo.accountId!!,
+            userId = userInfo.userId,
+            ip = userInfo.ip
+        ),
+        userInfo.levelId, oldPassword, password,
+        applicationData
+    )
+}
+
+class PasswordCommand : BaseCommand() {
+    override val name = "pass"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        // format in 1xxxxxx where the x is the password, 0 padded to fix
+        val newPasswordPre = args.firstOrNull()?.toIntOrNull() ?: return false
+        val passwordString = "1" + newPasswordPre.toString().padStart(6, '0')
+        if (passwordString.length != 7) {
+            return false
+        }
+
+        val newPassword = passwordString.toInt()
+
+        changeLevelPassword(userInfo, applicationData, newPassword)
+
+        return true
+    }
+}
+
+class RemovePasswordCommand : BaseCommand() {
+    override val name = "freecopy"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        changeLevelPassword(userInfo, applicationData, 1)
+        return true
+    }
+}
+
+class DisableCopyCommand : BaseCommand() {
+    override val name = "nocopy"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        changeLevelPassword(userInfo, applicationData, 0)
+        return true
+    }
+}
+
+class SongCommand : BaseCommand() {
+    override val name = "song"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        val newSong = args.firstOrNull()?.toIntOrNull() ?: return false
+        val oldSong = LevelsManager.changeLevelSongId(userInfo.levelId, newSong, applicationData)
+        ActionsManager.insertLevelSongChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, oldSong, newSong,
+            applicationData
+        )
+
+        return true
+    }
+}
+
+class DescriptionCommand : BaseCommand() {
+    override val name = "description"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        val newDescription = args.joinToString(" ").takeUnless {
+            it.isBlank()
+        } ?: return false
+        val oldDescription = LevelsManager.changeLevelDescription(userInfo.levelId, newDescription, applicationData)
+        ActionsManager.insertLevelDescriptionChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, oldDescription, newDescription,
+            applicationData
+        )
+
+        return true
+    }
+}
+
+class UnlistCommand : BaseCommand() {
+    override val name = "unlist"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
+        if (rating.stars >= 0) {
+            return false
+        }
+
+        LevelsManager.updateLevelPublicity(userInfo.levelId, true, applicationData)
+        ActionsManager.insertLevelPublicityChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, true,
+            applicationData
+        )
+
+        return true
+    }
+}
+
+class PublicCommand : BaseCommand() {
+    override val name = "public"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        applicationData: ApplicationData,
+        args: List<String>
+    ): Boolean {
+        LevelsManager.updateLevelPublicity(userInfo.levelId, false, applicationData)
+        ActionsManager.insertLevelPublicityChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, false,
             applicationData
         )
 
