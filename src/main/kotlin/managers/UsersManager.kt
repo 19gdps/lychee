@@ -451,4 +451,16 @@ object UsersManager {
             accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
         )
     }
+
+    suspend fun lookupTarget(name: String, application: ApplicationData): Int? {
+        val idLookup = name.toIntOrNull()
+        if (idLookup != null) {
+            return idLookup
+        }
+
+        return application.dsl.select(Users.USERS.USER_ID)
+            .from(Users.USERS)
+            .where(Users.USERS.NAME.equalIgnoreCase(name))
+            .awaitFirstOrNull()?.value1()
+    }
 }

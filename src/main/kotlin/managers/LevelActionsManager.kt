@@ -1,0 +1,380 @@
+package dev.xyze.lychee.managers
+
+import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.utils.webhook.ActionType
+import dev.xyze.lychee.utils.webhook.DifficultyType
+import dev.xyze.lychee.utils.webhook.LengthType
+import dev.xyze.lychee.utils.webhook.RateWebhookActionBy
+import dev.xyze.lychee.utils.webhook.RateWebhookLevel
+import dev.xyze.lychee.utils.webhook.RateWebhookSong
+import dev.xyze.lychee.utils.webhook.RatingType
+import dev.xyze.lychee.utils.webhook.getMainSongInfo
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
+import org.jooq.impl.DSL
+import org.jooq.kotlin.coroutines.transactionCoroutine
+import org.jooq.lychee.enums.LevelActionTypes
+import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.LevelActions
+import org.jooq.lychee.tables.LevelData
+import org.jooq.lychee.tables.LevelSends
+import org.jooq.lychee.tables.Levels
+import org.jooq.lychee.tables.Songs
+import org.jooq.lychee.tables.Users
+import org.jooq.postgres.extensions.types.Inet
+import java.net.InetAddress
+
+object LevelActionsManager {
+    private suspend fun hasActionForType(
+        levelId: Int,
+        ip: InetAddress,
+        userId: Int?,
+        type: LevelActionTypes,
+        application: ApplicationData
+    ): Boolean {
+        if (!LevelsManager.checkLevelExists(levelId, application)) {
+            return true
+        }
+
+        val inet = Inet.inet(ip)
+
+        if (userId != null) {
+            return application.dsl.select(
+                DSL.exists(
+                    application.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                        .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                        .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                        .and(
+                            LevelActions.LEVEL_ACTIONS.USER_ID.eq(userId)
+                                .or(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
+                        )
+                )
+            ).awaitSingle().value1()
+        }
+
+        return application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne().from(LevelActions.LEVEL_ACTIONS)
+                    .where(LevelActions.LEVEL_ACTIONS.LEVEL_ID.eq(levelId))
+                    .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(type))
+                    .and(LevelActions.LEVEL_ACTIONS.IP.eq(inet))
+            )
+        ).awaitSingle().value1()
+    }
+
+    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE, application)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+        val value = if (isLike) 1 else -1
+
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, value, LevelActionTypes.LIKE, inet, userId)
+                .awaitSingle()
+
+            trx.dsl().update(Levels.LEVELS)
+                .set(Levels.LEVELS.LIKES, Levels.LEVELS.LIKES.plus(value))
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+        }
+    }
+
+    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD, application)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, 1, LevelActionTypes.DOWNLOAD, inet, userId)
+                .awaitSingle()
+
+            trx.dsl().update(Levels.LEVELS)
+                .set(Levels.LEVELS.DOWNLOADS, Levels.LEVELS.DOWNLOADS.plus(1))
+                .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+        }
+    }
+
+    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT, application)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        application.dsl.transactionCoroutine { trx ->
+            trx.dsl().insertInto(
+                LevelActions.LEVEL_ACTIONS,
+                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+                LevelActions.LEVEL_ACTIONS.USER_ID)
+                .values(levelId, 1, LevelActionTypes.REPORT, inet, userId)
+                .awaitSingle()
+        }
+    }
+
+    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY, application)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        application.dsl.insertInto(
+            LevelActions.LEVEL_ACTIONS,
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+            LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+            LevelActions.LEVEL_ACTIONS.USER_ID)
+            .values(levelId, rating, LevelActionTypes.DIFFICULTY, inet, userId)
+            .awaitSingle()
+    }
+
+    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS, application)) {
+            return
+        }
+
+        val inet = Inet.inet(ip)
+
+        application.dsl.insertInto(
+            LevelActions.LEVEL_ACTIONS,
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+            LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+            LevelActions.LEVEL_ACTIONS.USER_ID)
+            .values(levelId, rating, LevelActionTypes.STARS, inet, userId)
+            .awaitSingle()
+    }
+
+    data class SendLevelParams(
+        val difficulty: Int,
+        val demon: Boolean,
+        val auto: Boolean,
+        val stars: Int,
+        val rating: Int,
+        val reason: String?
+    )
+
+    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams, application: ApplicationData): Boolean {
+        val inet = Inet.inet(ip)
+
+        application.dsl.insertInto(
+            LevelSends.LEVEL_SENDS,
+            LevelSends.LEVEL_SENDS.LEVEL_ID, LevelSends.LEVEL_SENDS.ACCOUNT_ID, LevelSends.LEVEL_SENDS.IP,
+            LevelSends.LEVEL_SENDS.DIFFICULTY, LevelSends.LEVEL_SENDS.DEMON, LevelSends.LEVEL_SENDS.AUTO,
+            LevelSends.LEVEL_SENDS.STARS, LevelSends.LEVEL_SENDS.RATING, LevelSends.LEVEL_SENDS.REASON
+        )
+            .values(
+                levelId, accountId, inet,
+                params.difficulty, params.demon, params.auto,
+                params.stars, params.rating, params.reason
+            )
+            .awaitSingle()
+
+        return true
+    }
+
+    suspend fun createGenericUpdateWebhook(
+        byAccount: Int,
+        levelId: Int,
+        commandName: String,
+        commandAction: String,
+        application: ApplicationData,
+        reason: String? = null,
+        verb: String = "was",
+        private: Boolean = false
+    ) {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
+        )
+            .from(
+                Levels.LEVELS
+                    .join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                    .join(Users.USERS)
+                    .on(
+                        Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                    )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val levelName = levelRecord.value2()!!
+        val author = levelRecord.value3()!!
+
+        val byName = application.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        val reasonText = if (reason != null) "\nReason: $reason" else ""
+
+        ActionsManager.postGenericWebhook(
+            if (private) ActionsManager.WebhookType.MOD_ACTIONS else ActionsManager.WebhookType.PUBLIC_ACTIONS,
+            "Command - $commandName",
+            "_${levelName}_ by $author ($levelId) $verb $commandAction$reasonText",
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            ),
+            application = application
+        )
+    }
+
+    suspend fun createRateUpdateWebhook(
+        byAccount: Int,
+        levelId: Int,
+        difficulty: DifficultyType,
+        stars: Int,
+        rating: RatingType,
+        reason: String?,
+        application: ApplicationData
+    ) {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
+        )
+            .from(
+                Levels.LEVELS
+                    .join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                    .join(Users.USERS)
+                    .on(
+                        Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                    )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val levelName = levelRecord.value2()!!
+        val author = levelRecord.value3()!!
+
+        val byName = application.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        val reasonText = reason ?: "No reason provided."
+
+        val difficultyName = difficulty.description.replaceFirstChar { it.uppercase() }
+
+        val ratingName = when (rating) {
+            RatingType.NONE if stars == 0 -> "Unrated"
+            RatingType.NONE -> "Rated"
+            RatingType.FEATURE -> "Featured"
+            RatingType.SUPER -> "Super'd"
+        }
+
+        ActionsManager.postGenericWebhook(
+            ActionsManager.WebhookType.PUBLIC_ACTIONS,
+            "Command - Rate",
+            "_${levelName}_ by $author ($levelId) was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            ),
+            application = application
+        )
+    }
+
+    suspend fun createRateWebhook(
+        action: ActionType,
+        byAccount: Int,
+        levelId: Int,
+        difficulty: DifficultyType,
+        stars: Int,
+        rating: RatingType,
+        reason: String?,
+        application: ApplicationData
+    ) {
+        // get all information for the level
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.DOWNLOADS, Levels.LEVELS.LIKES, Levels.LEVELS.AUTHOR_ID,
+            LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.SONG_ID,
+            LevelData.LEVEL_DATA.AUDIO_TRACK, Users.USERS.NAME, Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME
+        )
+            .from(
+                Levels.LEVELS
+                    .join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                    .leftJoin(Songs.SONGS)
+                    .on(Songs.SONGS.SONG_ID.eq(LevelData.LEVEL_DATA.SONG_ID))
+                    .join(Users.USERS)
+                    .on(
+                        Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                    )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val length = when (levelRecord.get(LevelData.LEVEL_DATA.LENGTH)) {
+            0 -> LengthType.TINY
+            1 -> LengthType.SHORT
+            2 -> LengthType.MEDIUM
+            3 -> LengthType.LONG
+            4 -> LengthType.EXTRA_LONG
+            else -> LengthType.EXTRA_LONG
+        }
+
+        val audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK) ?: 0
+        val song = if (audioTrack != 0) {
+            getMainSongInfo(audioTrack)
+        } else {
+            RateWebhookSong(
+                levelRecord.get(Songs.SONGS.TITLE) ?: "Unknown Song",
+                levelRecord.get(Songs.SONGS.ARTIST_NAME) ?: "Unknown Artist"
+            )
+        }
+
+        val byName = application.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        ActionsManager.postRateWebhook(
+            action = action,
+            level = RateWebhookLevel(
+                name = levelRecord.get(LevelData.LEVEL_DATA.NAME)!!,
+                author = levelRecord.get(Users.USERS.NAME)!!,
+                id = levelId,
+                downloads = levelRecord.get(Levels.LEVELS.DOWNLOADS)!!,
+                likes = levelRecord.get(Levels.LEVELS.LIKES)!!,
+                length = length,
+                difficulty = difficulty,
+                rating = rating,
+                stars = stars
+            ),
+            song = song,
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            ),
+            reason = reason,
+            application = application
+        )
+    }
+}

@@ -6,6 +6,7 @@ import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
+import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.managers.LevelsManager
 import io.ktor.http.HttpStatusCode
@@ -37,7 +38,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
             }
         }
         get("/v2/levels/shared_points") {
-            call.respond(SuccessResponse(LevelsManager.getSharedPoints(applicationData)))
+            call.respond(SuccessResponse(LevelPointsManager.getSharedPoints(applicationData)))
 
         }
         get("/v2/levels") {

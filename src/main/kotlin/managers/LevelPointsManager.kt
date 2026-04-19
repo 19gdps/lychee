@@ -1,0 +1,265 @@
+package dev.xyze.lychee.managers
+
+import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.PointShare
+import dev.xyze.lychee.api.models.PointShareUser
+import kotlinx.coroutines.reactive.awaitSingle
+import org.jooq.impl.DSL
+import org.jooq.lychee.tables.Levels
+import org.jooq.lychee.tables.PointShares
+import org.jooq.lychee.tables.Users
+
+object LevelPointsManager {
+
+    /**
+     * updates the points granted for a level after a rate is performed
+     *
+     * note: this method assumes that all point shares are up-to-date
+     */
+    suspend fun updateLevelPoints(levelId: Int, application: ApplicationData) {
+        val level = application.dsl.select(
+            Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.GIVEN_POINTS,
+            Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.SOFT_DELETED
+        )
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        var projectedPoints = 0
+        if (level.get(Levels.LEVELS.STARS)!! > 0) {
+            projectedPoints++
+        }
+
+        val levelRating = level.get(Levels.LEVELS.RATING)!!
+        if (levelRating >= 1) {
+            projectedPoints += 1 // featured
+        }
+
+        if (levelRating >= 2) {
+            projectedPoints += 2 // epic
+        }
+
+        if (level.get(Levels.LEVELS.SOFT_DELETED) != null) {
+            projectedPoints = 0
+        }
+
+        val disableHostPoints = level.get(Levels.LEVELS.DISABLE_POINTS)!!
+        val initialPoints = level.get(Levels.LEVELS.GIVEN_POINTS)!!
+        val pointsMod = projectedPoints - initialPoints
+
+        if (pointsMod == 0) {
+            return
+        }
+
+        val sharedCreators = application.dsl.select(PointShares.POINT_SHARES.USER_ID)
+            .from(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .map { it.value1() }
+            .toMutableList()
+
+        if (!disableHostPoints) {
+            sharedCreators.add(level.get(Levels.LEVELS.AUTHOR_ID))
+        }
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.plus(pointsMod))
+            .where(Users.USERS.USER_ID.`in`(sharedCreators))
+            .awaitSingle()
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.GIVEN_POINTS, projectedPoints)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+    }
+
+    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val alreadyDisabled = levelInfo.value3()
+        if (alreadyDisabled == pointsDisabled) {
+            return
+        }
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.DISABLE_POINTS, pointsDisabled)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val givenPoints = levelInfo.value1() ?: 0
+        val author = levelInfo.value2()
+
+        if (givenPoints == 0) {
+            return
+        }
+
+        val pointsMod = if (pointsDisabled) -givenPoints else givenPoints
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
+            .where(Users.USERS.USER_ID.eq(author))
+            .awaitSingle()
+    }
+
+    suspend fun sharePoints(levelId: Int, targetUser: Int, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val givenPoints = levelInfo.value1()
+        val author = levelInfo.value2()
+
+        if (targetUser == author) {
+            return
+        }
+
+        application.dsl.insertInto(PointShares.POINT_SHARES, PointShares.POINT_SHARES.LEVEL_ID, PointShares.POINT_SHARES.USER_ID)
+            .values(levelId, targetUser)
+            .awaitSingle()
+
+        if (givenPoints == 0) {
+            return
+        }
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(givenPoints))
+            .where(Users.USERS.USER_ID.eq(targetUser))
+            .awaitSingle()
+    }
+
+    suspend fun removeAllShares(levelId: Int, application: ApplicationData) {
+        val sharedUsers = application.dsl.select(PointShares.POINT_SHARES.USER_ID)
+            .from(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .map { it.value1() }
+
+        if (sharedUsers.isEmpty()) {
+            return
+        }
+
+        application.dsl.deleteFrom(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val pointMod = application.dsl.select(Levels.LEVELS.GIVEN_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle().value1()
+
+        if (pointMod == 0) {
+            return
+        }
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointMod))
+            .where(Users.USERS.USER_ID.`in`(sharedUsers))
+            .awaitSingle()
+    }
+
+    suspend fun changeLevelCreator(levelId: Int, targetId: Int, application: ApplicationData) {
+        val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val originalAuthor = levelInfo.value2()
+
+        if (originalAuthor == targetId) {
+            return
+        }
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.AUTHOR_ID, targetId)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        // check if the user has shared points already
+        val hasPointShare = application.dsl.select(
+            DSL.exists(
+                application.dsl.selectOne()
+                    .from(PointShares.POINT_SHARES)
+                    .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
+                    .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            )
+        ).awaitSingle().value1()
+
+        val disableHostPoints = levelInfo.value3() ?: false
+        val pointsMod = levelInfo.value1() ?: 0
+
+        if (!disableHostPoints && pointsMod != 0) {
+            application.dsl.update(Users.USERS)
+                .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
+                .where(Users.USERS.USER_ID.eq(originalAuthor))
+                .awaitSingle()
+        }
+
+        if (hasPointShare) {
+            // if host points are disabled and there's a share, we need to delete the points they have
+            if (pointsMod == 0 || !disableHostPoints) {
+                return
+            }
+
+            application.dsl.update(Users.USERS)
+                .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
+                .where(Users.USERS.USER_ID.eq(targetId))
+                .awaitSingle()
+
+            application.dsl.deleteFrom(PointShares.POINT_SHARES)
+                .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
+                .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+
+            return
+        }
+
+        if (disableHostPoints || pointsMod == 0) {
+            return
+        }
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
+            .where(Users.USERS.USER_ID.eq(targetId))
+            .awaitSingle()
+    }
+
+    fun getSharedPoints(application: ApplicationData): List<PointShare> {
+        val levelUser = Users.USERS.`as`("level_user")
+        val shareUser = Users.USERS.`as`("share_user")
+
+        val shares = application.dsl.select(
+            Levels.LEVELS.LEVEL_ID, Levels.LEVELS.AUTHOR_ID, levelUser.NAME,
+            PointShares.POINT_SHARES.USER_ID, shareUser.NAME
+        )
+            .from(Levels.LEVELS)
+            .innerJoin(PointShares.POINT_SHARES)
+            .on(Levels.LEVELS.LEVEL_ID.eq(PointShares.POINT_SHARES.LEVEL_ID))
+            .innerJoin(levelUser)
+            .on(levelUser.USER_ID.eq(Levels.LEVELS.AUTHOR_ID))
+            .innerJoin(shareUser)
+            .on(shareUser.USER_ID.eq(PointShares.POINT_SHARES.USER_ID))
+            .orderBy(Levels.LEVELS.LEVEL_ID.desc())
+
+        val grouped = shares.groupBy {
+            it.get(Levels.LEVELS.LEVEL_ID)!!
+        }
+
+        return grouped.map { (k, v) ->
+            val levelInfo = v.first()
+
+            PointShare(
+                id = k,
+                creatorName = levelInfo.get(levelUser.NAME)!!,
+                creatorId = levelInfo.get(Levels.LEVELS.AUTHOR_ID)!!,
+                shares = v.map {
+                    PointShareUser(
+                        name = it.get(shareUser.NAME)!!,
+                        id = it.get(PointShares.POINT_SHARES.USER_ID)!!,
+                    )
+                }
+            )
+        }
+    }
+}

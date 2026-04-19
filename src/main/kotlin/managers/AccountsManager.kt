@@ -76,7 +76,7 @@ object AccountsManager {
         }
 
         val validPassword = password.all { c ->
-            c.isLetterOrDigit() || "-_@.".contains(c)
+            c.isLetterOrDigit() || "-_ ".contains(c)
         }
         if (password.length > 20 || !validPassword) {
             return -5

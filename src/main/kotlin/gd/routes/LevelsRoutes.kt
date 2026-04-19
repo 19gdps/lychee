@@ -16,6 +16,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
+import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
@@ -187,7 +188,7 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
 
     val countDownload = formParameters["inc"] == "1"
     if (countDownload) {
-        LevelsManager.addLevelDownload(id, clientIp, userInfo?.userId, applicationData)
+        LevelActionsManager.addLevelDownload(id, clientIp, userInfo?.userId, applicationData)
     }
 
     return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
@@ -242,7 +243,7 @@ suspend fun likeItem(call: RoutingCall, applicationData: ApplicationData) {
     val type = assertGJNonNull(formParameters["type"]?.toIntOrNull())
 
     when (type) {
-        1 -> LevelsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, applicationData)
+        1 -> LevelActionsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, applicationData)
         2 -> CommentsManager.likeComment(itemId, liked, clientIp, userInfo?.userId, applicationData)
         else -> throw InvalidGJRequestException()
     }
@@ -263,7 +264,7 @@ suspend fun reportLevel(call: RoutingCall, applicationData: ApplicationData) {
 
     val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
 
-    LevelsManager.addLevelReport(itemId, clientIp, userInfo?.userId, applicationData)
+    LevelActionsManager.addLevelReport(itemId, clientIp, userInfo?.userId, applicationData)
 }
 
 suspend fun rateLevel(call: RoutingCall, applicationData: ApplicationData) {
@@ -282,7 +283,7 @@ suspend fun rateLevel(call: RoutingCall, applicationData: ApplicationData) {
     val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
 
-    LevelsManager.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId, applicationData)
+    LevelActionsManager.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId, applicationData)
 }
 
 suspend fun rateLevelStars(call: RoutingCall, applicationData: ApplicationData) {
@@ -301,7 +302,7 @@ suspend fun rateLevelStars(call: RoutingCall, applicationData: ApplicationData) 
     val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
 
-    LevelsManager.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId, applicationData)
+    LevelActionsManager.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId, applicationData)
 }
 
 suspend fun deleteLevel(call: RoutingCall, applicationData: ApplicationData): String {

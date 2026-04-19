@@ -2,7 +2,10 @@ package dev.xyze.lychee.utils
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.managers.ActionsManager
+import dev.xyze.lychee.managers.LevelActionsManager
+import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.managers.LevelsManager
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.webhook.ActionType
 import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.RatingType
@@ -41,11 +44,11 @@ class SendCommand : BaseCommand() {
             it.isBlank()
         }
 
-        val sendWebhook = LevelsManager.sendLevel(
+        val sendWebhook = LevelActionsManager.sendLevel(
             userInfo.levelId,
             userInfo.accountId!!,
             userInfo.ip,
-            LevelsManager.SendLevelParams(
+            LevelActionsManager.SendLevelParams(
                 difficulty = difficulty,
                 demon = demon,
                 auto = auto,
@@ -66,7 +69,7 @@ class SendCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            LevelsManager.createRateWebhook(
+            LevelActionsManager.createRateWebhook(
                 ActionType.SEND,
                 userInfo.accountId,
                 userInfo.levelId,
@@ -136,7 +139,7 @@ class RateCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            LevelsManager.createRateWebhook(
+            LevelActionsManager.createRateWebhook(
                 action,
                 userInfo.accountId,
                 userInfo.levelId,
@@ -153,7 +156,7 @@ class RateCommand : BaseCommand() {
                 else -> RatingType.NONE
             }
 
-            LevelsManager.createRateUpdateWebhook(
+            LevelActionsManager.createRateUpdateWebhook(
                 userInfo.accountId,
                 userInfo.levelId,
                 difficultyType,
@@ -193,7 +196,7 @@ class DeleteCommand : BaseCommand() {
             reason,
             applicationData
         )
-        LevelsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true, application = applicationData)
+        LevelActionsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true, application = applicationData)
 
         return true
     }
@@ -222,7 +225,7 @@ class UnfeatureCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, applicationData, 0)
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Feature",
@@ -244,7 +247,7 @@ class FeatureCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, applicationData, 1)
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Feature",
@@ -266,7 +269,7 @@ class UnepicCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, applicationData, 1)
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Unsuper",
@@ -289,7 +292,7 @@ class EpicCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, applicationData, 2)
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Super",
@@ -311,7 +314,7 @@ class NoPointsCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelsManager.toggleHostPoints(userInfo.levelId, true, applicationData)
+        LevelPointsManager.toggleHostPoints(userInfo.levelId, true, applicationData)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -321,7 +324,7 @@ class NoPointsCommand : BaseCommand() {
             userInfo.levelId, null,null, null, true,
             applicationData
         )
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId,
             userInfo.levelId,
             "No Creator Points",
@@ -343,7 +346,7 @@ class GivePointsCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelsManager.toggleHostPoints(userInfo.levelId, false, applicationData)
+        LevelPointsManager.toggleHostPoints(userInfo.levelId, false, applicationData)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -353,7 +356,7 @@ class GivePointsCommand : BaseCommand() {
             userInfo.levelId, null,null, null, false,
             applicationData
         )
-        LevelsManager.createGenericUpdateWebhook(
+        LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId,
             userInfo.levelId,
             "Give Creator Points",
@@ -377,9 +380,9 @@ class SharePointsCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ")
-        val targetId = LevelsManager.lookupTarget(targetAcc, applicationData) ?: return false
+        val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
 
-        LevelsManager.sharePoints(userInfo.levelId, targetId, applicationData)
+        LevelPointsManager.sharePoints(userInfo.levelId, targetId, applicationData)
         ActionsManager.insertLevelSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -404,7 +407,7 @@ class NoSharePointsCommand : BaseCommand() {
         applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelsManager.removeAllShares(userInfo.levelId, applicationData)
+        LevelPointsManager.removeAllShares(userInfo.levelId, applicationData)
         ActionsManager.insertLevelClearSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -429,7 +432,7 @@ class SetAccountCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ")
-        val targetId = LevelsManager.lookupTarget(targetAcc, applicationData) ?: return false
+        val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
 
         val originalId = LevelsManager.getLevelCreator(userInfo.levelId, applicationData)
 
@@ -437,7 +440,7 @@ class SetAccountCommand : BaseCommand() {
             return true
         }
 
-        LevelsManager.changeLevelCreator(userInfo.levelId, targetId, applicationData)
+        LevelPointsManager.changeLevelCreator(userInfo.levelId, targetId, applicationData)
         ActionsManager.insertLevelChangeAccount(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
