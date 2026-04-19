@@ -15,8 +15,7 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.services.*
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
-import dev.xyze.lychee.utils.RateCommand
-import dev.xyze.lychee.utils.SendCommand
+import dev.xyze.lychee.utils.*
 import dev.xyze.lychee.utils.webhook.EmotesDefinition
 
 fun main(args: Array<String>) {
@@ -56,6 +55,16 @@ fun parseWebhookConfig(config: ApplicationConfig?) = config?.run {
 fun registerCommands(levelsService: LevelsService) {
     levelsService.registerCommand(SendCommand())
     levelsService.registerCommand(RateCommand())
+    levelsService.registerCommand(DeleteCommand())
+    levelsService.registerCommand(FeatureCommand())
+    levelsService.registerCommand(UnfeatureCommand())
+    levelsService.registerCommand(EpicCommand())
+    levelsService.registerCommand(UnepicCommand())
+    levelsService.registerCommand(NoPointsCommand())
+    levelsService.registerCommand(GivePointsCommand())
+    levelsService.registerCommand(SharePointsCommand())
+    levelsService.registerCommand(NoSharePointsCommand())
+    levelsService.registerCommand(SetAccountCommand())
 }
 
 fun Application.module() {

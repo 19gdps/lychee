@@ -17,7 +17,6 @@ data class CommandUserInfo(
 
 abstract class BaseCommand {
     abstract val name: String
-
     open val requiredPermissions = 0
     open val allowCreator = false
 
@@ -104,7 +103,6 @@ class RateCommand : BaseCommand() {
         val originalRating = levelsService.getOriginalLevelRating(userInfo.levelId)
 
         levelsService.rateLevel(userInfo.levelId, stars, difficulty, demon, auto, rating)
-        levelsService.updateLevelPoints(userInfo.levelId)
 
         val difficultyType = DifficultyType.fromString(difficultyName)
             ?: DifficultyType.NA
@@ -166,4 +164,251 @@ class RateCommand : BaseCommand() {
     }
 }
 
+class DeleteCommand : BaseCommand() {
+    override val name = "delete"
+    override val requiredPermissions = 1
+    override val allowCreator = true
 
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        val reason = args.joinToString(" ").takeUnless {
+            it.isBlank()
+        }
+
+        levelsService.markLevelDeleted(userInfo.levelId)
+        actionsService.insertLevelDelete(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId,
+            reason
+        )
+        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true)
+
+        return true
+    }
+}
+
+suspend fun updateLevelRating(levelsService: LevelsService, actionsService: ActionsService, userInfo: CommandUserInfo, targetRating: Int) {
+    levelsService.updateLevelRating(userInfo.levelId, targetRating)
+    actionsService.insertLevelRate(
+        ActionsService.ActionsUserIdentifier(
+            accountId = userInfo.accountId!!,
+            userId = userInfo.userId,
+            ip = userInfo.ip
+        ),
+        userInfo.levelId, null,null, targetRating
+    )
+}
+
+class UnfeatureCommand : BaseCommand() {
+    override val name = "unfeature"
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        updateLevelRating(levelsService, actionsService, userInfo, 0)
+        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Feature", "featured")
+
+        return true
+    }
+}
+
+class FeatureCommand : BaseCommand() {
+    override val name = "feature"
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        updateLevelRating(levelsService, actionsService, userInfo, 1)
+        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Feature", "featured")
+
+        return true
+    }
+}
+
+class UnepicCommand : BaseCommand() {
+    override val name = "unepic"
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        updateLevelRating(levelsService, actionsService, userInfo, 1)
+        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Unsuper", "unsuper'd")
+
+        return true
+    }
+}
+
+class EpicCommand : BaseCommand() {
+    override val name = "epic"
+
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        updateLevelRating(levelsService, actionsService, userInfo, 2)
+        levelsService.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Super", "super'd")
+
+        return true
+    }
+}
+
+class NoPointsCommand : BaseCommand() {
+    override val name = "nocp"
+
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        levelsService.toggleHostPoints(userInfo.levelId, true)
+        actionsService.insertLevelRate(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, null,null, null, true
+        )
+        levelsService.createGenericUpdateWebhook(userInfo.accountId, userInfo.levelId, "No Creator Points", "give no creator points", verb="was set to")
+
+        return true
+    }
+}
+
+class GivePointsCommand : BaseCommand() {
+    override val name = "givecp"
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        levelsService.toggleHostPoints(userInfo.levelId, false)
+        actionsService.insertLevelRate(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, null,null, null, false
+        )
+        levelsService.createGenericUpdateWebhook(userInfo.accountId, userInfo.levelId, "Give Creator Points", "give creator points", verb="was set to")
+
+        return true
+    }
+}
+
+class SharePointsCommand : BaseCommand() {
+    override val name = "sharecp"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        val targetAcc = args.joinToString(" ")
+        val targetId = levelsService.lookupTarget(targetAcc) ?: return false
+
+        levelsService.sharePoints(userInfo.levelId, targetId)
+        actionsService.insertLevelSharePoints(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, targetId
+        )
+
+        return true
+    }
+}
+
+class NoSharePointsCommand : BaseCommand() {
+    override val name = "noshare"
+    override val requiredPermissions = 1
+    override val allowCreator = true
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        levelsService.removeAllShares(userInfo.levelId)
+        actionsService.insertLevelClearSharePoints(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId
+        )
+
+        return true
+    }
+}
+
+class SetAccountCommand : BaseCommand() {
+    override val name = "setacc"
+    override val requiredPermissions = 1
+
+    override suspend fun onCommand(
+        levelsService: LevelsService,
+        actionsService: ActionsService,
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        val targetAcc = args.joinToString(" ")
+        val targetId = levelsService.lookupTarget(targetAcc) ?: return false
+
+        val originalId = levelsService.getLevelCreator(userInfo.levelId)
+
+        if (originalId == targetId) {
+            return true
+        }
+
+        levelsService.changeLevelCreator(userInfo.levelId, targetId)
+        actionsService.insertLevelChangeAccount(
+            ActionsService.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId, targetId, originalId
+        )
+
+        return true
+    }
+}

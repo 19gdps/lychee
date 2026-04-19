@@ -282,7 +282,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
                 SearchLevelType.SEARCH_STRING -> {
                     val possibleId = params.query.toIntOrNull()
                     if (possibleId != null) {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.like("${params.query}%")
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWith(params.query)
                             .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
                         // show unlisted iff the id matches
@@ -299,7 +299,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
 
                         handleUnlisted = true
                     } else {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.like("${params.query}%"))
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWith(params.query))
                     }
                 }
                 SearchLevelType.USER_LEVELS -> {
@@ -770,6 +770,77 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             .awaitSingle()
     }
 
+    suspend fun changeLevelCreator(levelId: Int, targetId: Int) {
+        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val originalAuthor = levelInfo.value2()
+
+        if (originalAuthor == targetId) {
+            return
+        }
+
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.AUTHOR_ID, targetId)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        // check if the user has shared points already
+        val hasPointShare = database.dsl.select(exists(
+            database.dsl.selectOne()
+                .from(PointShares.POINT_SHARES)
+                .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
+                .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+        )).awaitSingle().value1()
+
+        val disableHostPoints = levelInfo.value3() ?: false
+        val pointsMod = levelInfo.value1() ?: 0
+
+        if (!disableHostPoints && pointsMod != 0) {
+            database.dsl.update(Users.USERS)
+                .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
+                .where(Users.USERS.USER_ID.eq(originalAuthor))
+                .awaitSingle()
+        }
+
+        if (hasPointShare) {
+            // if host points are disabled and there's a share, we need to delete the points they have
+            if (pointsMod == 0 || !disableHostPoints) {
+                return
+            }
+
+            database.dsl.update(Users.USERS)
+                .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointsMod))
+                .where(Users.USERS.USER_ID.eq(targetId))
+                .awaitSingle()
+
+            database.dsl.deleteFrom(PointShares.POINT_SHARES)
+                .where(PointShares.POINT_SHARES.USER_ID.eq(targetId))
+                .and(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+                .awaitSingle()
+
+            return
+        }
+
+        if (disableHostPoints || pointsMod == 0) {
+            return
+        }
+
+        database.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
+            .where(Users.USERS.USER_ID.eq(targetId))
+            .awaitSingle()
+    }
+
+    suspend fun getLevelCreator(levelId: Int): Int {
+        return database.dsl.select(Levels.LEVELS.AUTHOR_ID)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle().value1()!!
+    }
+
     suspend fun hasCreatedLevel(levelId: Int, userId: Int): Boolean {
         return database.dsl.select(exists(
             database.dsl.selectOne()
@@ -794,6 +865,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             .set(Levels.LEVELS.SOFT_DELETED, currentOffsetDateTime())
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
+
+        this.updateLevelPoints(levelId)
     }
 
     suspend fun clearOldDeletedLevels() {
@@ -846,6 +919,151 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             record.value3()!!,
             record.value4()!!,
             record.value5()!!
+        )
+    }
+
+    suspend fun updateLevelRating(levelId: Int, rating: Int) {
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.RATING, rating)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+        this.updateLevelPoints(levelId)
+    }
+
+    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean) {
+        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val alreadyDisabled = levelInfo.value3()
+        if (alreadyDisabled == pointsDisabled) {
+            return
+        }
+
+        database.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.DISABLE_POINTS, pointsDisabled)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val givenPoints = levelInfo.value1() ?: 0
+        val author = levelInfo.value2()
+
+        if (givenPoints == 0) {
+            return
+        }
+
+        val pointsMod = if (pointsDisabled) -givenPoints else givenPoints
+
+        database.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(pointsMod))
+            .where(Users.USERS.USER_ID.eq(author))
+            .awaitSingle()
+    }
+
+    suspend fun lookupTarget(name: String): Int? {
+        val idLookup = name.toIntOrNull()
+        if (idLookup != null) {
+            return idLookup
+        }
+
+        return database.dsl.select(Users.USERS.USER_ID)
+            .from(Users.USERS)
+            .where(Users.USERS.NAME.equalIgnoreCase(name))
+            .awaitFirstOrNull()?.value1()
+    }
+
+    suspend fun sharePoints(levelId: Int, targetUser: Int) {
+        val levelInfo = database.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val givenPoints = levelInfo.value1()
+        val author = levelInfo.value2()
+
+        if (targetUser == author) {
+            return
+        }
+
+        database.dsl.insertInto(PointShares.POINT_SHARES, PointShares.POINT_SHARES.LEVEL_ID, PointShares.POINT_SHARES.USER_ID)
+            .values(levelId, targetUser)
+            .awaitSingle()
+
+        if (givenPoints == 0) {
+            return
+        }
+
+        database.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.add(givenPoints))
+            .where(Users.USERS.USER_ID.eq(targetUser))
+            .awaitSingle()
+    }
+
+    suspend fun removeAllShares(levelId: Int) {
+        val sharedUsers = database.dsl.select(PointShares.POINT_SHARES.USER_ID)
+            .from(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .map { it.value1() }
+
+        if (sharedUsers.isEmpty()) {
+            return
+        }
+
+        database.dsl.deleteFrom(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val pointMod = database.dsl.select(Levels.LEVELS.GIVEN_POINTS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle().value1()
+
+        if (pointMod == 0) {
+            return
+        }
+
+        database.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, Users.USERS.POINTS.sub(pointMod))
+            .where(Users.USERS.USER_ID.`in`(sharedUsers))
+            .awaitSingle()
+    }
+
+    suspend fun createGenericUpdateWebhook(byAccount: Int, levelId: Int, commandName: String, commandAction: String, reason: String? = null, verb: String = "was", private: Boolean = false) {
+        val levelRecord = database.dsl.select(
+            Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
+        )
+            .from(Levels.LEVELS
+                .join(LevelData.LEVEL_DATA)
+                .on(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                    .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                .join(Users.USERS)
+                .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val levelName = levelRecord.value2()!!
+        val author = levelRecord.value3()!!
+
+        val byName = database.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        val reasonText = if (reason != null) "\nReason: $reason" else ""
+
+        actionsService.postGenericWebhook(
+            if (private) ActionsService.WebhookType.MOD_ACTIONS else ActionsService.WebhookType.PUBLIC_ACTIONS,
+            "Command - $commandName",
+            "_${levelName}_ by $author ($levelId) $verb $commandAction$reasonText",
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            )
         )
     }
 
@@ -1000,6 +1218,8 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             .set(Levels.LEVELS.RATING, rating)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
+
+        this.updateLevelPoints(levelId)
     }
 
     /**
@@ -1010,7 +1230,7 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
     suspend fun updateLevelPoints(levelId: Int) {
         val level = database.dsl.select(
             Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.GIVEN_POINTS,
-            Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID
+            Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.SOFT_DELETED
         )
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1030,9 +1250,17 @@ class LevelsService(val database: DatabaseManager, val actionsService: ActionsSe
             projectedPoints += 2 // epic
         }
 
+        if (level.get(Levels.LEVELS.SOFT_DELETED) != null) {
+            projectedPoints = 0
+        }
+
         val disableHostPoints = level.get(Levels.LEVELS.DISABLE_POINTS)!!
         val initialPoints = level.get(Levels.LEVELS.GIVEN_POINTS)!!
         val pointsMod = projectedPoints - initialPoints
+
+        if (pointsMod == 0) {
+            return
+        }
 
         val sharedCreators = database.dsl.select(PointShares.POINT_SHARES.USER_ID)
             .from(PointShares.POINT_SHARES)

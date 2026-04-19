@@ -2,22 +2,12 @@
 
 ## Important features
 - Commands
-  - [ ] nopoints
-  - [ ] givepoints
-  - [ ] feature
-  - [ ] epic
-  - [ ] unepic
-  - [ ] delete
-  - [ ] setacc
   - [ ] rename
   - [ ] pass
   - [ ] song
   - [ ] description
   - [ ] public
   - [ ] unlist
-  - [ ] sharepoints
-  - [ ] noshare
-- [ ] Modify points when performing rates/share changes
 - [ ] Check send bans when performing sends
 - Tools page infrastructure
   - Account pages
@@ -45,7 +35,6 @@
     - [ ] Star gains
   - Other
     - [ ] Cron job
-    - [ ] Fix points
     - [ ] Auto ban
     - [ ] Cleanup
   - Moderation
@@ -79,3 +68,4 @@
 
 ## Future Tasks
 - [ ] Improved authentication (2FA support)
+- [ ] Actions refactor (store per type instead of universally)

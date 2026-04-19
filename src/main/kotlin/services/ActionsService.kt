@@ -96,22 +96,9 @@ class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
         ).awaitSingle()
     }
 
-    suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int) {
-        val inet = Inet.inet(user.ip)
-        database.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_DELETE, levelId,
-        ).awaitSingle()
-    }
-
-    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int, difficulty: DifficultyType, rating: Int) {
+    suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int, reason: String? = null) {
         val actionsData = buildJsonObject {
-            put("stars", stars)
-            put("difficulty", difficulty.description)
-            put("rating", rating)
+            put("reason", reason)
         }.toString()
 
         val inet = Inet.inet(user.ip)
@@ -120,7 +107,72 @@ class ActionsService(val database: DatabaseManager, val config: WebhookConfig) {
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
         ).values(
             user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_DELETE, levelId, JSONB.valueOf(actionsData),
+            ActionTypes.LEVEL_DELETE, levelId, JSONB.valueOf(actionsData)
+        ).awaitSingle()
+    }
+
+    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int? = null, difficulty: DifficultyType? = null, rating: Int? = null, hostPoints: Boolean? = null) {
+        val actionsData = buildJsonObject {
+            if (stars != null) put("stars", stars)
+            if (difficulty != null) put("difficulty", difficulty.description)
+            if (rating != null) put("rating", rating)
+            if (hostPoints != null) put("disable_points", hostPoints)
+        }.toString()
+
+        val inet = Inet.inet(user.ip)
+        database.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.LEVEL_RATE, levelId, JSONB.valueOf(actionsData),
+        ).awaitSingle()
+    }
+
+    suspend fun insertLevelSharePoints(user: ActionsUserIdentifier, levelId: Int, targetUser: Int) {
+        val actionsData = buildJsonObject {
+            put("target", targetUser)
+        }.toString()
+
+        val inet = Inet.inet(user.ip)
+        database.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.SHARE_POINTS, levelId, JSONB.valueOf(actionsData),
+        ).awaitSingle()
+    }
+
+    suspend fun insertLevelClearSharePoints(user: ActionsUserIdentifier, levelId: Int) {
+        val inet = Inet.inet(user.ip)
+        database.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.CLEAR_SHARED_POINTS, levelId
+        ).awaitSingle()
+    }
+
+    suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int) {
+        val actionsPreData = buildJsonObject {
+            put("author", originalUser)
+        }.toString()
+
+        val actionsPostData = buildJsonObject {
+            put("author", targetUser)
+        }.toString()
+
+        val inet = Inet.inet(user.ip)
+        database.dsl.insertInto(Actions.ACTIONS,
+            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
+            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
+            Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2,
+        ).values(
+            user.accountId, user.userId, inet,
+            ActionTypes.SHARE_POINTS, levelId,
+            JSONB.valueOf(actionsPreData), JSONB.valueOf(actionsPostData)
         ).awaitSingle()
     }
 
