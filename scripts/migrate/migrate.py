@@ -867,7 +867,8 @@ def map_action_download(download):
     return (download["levelID"], download["unencodedIp"], download["uploadDate"], None, 'download')
 
 def map_action_report(report):
-    return (report["ID"], report["unencodedIp"], None, None, 'report')
+    timestamp = datetime.datetime.now(datetime.timezone.utc)
+    return (report["levelID"], report["unencodedIp"], timestamp, None, 'report')
 
 def map_level_action(action):
     timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
