@@ -8,7 +8,8 @@ CREATE TABLE songs (
     download TEXT NOT NULL,
     artist_id INTEGER NOT NULL,
     artist_name TEXT NOT NULL,
-    artist_youtube TEXT
+    artist_youtube TEXT,
+    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE users (
@@ -132,7 +133,6 @@ CREATE TABLE levels (
     given_points INTEGER NOT NULL DEFAULT 0,
     disable_points BOOLEAN NOT NULL DEFAULT FALSE,
     soft_deleted TIMESTAMP WITH TIME ZONE,
-    upload_ip INET,
 
     upload_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -157,8 +157,7 @@ CREATE TABLE level_data (
     object_count INTEGER NOT NULL,
     audio_track INTEGER NOT NULL,
     game_version INTEGER NOT NULL,
-    length INTEGER NOT NULL,
-    upload_ip INET
+    length INTEGER NOT NULL
 );
 
 CREATE UNIQUE INDEX level_data_not_abandoned_idx ON level_data(level_id)
@@ -227,6 +226,7 @@ CREATE INDEX map_packs_order_idx ON map_packs(stars ASC, added ASC);
 CREATE TYPE action_types AS ENUM(
     'level_rate',
     'level_update',
+    'level_upload',
     'level_edit',
     'level_publicity',
     'legacy_pack_edit',
@@ -238,7 +238,9 @@ CREATE TYPE action_types AS ENUM(
     'clear_shared_points',
     'share_points',
     'create_ban',
-    'remove_ban'
+    'remove_ban',
+    'song_reupload',
+    'song_edit'
 );
 
 CREATE TABLE actions (
@@ -273,9 +275,7 @@ CREATE TABLE auth_attempts (
 );
 
 CREATE TABLE reupload_songs (
-    reupload_song_id INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 5000000) PRIMARY KEY NOT NULL,
-    account_id INTEGER REFERENCES accounts(account_id) ON DELETE SET NULL,
-    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    reupload_song_id INTEGER GENERATED ALWAYS AS IDENTITY (START WITH 5000000) PRIMARY KEY NOT NULL
 );
 
 CREATE TYPE ban_types AS ENUM('leaderboard', 'creator', 'send', 'comment');

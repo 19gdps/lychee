@@ -532,14 +532,19 @@ def map_song(song, is_reupload, system_acc):
     if ":" not in download_link:
         download_link = urllib.parse.unquote(download_link)
 
+    if song["reuploadTime"]:
+        reupload_time = datetime.datetime.fromtimestamp(song["reuploadTime"], datetime.timezone.utc)
+    else:
+        reupload_time = datetime.datetime.now(datetime.timezone.utc)
+
     songs.append((
         song["ID"], song["name"], song["authorID"],
         song["authorName"], song["size"], download_link,
+        reupload_time,
     ))
 
     if is_reupload:
-        reupload_time = datetime.datetime.fromtimestamp(song["reuploadTime"], datetime.timezone.utc)
-        reupload_songs.append((song["ID"], None, reupload_time))
+        reupload_songs.append((song["ID"], ))
 
     return songs, reupload_songs
 
@@ -548,14 +553,15 @@ def copy_song_data(pconn: psycopg.Connection, songs, reupload_songs):
         with pconn.cursor() as curr:
             with curr.copy("""COPY songs (
                 song_id, title, artist_id,
-                artist_name, size, download
+                artist_name, size, download,
+                timestamp
             ) FROM STDIN""") as copy:
                 for row in songs:
                     copy.write_row(row)
 
             max_id = 0
             with curr.copy("""COPY reupload_songs
-                (reupload_song_id, account_id, timestamp)
+                (reupload_song_id)
             FROM STDIN""") as copy:
                 for row in reupload_songs:
                     if row[0] > max_id:
@@ -681,7 +687,7 @@ def map_level(level, system_acc):
         level["likes"] - 100, level["starDemon"], level["starAuto"],
         level["starStars"], upload_date,
         rate_date, level_rating, level["userID"],
-        level["unlisted"], level["hostname"], level["giveNoCP"],
+        level["unlisted"], level["giveNoCP"],
         given_points
     ))
 
@@ -691,11 +697,13 @@ def map_level(level, system_acc):
         level["audioTrack"], level["auto"], level["password"],
         level["original"], level["twoPlayer"], level["songID"],
         level["objects"], level["extraString"], level_filename,
-        level["levelInfo"], level["hostname"], update_date
+        level["levelInfo"], update_date
     ))
 
+    actions.append((None, level["userID"], 'level_upload', level["levelID"], None))
+
     if level["originalReup"]:
-        actions.append((system_acc, 'level_reupload', level["levelID"], level["originalReup"]))
+        actions.append((system_acc, None, 'level_reupload', level["levelID"], level["originalReup"]))
 
     return levels, actions, level_data
 
@@ -709,7 +717,7 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 likes, difficulty_demon, difficulty_auto,
                 stars, upload_date,
                 rate_date, rating, author_id,
-                unlisted, upload_ip, disable_points,
+                unlisted, disable_points,
                 given_points
             ) FROM STDIN""") as copy:
                 for row in levels:
@@ -724,13 +732,13 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 audio_track, auto, password,
                 original, two_player, song_id,
                 object_count, capacity_string, data_filename,
-                replay, upload_ip, created_at
+                replay, created_at
             ) FROM STDIN""") as copy:
                 for row in level_data:
                     copy.write_row(row)
 
             with curr.copy("""COPY actions
-                (by_account, type, on_id, value1)
+                (by_account, by_user, type, on_id, value1)
             FROM STDIN""") as copy:
                 for row in actions:
                     copy.write_row(row)

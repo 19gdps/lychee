@@ -21,7 +21,9 @@ import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
+import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.MapPacks
@@ -50,8 +52,6 @@ object LevelsManager {
     )
 
     suspend fun createLevelData(dsl: DSLContext, info: UploadLevelData, levelId: Int, dataFilename: String): UUID? {
-        val inet = Inet.inet(info.uploadIp)
-
         dsl.update(LevelData.LEVEL_DATA)
             .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, DSL.currentOffsetDateTime())
             .where(
@@ -65,14 +65,14 @@ object LevelsManager {
             LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.AUDIO_TRACK,
             LevelData.LEVEL_DATA.GAME_VERSION, LevelData.LEVEL_DATA.AUTO, LevelData.LEVEL_DATA.PASSWORD,
             LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
-            LevelData.LEVEL_DATA.OBJECT_COUNT, LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.UPLOAD_IP,
+            LevelData.LEVEL_DATA.OBJECT_COUNT, LevelData.LEVEL_DATA.REPLAY,
             LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.DATA_FILENAME
         ).values(
             levelId, info.name, info.description,
             info.version, info.length, info.audioTrack,
             info.gameVersion, info.auto, info.password,
             info.original, info.twoPlayer, info.songId,
-            info.objectCount, info.replayString, inet,
+            info.objectCount, info.replayString,
             info.capacityString, dataFilename
         ).returning(LevelData.LEVEL_DATA.DATA_ID).awaitSingle().dataId
     }
@@ -98,8 +98,6 @@ object LevelsManager {
             .orderBy(Levels.LEVELS.UPLOAD_DATE.desc())
             .awaitFirstOrNull()
 
-        val inet = Inet.inet(info.uploadIp)
-
         if (possibleLevel != null) {
             val levelId = possibleLevel.value1()!!
             val oldDataId = possibleLevel.value2()!!
@@ -119,12 +117,21 @@ object LevelsManager {
         } else {
             val levelId = trx.dsl().insertInto(
                 Levels.LEVELS,
-                Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.UPLOAD_IP
-            ).values(authorId, inet)
+                Levels.LEVELS.AUTHOR_ID
+            ).values(authorId)
                 .returning(Levels.LEVELS.LEVEL_ID)
                 .awaitSingle().levelId!!
 
-            createLevelData(trx.dsl(), info, levelId, dataFilename)
+            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename)!!
+
+            ActionsManager.insertLevelUpload(
+                trx.dsl(),
+                ActionsManager.ActionsUserIdentifier(
+                    accountId = accountId,
+                    userId = authorId,
+                    ip = info.uploadIp
+                ), levelId, dataId
+            )
 
             levelId
         }
@@ -137,12 +144,12 @@ object LevelsManager {
         return application.dsl.select(
             DSL.exists(
                 DSL.selectOne()
-                    .from(Levels.LEVELS)
-                    .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
-                    .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
-                    .and(Levels.LEVELS.SOFT_DELETED.isNull)
+                    .from(Actions.ACTIONS)
+                        .where(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_UPLOAD))
+                    .and(Actions.ACTIONS.BY_USER.eq(userId)
+                        .or(Actions.ACTIONS.IP.eq(inet)))
+                    .and(Actions.ACTIONS.TIMESTAMP.greaterThan(targetTime))
             )
-
         ).awaitSingle().value1()
     }
 
@@ -150,13 +157,12 @@ object LevelsManager {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(24)
 
-        return application.dsl.select(
-            DSL.count()
-        )
-            .from(Levels.LEVELS)
-            .where(Levels.LEVELS.AUTHOR_ID.eq(userId).or(Levels.LEVELS.UPLOAD_IP.eq(inet)))
-            .and(Levels.LEVELS.UPLOAD_DATE.greaterThan(targetTime))
-            .and(Levels.LEVELS.SOFT_DELETED.isNull)
+        return application.dsl.selectCount()
+            .from(Actions.ACTIONS)
+            .where(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_UPLOAD))
+            .and(Actions.ACTIONS.BY_USER.eq(userId)
+                .or(Actions.ACTIONS.IP.eq(inet)))
+            .and(Actions.ACTIONS.TIMESTAMP.greaterThan(targetTime))
             .awaitSingle().value1()
     }
 

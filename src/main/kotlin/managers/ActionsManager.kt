@@ -90,6 +90,18 @@ object ActionsManager {
         )
     }
 
+    suspend fun insertLevelUpload(dsl: DSLContext, user: ActionsUserIdentifier, levelId: Int, dataId: UUID) {
+        val actionsData = buildJsonObject {
+            put("data_id", dataId.toString())
+        }
+
+        this.insertActionGeneric(
+            dsl, user,
+            ActionTypes.LEVEL_UPLOAD,
+            levelId, actionsData
+        )
+    }
+
     suspend fun insertCommentDelete(user: ActionsUserIdentifier, commentId: Long, application: ApplicationData) {
         this.insertActionGeneric(
             application.dsl, user,
