@@ -51,57 +51,64 @@ import java.util.UUID
 object ActionsManager {
     private val client = HttpClient(CIO)
     data class ActionsUserIdentifier(
-        val accountId: Int?,
-        val userId: Int?,
-        val ip: InetAddress?,
+        val accountId: Int? = null,
+        val userId: Int? = null,
+        val ip: InetAddress? = null,
     )
 
-    suspend fun insertLevelUpdate(dsl: DSLContext, user: ActionsUserIdentifier, levelId: Int, oldId: UUID, newId: UUID?) {
-        val actionsDataPre = buildJsonObject {
-            put("data_id", oldId.toString())
-        }.toString()
-
-        val actionsDataPost = buildJsonObject {
-            put("data_id", newId?.toString())
-        }.toString()
-
+    private suspend fun insertActionGeneric(dsl: DSLContext, user: ActionsUserIdentifier, type: ActionTypes, id: Int, value1: JsonObject? = null, value2: JsonObject? = null) {
         val inet = Inet.inet(user.ip)
-
         dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
             Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2
         ).values(
             user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_UPDATE, levelId,
-            JSONB.valueOf(actionsDataPre), JSONB.valueOf(actionsDataPost)
+            type, id,
+            if (value1 != null)
+                JSONB.valueOf(value1.toString())
+            else null,
+            if (value2 != null)
+                    JSONB.valueOf(value2.toString())
+            else null
         ).awaitSingle()
     }
 
+    suspend fun insertLevelUpdate(dsl: DSLContext, user: ActionsUserIdentifier, levelId: Int, oldId: UUID, newId: UUID?) {
+        val actionsDataPre = buildJsonObject {
+            put("data_id", oldId.toString())
+        }
+
+        val actionsDataPost = buildJsonObject {
+            put("data_id", newId?.toString())
+        }
+
+        this.insertActionGeneric(
+            dsl, user,
+            ActionTypes.LEVEL_UPDATE,
+            levelId, actionsDataPre, actionsDataPost
+        )
+    }
+
     suspend fun insertCommentDelete(user: ActionsUserIdentifier, commentId: Long, application: ApplicationData) {
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.COMMENT_DELETE, commentId.toInt(),
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.COMMENT_DELETE,
+            commentId.toInt()
+        )
     }
 
     suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int, reason: String? = null, application: ApplicationData) {
         val actionsData = buildJsonObject {
             put("reason", reason)
-        }.toString()
+        }
 
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_DELETE, levelId, JSONB.valueOf(actionsData)
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.LEVEL_DELETE,
+            levelId,
+            actionsData
+        )
     }
 
     suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int? = null, difficulty: DifficultyType? = null, rating: Int? = null, hostPoints: Boolean? = null, application: ApplicationData) {
@@ -110,55 +117,44 @@ object ActionsManager {
             if (difficulty != null) put("difficulty", difficulty.description)
             if (rating != null) put("rating", rating)
             if (hostPoints != null) put("disable_points", hostPoints)
-        }.toString()
+        }
 
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_RATE, levelId, JSONB.valueOf(actionsData),
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.LEVEL_RATE,
+            levelId,
+            actionsData
+        )
     }
 
     suspend fun insertLevelSharePoints(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, application: ApplicationData) {
         val actionsData = buildJsonObject {
             put("target", targetUser)
-        }.toString()
+        }
 
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID, Actions.ACTIONS.VALUE1
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.SHARE_POINTS, levelId, JSONB.valueOf(actionsData),
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.SHARE_POINTS,
+            levelId,
+            actionsData
+        )
     }
 
     suspend fun insertLevelClearSharePoints(user: ActionsUserIdentifier, levelId: Int, application: ApplicationData) {
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.CLEAR_SHARED_POINTS, levelId
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.CLEAR_SHARED_POINTS,
+            levelId
+        )
     }
 
     private suspend fun insertLevelEdit(user: ActionsUserIdentifier, levelId: Int, dataPre: JsonObject, dataPost: JsonObject, application: ApplicationData) {
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
-            Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2,
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_EDIT, levelId,
-            JSONB.valueOf(dataPre.toString()), JSONB.valueOf(dataPost.toString())
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.LEVEL_EDIT,
+            levelId,
+            dataPre, dataPost
+        )
     }
 
     suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int, application: ApplicationData) {
@@ -226,16 +222,38 @@ object ActionsManager {
             put("unlisted", unlisted)
         }
 
-        val inet = Inet.inet(user.ip)
-        application.dsl.insertInto(Actions.ACTIONS,
-            Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
-            Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
-            Actions.ACTIONS.VALUE1,
-        ).values(
-            user.accountId, user.userId, inet,
-            ActionTypes.LEVEL_PUBLICITY, levelId,
-            JSONB.valueOf(actionsPreData.toString()),
-        ).awaitSingle()
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.LEVEL_PUBLICITY,
+            levelId,
+            actionsPreData
+        )
+    }
+
+    suspend fun insertUserBan(user: ActionsUserIdentifier, userId: Int, type: String, application: ApplicationData) {
+        val actionsData = buildJsonObject {
+            put("type", type)
+        }
+
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.CREATE_BAN,
+            userId,
+            actionsData
+        )
+    }
+
+    suspend fun insertUserBanRemoval(user: ActionsUserIdentifier, userId: Int, type: String, application: ApplicationData) {
+        val actionsData = buildJsonObject {
+            put("type", type)
+        }
+
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.REMOVE_BAN,
+            userId,
+            actionsData
+        )
     }
 
     suspend fun updateTaskTime(name: String, application: ApplicationData) {

@@ -129,13 +129,13 @@ def map_user(user, system_account):
 
     # transfer bans
     if user["isBanned"]:
-        bans.append((user["userID"], 'leaderboard', system_account, user["banReason"]))
+        bans.append((user["userID"], 'leaderboard', user["banReason"]))
 
     if user["isCommentBanned"]:
-        bans.append((user["userID"], 'comment', system_account, 'ban migrated from gmdprivateserver'))
+        bans.append((user["userID"], 'comment', 'ban migrated from gmdprivateserver'))
 
     if user["isCreatorBanned"]:
-        bans.append((user["userID"], 'creator', system_account, 'ban migrated from gmdprivateserver'))
+        bans.append((user["userID"], 'creator', 'ban migrated from gmdprivateserver'))
 
     return users, chests, bans
 
@@ -228,7 +228,7 @@ def copy_user_data(pconn: psycopg.Connection, users, chests, bans, stat_gains):
                     copy.write_row(row)
 
             with curr.copy("""COPY bans
-                (user_id, type, created_by, reason)
+                (user_id, type, reason)
             FROM STDIN""") as copy:
                 for row in bans:
                     copy.write_row(row)
@@ -354,7 +354,7 @@ def map_account(account, system_account):
     ))
 
     if account["helperBanned"]:
-        bans.append((account["userID"], 'send', system_account, 'ban migrated from gmdprivateserver'))
+        bans.append((account["userID"], 'send', 'ban migrated from gmdprivateserver'))
 
     return accounts, bans
 
@@ -417,7 +417,7 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
                     copy.write_row(row)
 
             with curr.copy("""COPY bans
-                (user_id, type, created_by, reason)
+                (user_id, type, reason)
             FROM STDIN""") as copy:
                 for row in bans:
                     copy.write_row(row)

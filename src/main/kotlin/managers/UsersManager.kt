@@ -1,6 +1,7 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiBan
 import dev.xyze.lychee.api.models.ApiSearchUsersResponse
 import dev.xyze.lychee.api.models.ApiStatGain
 import dev.xyze.lychee.api.models.ApiUser
@@ -547,5 +548,32 @@ object UsersManager {
                     timestamp = it.get(UserStatGains.USER_STAT_GAINS.TIMESTAMP)!!.toInstant().toKotlinInstant()
                 )
             }
+    }
+
+    fun getUserBans(userId: Int, application: ApplicationData): List<ApiBan> {
+        return application.dsl.select(
+            Bans.BANS.TYPE, Bans.BANS.CREATED, Bans.BANS.REASON
+        ).from(Bans.BANS)
+            .where(Bans.BANS.USER_ID.eq(userId))
+            .map {
+                ApiBan(
+                    type = it.get(Bans.BANS.TYPE)!!.literal,
+                    created = it.get(Bans.BANS.CREATED)!!.toInstant().toKotlinInstant(),
+                    reason = it.get(Bans.BANS.REASON)
+                )
+            }
+    }
+
+    suspend fun createBan(userId: Int, type: BanTypes, reason: String?, application: ApplicationData) {
+        application.dsl.insertInto(Bans.BANS, Bans.BANS.TYPE, Bans.BANS.REASON, Bans.BANS.USER_ID)
+            .values(type, reason, userId)
+            .awaitSingle()
+    }
+
+    suspend fun deleteBan(userId: Int, type: BanTypes, application: ApplicationData) {
+        application.dsl.deleteFrom(Bans.BANS)
+            .where(Bans.BANS.USER_ID.eq(userId))
+            .and(Bans.BANS.TYPE.eq(type))
+            .awaitSingle()
     }
 }

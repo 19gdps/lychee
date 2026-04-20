@@ -236,7 +236,9 @@ CREATE TYPE action_types AS ENUM(
     'legacy_level_account',
     'legacy_share_points',
     'clear_shared_points',
-    'share_points'
+    'share_points',
+    'create_ban',
+    'remove_ban'
 );
 
 CREATE TABLE actions (
@@ -283,8 +285,7 @@ CREATE TABLE bans (
     type ban_types NOT NULL,
 
     created TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER NOT NULL REFERENCES accounts(account_id),
-    reason TEXT NOT NULL DEFAULT '',
+    reason TEXT,
 
     PRIMARY KEY (user_id, type)
 );

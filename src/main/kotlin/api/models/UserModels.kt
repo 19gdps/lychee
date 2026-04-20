@@ -36,3 +36,16 @@ data class ApiStatGain(
     val maxStars: Int,
     val timestamp: Instant,
 )
+
+@Serializable
+data class ApiBan(
+    val type: String,
+    val created: Instant,
+    val reason: String?,
+)
+
+@Serializable
+data class BanUserBody(
+    val type: String,
+    val reason: String? = null,
+)
