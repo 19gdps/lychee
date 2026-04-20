@@ -9,9 +9,15 @@ data class ApiSong(
     val artistId: Int,
     val artistName: String,
     val size: Float,
-    val youtube: String?,
-    val artistYoutube: String?,
-    val artistApproved: Boolean?,
+    val youtube: String? = null,
+    val artistYoutube: String? = null,
+    val artistApproved: Boolean? = null,
     val priority: Int? = null,
     val download: String
+)
+
+@Serializable
+data class ApiSongSearchResponse(
+    val songs: List<ApiSong>,
+    val count: Int,
 )

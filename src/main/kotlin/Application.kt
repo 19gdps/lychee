@@ -88,6 +88,7 @@ fun Application.module() {
     configureApiLevels(applicationData)
     configureApiComments(applicationData)
     configureApiActions(applicationData)
+    configureApiSongs(applicationData)
     configureApiUsers(applicationData)
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"

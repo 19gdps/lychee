@@ -16,11 +16,8 @@
   - Songs
     - [ ] Song reupload
     - [ ] Song edit
-    - [ ] Song list
   - Other
-    - [ ] Cron job
     - [ ] Auto ban
-    - [ ] Cleanup
   - Moderation
     - [ ] Mod actions
     - [ ] Create map pack
@@ -43,6 +40,7 @@
   - [ ] LIST
   - [ ] SENT
 - [ ] Login ratelimits
+- [ ] Captchas
 - [ ] Import from GMDPrivateServer install
   - ℹ️ quests, blocks, friendreqs, friendships
   - ❌ levelscores, bannedips, dailyfeatures, demonList, gauntlets, hackDownloads, hackList, links, lists, acccomments, messages, modipperms, modips, platscores, roleassign, roles

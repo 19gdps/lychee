@@ -50,7 +50,8 @@ object CommentsManager {
             AdvancedSearchParams(
                 levels = listOf(levelId),
                 page = page,
-                total = 10
+                total = 10,
+                excludeHidden = true,
             ),
             application
         )
