@@ -12,6 +12,10 @@ import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.utils.WordFilter
+import io.ktor.server.plugins.origin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, applicationData: ApplicationData): Int {
     val filteredUsername = WordFilter.filter(userName)
@@ -62,8 +66,16 @@ suspend fun loginAccount(
 
     val baseAccount = UsersManager.getUser(udid, userName, application)!!
 
-    val (accountId, userId) = AuthManager.checkLogin(userName, password, application)
-        ?: throw GJError(-1)
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, application)
+    val (accountId, userId) = when (loginResult) {
+        is AuthManager.AccountLoginResult.Success -> loginResult.account
+        is AuthManager.AccountLoginResult.Limited -> throw GJError(-12)
+        else -> throw GJError(-11)
+    }
 
     if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
         throw GJError(-10)
@@ -100,8 +112,16 @@ suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): 
     val userName = assertGJNonNull(formParameters["userName"])
     val password = assertGJNonNull(formParameters["password"])
 
-    val (accountId, _) = AuthManager.checkLogin(userName, password, applicationData) ?:
-        throw GJError(-2)
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, applicationData)
+    val (accountId, _) = when (loginResult) {
+        is AuthManager.AccountLoginResult.Success -> loginResult.account
+        is AuthManager.AccountLoginResult.Limited -> throw GJError(-5)
+        else -> throw GJError(-2)
+    }
 
     val saveData = assertGJNonNull(formParameters["saveData"])
     val saveMaxSize = 2 shl 25
@@ -127,8 +147,16 @@ suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): St
     val userName = assertGJNonNull(formParameters["userName"])
     val password = assertGJNonNull(formParameters["password"])
 
-    val (accountId, _) = AuthManager.checkLogin(userName, password, applicationData) ?:
-        throw GJError(-2)
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, applicationData)
+    val (accountId, _) = when (loginResult) {
+        is AuthManager.AccountLoginResult.Success -> loginResult.account
+        is AuthManager.AccountLoginResult.Limited -> throw GJError(-5)
+        else -> throw GJError(-2)
+    }
 
     return AccountsManager.getSaveData(accountId, applicationData)
         ?: throw GJError(-1)

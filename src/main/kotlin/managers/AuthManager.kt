@@ -5,6 +5,7 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.AuthAttempts
 import org.jooq.lychee.tables.Sessions
 import org.jooq.lychee.tables.Tokens
 import org.jooq.lychee.tables.Users
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.keygen.KeyGenerators
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Base64
 
@@ -53,6 +55,47 @@ object AuthManager {
         } catch (_: IllegalArgumentException) {
             Pair(false, shouldUpgrade)
         }
+    }
+
+    sealed class AccountLoginResult {
+        data class Success(val account: AccountPair) : AccountLoginResult()
+        object Limited : AccountLoginResult()
+        object Failed : AccountLoginResult()
+    }
+
+    suspend fun checkLoginLimited(ip: InetAddress, userName: String, password: String, application: ApplicationData): AccountLoginResult {
+        if (this.recentAttemptCount(ip, userName, application) >= 5) {
+            return AccountLoginResult.Limited
+        }
+
+        val account = this.checkLogin(userName, password, application)
+        if (account == null) {
+            this.insertLoginAttempt(ip, userName, false, application)
+            return AccountLoginResult.Failed
+        }
+
+        this.insertLoginAttempt(ip, userName, true, application)
+        return AccountLoginResult.Success(account)
+    }
+
+    suspend fun insertLoginAttempt(ip: InetAddress, userName: String, successful: Boolean, application: ApplicationData) {
+        val inet = Inet.inet(ip)
+
+        application.dsl.insertInto(AuthAttempts.AUTH_ATTEMPTS, AuthAttempts.AUTH_ATTEMPTS.IP, AuthAttempts.AUTH_ATTEMPTS.USERNAME, AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL)
+            .values(inet, userName, successful)
+            .awaitSingle()
+    }
+
+    suspend fun recentAttemptCount(ip: InetAddress, userName: String, application: ApplicationData): Int {
+        val inet = Inet.inet(ip)
+        val targetTime = OffsetDateTime.now().minusHours(1)
+
+        return application.dsl.selectCount()
+            .from(AuthAttempts.AUTH_ATTEMPTS)
+            .where(AuthAttempts.AUTH_ATTEMPTS.IP.eq(inet)
+                .or(AuthAttempts.AUTH_ATTEMPTS.USERNAME.eq(userName)))
+            .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.greaterThan(targetTime))
+            .awaitSingle().value1()
     }
 
     suspend fun checkGJP2(accountId: Int, gjp2: String, application: ApplicationData): AccountPair? {
@@ -121,18 +164,19 @@ object AuthManager {
         )
     }
 
-    suspend fun createToken(accountId: Int, ip: String, application: ApplicationData): String {
+    suspend fun createToken(accountId: Int, ip: InetAddress, application: ApplicationData): String {
         val tokenGenerator = KeyGenerators.secureRandom(18)
         val tokenBytes = tokenGenerator.generateKey()
 
         val token = Base64.getUrlEncoder().encodeToString(tokenBytes)
+        val inet = Inet.inet(ip)
 
         application.dsl.insertInto(Tokens.TOKENS,
             Tokens.TOKENS.KEY,
             Tokens.TOKENS.ACCOUNT_ID,
             Tokens.TOKENS.ORIGIN_IP
         )
-            .values(token, accountId, ip)
+            .values(token, accountId, inet)
             .awaitSingle()
 
         return token

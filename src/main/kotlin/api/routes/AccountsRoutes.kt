@@ -13,6 +13,8 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
 
@@ -76,15 +78,23 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 return@post
             }
 
-            val (accountId, _) = AuthManager.checkLogin(username, password, applicationData) ?: run {
-                call.respond(buildJsonObject {
-                        put("success", false)
-                        put("error", "Incorrect credentials")
-                })
-                return@post
+            val clientIp = withContext(Dispatchers.IO) {
+                InetAddress.getByName(call.request.origin.remoteAddress)
             }
 
-            val clientIp = call.request.origin.remoteAddress
+            val accountData = AuthManager.checkLoginLimited(clientIp, username, password, applicationData)
+            val accountId = when (accountData) {
+                is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
+                is AuthManager.AccountLoginResult.Limited -> return@post call.respond(buildJsonObject {
+                    put("success", false)
+                    put("error", "Too many recent login attempts")
+                })
+                else -> return@post call.respond(buildJsonObject {
+                    put("success", false)
+                    put("error", "Incorrect credentials")
+                })
+            }
+
             val token = AuthManager.createToken(accountId, clientIp, applicationData)
             call.respond(buildJsonObject {
                     put("success", true)
@@ -122,10 +132,17 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
         post("/v2/account/login") {
             val params = call.receive<LoginRequestData>()
 
-            val (accountId, _) = AuthManager.checkLogin(params.username, params.password, applicationData) ?:
-                return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+            val clientIp = withContext(Dispatchers.IO) {
+                InetAddress.getByName(call.request.origin.remoteAddress)
+            }
 
-            val clientIp = call.request.origin.remoteAddress
+            val accountData = AuthManager.checkLoginLimited(clientIp, params.username, params.password, applicationData)
+            val accountId = when (accountData) {
+                is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
+                is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+            }
+
             val token = AuthManager.createToken(accountId, clientIp, applicationData)
             call.respond(SuccessResponse(LoginResponseData(token)))
         }

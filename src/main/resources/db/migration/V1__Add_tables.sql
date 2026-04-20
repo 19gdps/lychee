@@ -112,7 +112,7 @@ CREATE TABLE tokens (
     key TEXT UNIQUE NOT NULL,
     account_id INTEGER NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
     creation TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    origin_ip TEXT NOT NULL,
+    origin_ip INET NOT NULL,
     origin_device TEXT
 );
 

@@ -39,7 +39,6 @@
   - [ ] REPORTED
   - [ ] LIST
   - [ ] SENT
-- [ ] Login ratelimits
 - [ ] Captchas
 - [ ] Import from GMDPrivateServer install
   - ℹ️ quests, blocks, friendreqs, friendships

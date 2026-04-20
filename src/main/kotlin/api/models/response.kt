@@ -56,3 +56,7 @@ class ApiInvalidCredentialsError : ApiError()
 @SerialName("unauthorized")
 class ApiUnauthorizedError : ApiError()
 
+@Serializable
+@SerialName("ratelimited")
+class ApiRatelimitedError : ApiError()
+
