@@ -13,7 +13,6 @@
     - [ ] Active devices
   - Levels
     - [ ] Level reupload
-    - [ ] Level comments
   - Songs
     - [ ] Song reupload
     - [ ] Song edit

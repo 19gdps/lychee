@@ -8,6 +8,7 @@ import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJComment
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
@@ -33,13 +34,29 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
 
-    val comments = CommentsManager.getComments(levelId, page, applicationData)
+    val records = CommentsManager.getComments(levelId, page, applicationData)
 
-    val commentString = comments.comments.joinToString("|") { comment ->
+    val comments = mutableListOf<GJComment>()
+    val users = mutableMapOf<Int, Triple<Int, String, Int>>()
+
+    for (record in records.comments) {
+        val comment = GJComment.fromApiComment(record)
+
+        comments.add(comment)
+
+        if (!users.contains(comment.authorId)) {
+            val accountId = record.author.account ?: 0
+            val userName = record.author.name
+
+            users[comment.authorId] = Triple(comment.authorId, userName, accountId)
+        }
+    }
+
+    val commentString = comments.joinToString("|") { comment ->
         encodeToGJFormat(comment, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
     }
 
-    val usersString = comments.users.joinToString("|") { (userId, userName, accountId) ->
+    val usersString = users.values.joinToString("|") { (userId, userName, accountId) ->
         val cleanUserName = userName.filterNot { c -> c == '#' || c == '|' }
         "$userId:$cleanUserName:$accountId"
     }
@@ -47,7 +64,7 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
     val total = 10
     val offset = page * total
 
-    val pageString = "${comments.count}:$offset:$total"
+    val pageString = "${records.count}:$offset:$total"
 
     return "$commentString#$usersString#$pageString"
 }

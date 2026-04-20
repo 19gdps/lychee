@@ -86,6 +86,7 @@ fun Application.module() {
 
     configureApiAccounts(applicationData)
     configureApiLevels(applicationData)
+    configureApiComments(applicationData)
     configureApiActions(applicationData)
     configureApiUsers(applicationData)
 
