@@ -5,6 +5,8 @@ import dev.xyze.lychee.api.models.*
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
+import dev.xyze.lychee.utils.WordFilter
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
@@ -148,6 +150,47 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
         }
 
         authenticate("api") {
+            post("/v2/account/session") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                AuthManager.createSession(account.accountId, clientIp, applicationData)
+
+                call.respond(HttpStatusCode.Created)
+            }
+
+            get("/v2/account/devices") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                call.respond(SuccessResponse(AuthManager.getDevices(account.accountId, applicationData)))
+            }
+
+            delete("/v2/account/devices/{token}") {
+                val token = Uuid.parseOrNull(call.parameters["token"] ?: "")
+                    ?: return@delete call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                AuthManager.clearDevice(token, applicationData)
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            post("/v2/account/logout") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val allDevices = call.queryParameters["all"].toBoolean()
+
+                if (!allDevices) {
+                    AuthManager.clearDevice(account.device, applicationData)
+                } else {
+                    AuthManager.clearAllTokens(account.accountId, applicationData)
+                }
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+
             get("/v2/account/me") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))

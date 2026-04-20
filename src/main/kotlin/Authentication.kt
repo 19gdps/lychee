@@ -6,7 +6,9 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.plugins.*
 import io.ktor.server.plugins.doublereceive.*
 import io.ktor.server.plugins.forwardedheaders.*
+import kotlin.uuid.ExperimentalUuidApi
 
+@OptIn(ExperimentalUuidApi::class)
 fun Application.configureAuthentication(
     applicationDataInst: ApplicationData,
     cronToken: String? = null,
@@ -20,7 +22,7 @@ fun Application.configureAuthentication(
         bearer("api") {
             authenticate { tokenChallenge ->
                 AuthManager.checkToken(tokenChallenge.token, applicationDataInst)
-                    ?.run { GJAccountPrincipal(accountId, permissionLevel) }
+                    ?.run { GJAccountPrincipal(accountId, permissionLevel, deviceId) }
             }
         }
         bearer("cron") {

@@ -10,7 +10,6 @@
     - [ ] Account activation
     - [ ] Make session
     - [ ] Forgot password
-    - [ ] Active devices
   - Levels
     - [ ] Level reupload
   - Songs
@@ -46,4 +45,3 @@
 
 ## Future Tasks
 - [ ] Improved authentication (2FA support)
-- [ ] Actions refactor (store per type instead of universally)

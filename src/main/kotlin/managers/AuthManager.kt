@@ -1,6 +1,7 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiDevice
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.currentOffsetDateTime
@@ -19,8 +20,20 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Base64
+import kotlin.time.toKotlinInstant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
+import kotlin.uuid.toKotlinUuid
 
 data class AccountPair(val accountId: Int, val userId: Int?, val permissionLevel: Int)
+
+data class TokenAccountPair(
+    val accountId: Int,
+    val userId: Int?,
+    val permissionLevel: Int,
+    @OptIn(ExperimentalUuidApi::class) val deviceId: Uuid
+)
 
 private fun generateGJP2(password: String): String {
     val md = MessageDigest.getInstance("SHA-1")
@@ -187,15 +200,22 @@ object AuthManager {
      *
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
-    suspend fun checkToken(token: String, application: ApplicationData): AccountPair? {
-        return application.dsl.select(Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL)
+    @OptIn(ExperimentalUuidApi::class)
+    suspend fun checkToken(token: String, application: ApplicationData): TokenAccountPair? {
+        return application.dsl.select(
+            Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL, Tokens.TOKENS.TOKEN_ID
+        )
             .from(Tokens.TOKENS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Tokens.TOKENS.ACCOUNT_ID))
             .where(Tokens.TOKENS.KEY.eq(token))
             .awaitFirstOrNull()
                 ?.run {
-                    AccountPair(value1()!!, value2(), value3()!!)
+                    TokenAccountPair(
+                        value1()!!, value2(),
+                        value3()!!,value4()!!.toKotlinUuid()
+                    )
                 }
     }
 
@@ -205,10 +225,32 @@ object AuthManager {
             .awaitSingle()
     }
 
+    @OptIn(ExperimentalUuidApi::class)
+    suspend fun clearDevice(token: Uuid, application: ApplicationData) {
+        application.dsl.deleteFrom(Tokens.TOKENS)
+            .where(Tokens.TOKENS.TOKEN_ID.eq(token.toJavaUuid()))
+            .awaitSingle()
+    }
+
     suspend fun clearAllTokens(accountId: Int, application: ApplicationData) {
         application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
+    }
+
+    @OptIn(ExperimentalUuidApi::class)
+    fun getDevices(accountId: Int, application: ApplicationData): List<ApiDevice> {
+        return application.dsl.select(
+            Tokens.TOKENS.TOKEN_ID, Tokens.TOKENS.ORIGIN_IP,
+            Tokens.TOKENS.CREATION, Tokens.TOKENS.ORIGIN_DEVICE
+        ).from(Tokens.TOKENS).where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId)).map {
+            ApiDevice(
+                id = it.get(Tokens.TOKENS.TOKEN_ID)!!.toKotlinUuid(),
+                originIp = it.get(Tokens.TOKENS.ORIGIN_IP)!!.address().hostAddress,
+                created = it.get(Tokens.TOKENS.CREATION)!!.toInstant().toKotlinInstant(),
+                device = it.get(Tokens.TOKENS.ORIGIN_DEVICE)
+            )
+        }
     }
 
     suspend fun checkSession(accountId: Int, ip: InetAddress, application: ApplicationData): AccountPair? {

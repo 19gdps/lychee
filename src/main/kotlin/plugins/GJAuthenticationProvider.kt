@@ -12,10 +12,16 @@ import dev.xyze.lychee.utils.WordFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 data class GJUserPrincipal(val userId: Int, val accountId: Int?, val permissions: Int)
 
-data class GJAccountPrincipal(val accountId: Int, val permissions: Int)
+data class GJAccountPrincipal(
+    val accountId: Int,
+    val permissions: Int,
+    @OptIn(ExperimentalUuidApi::class) val device: Uuid
+)
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
     private var applicationData = config.applicationData!!

@@ -15,6 +15,19 @@ import kotlin.uuid.Uuid
 object AccountsManager {
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
+    enum class RegistrationResult(val gjError: Int) {
+        SUCCESS(1),
+
+        GENERIC(-1),
+        USERNAME_TAKEN(-2),
+        EMAIL_TAKEN(-3),
+        USERNAME_TOO_LONG(-4),
+        INVALID_PASSWORD(-5),
+        INVALID_EMAIL(-6),
+        PASSWORD_TOO_SHORT(-8),
+        USERNAME_TOO_SHORT(-9),
+    }
+
     suspend fun registerAccount(username: String, password: String, email: String, application: ApplicationData): Int {
         val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
 
@@ -31,29 +44,29 @@ object AccountsManager {
             .awaitSingle().value1()!!
     }
 
-    suspend fun checkAccountDetails(username: String, password: String, email: String, application: ApplicationData): Int {
+    suspend fun checkAccountDetails(username: String, password: String, email: String, application: ApplicationData): RegistrationResult {
         val passCheck = checkPassword(password)
-        if (passCheck < 0) {
+        if (passCheck != RegistrationResult.SUCCESS) {
             return passCheck
         }
 
         val nameCheck = checkUsername(username, application)
-        if (nameCheck < 0) {
+        if (nameCheck != RegistrationResult.SUCCESS) {
             return nameCheck
         }
 
         val emailCheck = checkEmail(email, application)
-        if (emailCheck < 0) {
+        if (emailCheck != RegistrationResult.SUCCESS) {
             return emailCheck
         }
 
-        return 0
+        return RegistrationResult.SUCCESS
     }
 
-    private suspend fun checkEmail(email: String, application: ApplicationData): Int {
+    private suspend fun checkEmail(email: String, application: ApplicationData): RegistrationResult {
         // email validation is weird and it doesn't really matter
         if (!email.contains('@') || !email.contains('.')) {
-            return -6
+            return RegistrationResult.INVALID_EMAIL
         }
 
         val emailExists = application.dsl.select(
@@ -64,37 +77,37 @@ object AccountsManager {
         ).awaitSingle().value1()
 
         if (emailExists) {
-            return -3
+            return RegistrationResult.EMAIL_TAKEN
         }
 
-        return 0
+        return RegistrationResult.SUCCESS
     }
 
-    private fun checkPassword(password: String): Int {
+    private fun checkPassword(password: String): RegistrationResult {
         if (password.length < 6) {
-            return -8
+            return RegistrationResult.PASSWORD_TOO_SHORT
         }
 
         val validPassword = password.all { c ->
             c.isLetterOrDigit() || "-_ ".contains(c)
         }
         if (password.length > 20 || !validPassword) {
-            return -5
+            return RegistrationResult.INVALID_PASSWORD
         }
 
-        return 1
+        return RegistrationResult.SUCCESS
     }
 
-    private suspend fun checkUsername(userName: String, application: ApplicationData): Int {
+    private suspend fun checkUsername(userName: String, application: ApplicationData): RegistrationResult {
         if (userName.length < 3) {
-            return -9
+            return RegistrationResult.USERNAME_TOO_SHORT
         }
 
         val validUsername = userName.all { c ->
             c.isLetterOrDigit() || c == ' '
         }
         if (userName.length > 20 || !validUsername) {
-            return -4
+            return RegistrationResult.USERNAME_TOO_LONG
         }
 
         val usernameExists = application.dsl.select(
@@ -105,10 +118,10 @@ object AccountsManager {
         ).awaitSingle().value1()
 
         if (usernameExists) {
-            return -2
+            return RegistrationResult.USERNAME_TAKEN
         }
 
-        return 1
+        return RegistrationResult.SUCCESS
     }
 
     /**
