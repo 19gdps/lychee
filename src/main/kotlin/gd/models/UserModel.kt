@@ -1,5 +1,6 @@
 package dev.xyze.lychee.gd.models
 
+import dev.xyze.lychee.api.models.ApiUser
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
 
@@ -24,4 +25,22 @@ data class GJUser(
 	val iconType: Int,
 	val special: Int,
 	val accountId: Int?,
-)
+) {
+	companion object {
+		fun fromApiUser(user: ApiUser) = GJUser(
+            userName = user.name,
+            userId = user.id,
+            stars = user.stars,
+            demons = user.demons,
+            rank = user.rank,
+            deviceId = user.deviceId,
+            creatorPoints = user.creatorPoints,
+            icon = user.icon,
+            color = user.color,
+            color2 = user.color2,
+            coins = user.coins,
+            iconType = user.iconType,
+            special = user.special,
+            accountId = user.accountId
+        )
+}}

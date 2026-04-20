@@ -18,9 +18,6 @@
     - [ ] Song reupload
     - [ ] Song edit
     - [ ] Song list
-  - Users
-    - [ ] Search users
-    - [ ] Star gains
   - Other
     - [ ] Cron job
     - [ ] Auto ban

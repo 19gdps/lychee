@@ -8,6 +8,7 @@ import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJUser
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
@@ -63,7 +64,7 @@ suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): Str
 
     val creators = UsersManager.getTopUsers(true, keepId, count, application)
     return creators.joinToString("|") { user ->
-        encodeToGJFormat(user, GJEncoderOptions(additionalEscapes = listOf("|")))
+        encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
 }
 
@@ -94,7 +95,7 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     }
 
     return users.joinToString("|") { user ->
-        encodeToGJFormat(user, GJEncoderOptions(additionalEscapes = listOf("|")))
+        encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
 }
 

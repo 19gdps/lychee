@@ -1,6 +1,9 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiSearchUsersResponse
+import dev.xyze.lychee.api.models.ApiStatGain
+import dev.xyze.lychee.api.models.ApiUser
 import org.jooq.lychee.tables.Users
 import org.jooq.lychee.tables.UserStatGains
 import org.jooq.lychee.tables.Accounts
@@ -10,7 +13,6 @@ import org.jooq.lychee.tables.LevelActions
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.impl.DSL.*
 import kotlin.math.max
-import dev.xyze.lychee.gd.models.GJUser
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.lychee.enums.BanTypes
@@ -18,6 +20,7 @@ import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
+import kotlin.time.toKotlinInstant
 
 object UsersManager {
     data class UserPair(
@@ -133,7 +136,7 @@ object UsersManager {
             .awaitSingle()
     }
 
-    fun getTopUsers(creators: Boolean, keepId: String?, count: Int, application: ApplicationData): List<GJUser> {
+    fun getTopUsers(creators: Boolean, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
         val orderField = if (creators) Users.USERS.POINTS else Users.USERS.STARS
 
         val rankField = rowNumber()
@@ -172,9 +175,9 @@ object UsersManager {
             .limit(count)
 
         return users.map { user ->
-            GJUser(
-                userName = user.getValue(Users.USERS.NAME)!!,
-                userId = user.getValue(Users.USERS.USER_ID)!!,
+            ApiUser(
+                name = user.getValue(Users.USERS.NAME)!!,
+                id = user.getValue(Users.USERS.USER_ID)!!,
                 stars = user.getValue(Users.USERS.STARS)!!,
                 demons = user.getValue(Users.USERS.DEMONS)!!,
                 rank = user.getValue(rankField)!!,
@@ -191,7 +194,7 @@ object UsersManager {
         }
     }
 
-    fun getRelativeUser(accountId: Int?, keepId: String?, count: Int, application: ApplicationData): List<GJUser> {
+    fun getRelativeUser(accountId: Int?, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
         val countAbove = count/2
         val countBelow = if (count % 2 == 0)
             countAbove - 1
@@ -263,9 +266,9 @@ object UsersManager {
             .orderBy(rankFieldNamed)
 
         return users.map { user ->
-            GJUser(
-                userName = user.getValue(Users.USERS.NAME)!!,
-                userId = user.getValue(Users.USERS.USER_ID)!!,
+            ApiUser(
+                name = user.getValue(Users.USERS.NAME)!!,
+                id = user.getValue(Users.USERS.USER_ID)!!,
                 stars = user.getValue(Users.USERS.STARS)!!,
                 demons = user.getValue(Users.USERS.DEMONS)!!,
                 rank = user.getValue(rankField)!!,
@@ -282,7 +285,7 @@ object UsersManager {
         }
     }
 
-    fun getTopWeek(keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<GJUser> {
+    fun getTopWeek(keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
             .`as`("DEMONS_GAIN")
@@ -338,9 +341,9 @@ object UsersManager {
             .on(Accounts.ACCOUNTS.USER_ID.eq(innerQuery.field(Users.USERS.USER_ID)))
 
         return users.map { user ->
-            GJUser(
-                userName = user.getValue(Users.USERS.NAME)!!,
-                userId = user.getValue(Users.USERS.USER_ID)!!,
+            ApiUser(
+                name = user.getValue(Users.USERS.NAME)!!,
+                id = user.getValue(Users.USERS.USER_ID)!!,
                 stars = user.getValue(sumField)!!.intValueExact(),
                 demons = user.getValue(demonsSumField)!!.intValueExact(),
                 rank = user.getValue(rankField)!!,
@@ -415,7 +418,7 @@ object UsersManager {
             .awaitSingle()
     }
 
-    suspend fun getUserInfo(userId: Int, application: ApplicationData): GJUser {
+    suspend fun getUserInfo(userId: Int, application: ApplicationData): ApiUser {
         val user = application.dsl.select(
             Users.USERS.USER_ID,
             Users.USERS.NAME,
@@ -434,9 +437,9 @@ object UsersManager {
             .where(Users.USERS.USER_ID.eq(userId))
             .awaitSingle()
 
-        return GJUser(
-            userName = user.getValue(Users.USERS.NAME)!!,
-            userId = user.getValue(Users.USERS.USER_ID)!!,
+        return ApiUser(
+            name = user.getValue(Users.USERS.NAME)!!,
+            id = user.getValue(Users.USERS.USER_ID)!!,
             stars = user.getValue(Users.USERS.STARS)!!,
             demons = user.getValue(Users.USERS.DEMONS)!!,
             rank = 0,
@@ -474,5 +477,75 @@ object UsersManager {
                     )
             )
         ).awaitSingle().value1()
+    }
+
+    suspend fun searchUsers(query: String, page: Int, count: Int, application: ApplicationData): ApiSearchUsersResponse {
+        val possibleId = query.toIntOrNull()
+
+        val data = application.dsl.select(
+            Users.USERS.USER_ID,
+            Users.USERS.NAME,
+            Users.USERS.STARS,
+            Users.USERS.DEMONS,
+            Users.USERS.POINTS,
+            Users.USERS.ICON,
+            Users.USERS.COLOR1,
+            Users.USERS.COLOR2,
+            Users.USERS.ICON_TYPE,
+            Users.USERS.COINS,
+            Users.USERS.SPECIAL,
+            Users.USERS.CREATED,
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+        ).from(Users.USERS)
+            .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Users.USERS.NAME.startsWith(query).or(Users.USERS.USER_ID.eq(possibleId)))
+            .orderBy(length(Users.USERS.NAME).asc(), Users.USERS.STARS.desc())
+            .limit(count)
+            .offset(page * count)
+            .map { user ->
+                ApiUser(
+                    name = user.getValue(Users.USERS.NAME)!!,
+                    id = user.getValue(Users.USERS.USER_ID)!!,
+                    stars = user.getValue(Users.USERS.STARS)!!,
+                    demons = user.getValue(Users.USERS.DEMONS)!!,
+                    rank = 0,
+                    deviceId = null,
+                    creatorPoints = user.getValue(Users.USERS.POINTS)!!,
+                    icon = user.getValue(Users.USERS.ICON)!!,
+                    color = user.getValue(Users.USERS.COLOR1)!!,
+                    color2 = user.getValue(Users.USERS.COLOR2)!!,
+                    coins = user.getValue(Users.USERS.COINS)!!,
+                    iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
+                    special = user.getValue(Users.USERS.SPECIAL)!!,
+                    accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                    created = user.getValue(Users.USERS.CREATED)?.toInstant()?.toKotlinInstant(),
+                )
+            }
+
+        val count = application.dsl.selectCount()
+            .from(Users.USERS)
+            .where(Users.USERS.NAME.startsWith(query))
+            .awaitSingle().value1()
+
+        return ApiSearchUsersResponse(data, count)
+    }
+
+    fun getUserGains(userId: Int, application: ApplicationData): List<ApiStatGain> {
+        return application.dsl.select(
+            UserStatGains.USER_STAT_GAINS.STARS, UserStatGains.USER_STAT_GAINS.DEMONS,
+            UserStatGains.USER_STAT_GAINS.COINS, UserStatGains.USER_STAT_GAINS.STARS_MAX,
+            UserStatGains.USER_STAT_GAINS.TIMESTAMP
+        ).from(UserStatGains.USER_STAT_GAINS)
+            .where(UserStatGains.USER_STAT_GAINS.USER_ID.eq(userId))
+            .orderBy(UserStatGains.USER_STAT_GAINS.TIMESTAMP.desc())
+            .map {
+                ApiStatGain(
+                    stars = it.get(UserStatGains.USER_STAT_GAINS.STARS)!!,
+                    demons = it.get(UserStatGains.USER_STAT_GAINS.DEMONS)!!,
+                    coins = it.get(UserStatGains.USER_STAT_GAINS.COINS)!!,
+                    maxStars = it.get(UserStatGains.USER_STAT_GAINS.STARS_MAX)!!,
+                    timestamp = it.get(UserStatGains.USER_STAT_GAINS.TIMESTAMP)!!.toInstant().toKotlinInstant()
+                )
+            }
     }
 }

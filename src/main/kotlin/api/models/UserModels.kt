@@ -1,39 +1,38 @@
 package dev.xyze.lychee.api.models
 
-import dev.xyze.lychee.gd.models.GJUser
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 @Serializable
-data class LeaderboardRow(
+data class ApiUser(
     val name: String,
     val id: Int,
+    val deviceId: String? = null,
     val stars: Int,
     val demons: Int,
-    val rank: Int,
+    val rank: Int = 0,
     val creatorPoints: Int,
     val icon: Int,
     val color: Int,
     val color2: Int,
     val coins: Int,
     val iconType: Int,
-    val glow: Boolean,
+    val special: Int,
     val accountId: Int?,
-) {
-    companion object {
-        fun fromGJUser(user: GJUser) = LeaderboardRow(
-            name = user.userName,
-            id = user.userId,
-            stars = user.stars,
-            demons = user.demons,
-            rank = user.rank,
-            creatorPoints = user.creatorPoints,
-            icon = user.icon,
-            color = user.color,
-            color2 = user.color2,
-            coins = user.coins,
-            iconType = user.iconType,
-            glow = user.special == 2,
-            accountId = user.accountId
-        )
-    }
-}
+    val created: Instant? = null,
+)
+
+@Serializable
+data class ApiSearchUsersResponse(
+    val users: List<ApiUser>,
+    val count: Int,
+)
+
+@Serializable
+data class ApiStatGain(
+    val stars: Int,
+    val demons: Int,
+    val coins: Int,
+    val maxStars: Int,
+    val timestamp: Instant,
+)
