@@ -17,10 +17,6 @@ fun Application.configureAuthentication(
         gjauth("base") {
             applicationData = applicationDataInst
         }
-        gjauth("optional") {
-            applicationData = applicationDataInst
-            optional = true
-        }
         bearer("api") {
             authenticate { tokenChallenge ->
                 AuthManager.checkToken(tokenChallenge.token, applicationDataInst)

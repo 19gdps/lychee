@@ -19,7 +19,6 @@ data class GJAccountPrincipal(val accountId: Int, val permissions: Int)
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
     private var applicationData = config.applicationData!!
-    private var optional = config.optional ?: false
 
     override suspend fun onAuthenticate(context: AuthenticationContext) {
         val call = context.call
@@ -94,18 +93,15 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
         }
 
         context.challenge("GJAuth", cause) { challenge, cCall ->
-            if (!this.optional) {
-                cCall.respond("-1")
-                if (!challenge.completed) {
-                    challenge.complete()
-                }
+            cCall.respond("-1")
+            if (!challenge.completed) {
+                challenge.complete()
             }
         }
     }
 
     class Config internal constructor(name: String?) : AuthenticationProvider.Config(name) {
         var applicationData: ApplicationData? = null
-        var optional: Boolean? = null
 
         internal fun build() = GJAuthenticationProvider(this)
     }

@@ -356,7 +356,7 @@ fun Application.configureLevels(applicationData: ApplicationData) {
                 call.respondText(deleteLevel(call, applicationData))
             }
         }
-        authenticate("optional") {
+        authenticate("base", optional = true) {
             post("/getGJLevels19.php") {
                 call.respondText(searchLevels(call, applicationData))
             }
