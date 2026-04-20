@@ -124,10 +124,12 @@ class RateCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId,
-            stars,
-            difficultyType,
-            rating,
-            application = applicationData
+            ActionsManager.LevelRateData(
+                stars,
+                difficultyType.name,
+                rating
+            ),
+            applicationData
         )
 
         if ((originalRating.stars == 0 || stars == 0) && originalRating.stars != stars) {
@@ -222,7 +224,8 @@ suspend fun updateLevelRating(userInfo: CommandUserInfo, applicationData: Applic
             userId = userInfo.userId,
             ip = userInfo.ip
         ),
-        userInfo.levelId, null,null, targetRating,
+        userInfo.levelId,
+        ActionsManager.LevelRateData(rating = targetRating),
         application = applicationData
     )
 }
@@ -333,7 +336,10 @@ class NoPointsCommand : BaseCommand() {
                 userId = userInfo.userId,
                 ip = userInfo.ip
             ),
-            userInfo.levelId, null,null, null, true,
+            userInfo.levelId,
+            ActionsManager.LevelRateData(
+                disableHostPoints = true,
+            ),
             applicationData
         )
         LevelActionsManager.createGenericUpdateWebhook(
@@ -365,7 +371,10 @@ class GivePointsCommand : BaseCommand() {
                 userId = userInfo.userId,
                 ip = userInfo.ip
             ),
-            userInfo.levelId, null,null, null, false,
+            userInfo.levelId,
+            ActionsManager.LevelRateData(
+                disableHostPoints = false,
+            ),
             applicationData
         )
         LevelActionsManager.createGenericUpdateWebhook(

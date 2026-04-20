@@ -103,10 +103,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                     it.literal.equals(body.type, true)
                 } ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
-                val clientIp = withContext(Dispatchers.IO) {
-                    InetAddress.getByName(call.request.origin.remoteAddress)
-                }
-
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 val details = AccountsManager.getAccountDetails(account.accountId, database)
 
                 UsersManager.createBan(userId, type, body.reason, database)

@@ -175,4 +175,24 @@ object SongsManager {
 
         return ApiSongSearchResponse(data, total)
     }
+
+    suspend fun editSong(songId: Int, name: String?, author: String?, download: String?, application: ApplicationData): Triple<String, String, String> {
+        val originalDetails = application.dsl.select(
+            Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME, Songs.SONGS.DOWNLOAD
+        )
+            .where(Songs.SONGS.SONG_ID.eq(songId))
+            .awaitSingle()
+
+        val originalTitle = originalDetails.value1()!!
+        val originalAuthor = originalDetails.value2()!!
+        val originalDownload = originalDetails.value3()!!
+
+        application.dsl.update(Songs.SONGS)
+            .set(Songs.SONGS.TITLE, name ?: originalTitle)
+            .set(Songs.SONGS.ARTIST_NAME, author ?: originalAuthor)
+            .set(Songs.SONGS.DOWNLOAD, download ?: originalDownload)
+            .awaitSingle()
+
+        return Triple(originalTitle, originalAuthor, originalDownload)
+    }
 }

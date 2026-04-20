@@ -1,12 +1,33 @@
 package dev.xyze.lychee.api.routes
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
+import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.ApiUnauthorizedError
+import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.SongsManager
+import dev.xyze.lychee.plugins.GJAccountPrincipal
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.routing
+import kotlinx.serialization.Serializable
+import java.net.InetAddress
+
+@Serializable
+data class EditSongData(
+    val name: String? = null,
+    val author: String? = null,
+    val download: String? = null
+)
 
 fun Application.configureApiSongs(applicationData: ApplicationData) {
     routing {
@@ -22,6 +43,42 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                     applicationData
                 )
             ))
+        }
+
+        authenticate("api") {
+            patch("/v2/songs/{id}") {
+                val params = call.receive<EditSongData>()
+
+                val songId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@patch call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@patch call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 1) {
+                    return@patch call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                val (title, author, download) = SongsManager.editSong(songId, params.name, params.author, params.download, applicationData)
+                val originalData = ActionsManager.SongEditData(
+                    title, author, download
+                )
+                val newData = ActionsManager.SongEditData(
+                    params.name, params.author, params.download
+                )
+
+                ActionsManager.insertSongEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    ), songId, originalData, newData,
+                    applicationData
+                )
+
+                call.respond(HttpStatusCode.NoContent)
+            }
         }
     }
 }

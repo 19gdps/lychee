@@ -22,9 +22,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -56,7 +58,7 @@ object ActionsManager {
         val ip: InetAddress? = null,
     )
 
-    private suspend fun insertActionGeneric(dsl: DSLContext, user: ActionsUserIdentifier, type: ActionTypes, id: Int, value1: JsonObject? = null, value2: JsonObject? = null) {
+    private suspend fun insertActionGeneric(dsl: DSLContext, user: ActionsUserIdentifier, type: ActionTypes, id: Int, value1: JsonElement? = null, value2: JsonElement? = null) {
         val inet = Inet.inet(user.ip)
         dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
@@ -123,13 +125,16 @@ object ActionsManager {
         )
     }
 
-    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, stars: Int? = null, difficulty: DifficultyType? = null, rating: Int? = null, hostPoints: Boolean? = null, application: ApplicationData) {
-        val actionsData = buildJsonObject {
-            if (stars != null) put("stars", stars)
-            if (difficulty != null) put("difficulty", difficulty.description)
-            if (rating != null) put("rating", rating)
-            if (hostPoints != null) put("disable_points", hostPoints)
-        }
+    @Serializable
+    data class LevelRateData(
+        val stars: Int? = null,
+        val difficulty: String? = null,
+        val rating: Int? = null,
+        val disableHostPoints: Boolean? = null,
+    )
+
+    suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, data: LevelRateData, application: ApplicationData) {
+        val actionsData = Json.encodeToJsonElement(data)
 
         this.insertActionGeneric(
             application.dsl, user,
@@ -160,71 +165,56 @@ object ActionsManager {
         )
     }
 
-    private suspend fun insertLevelEdit(user: ActionsUserIdentifier, levelId: Int, dataPre: JsonObject, dataPost: JsonObject, application: ApplicationData) {
+    @Serializable
+    data class LevelEditData(
+        val author: Int? = null,
+        val name: String? = null,
+        val password: Int? = null,
+        val songId: Int? = null,
+        val description: String? = null,
+    )
+
+    suspend fun insertLevelEdit(user: ActionsUserIdentifier, levelId: Int, dataPre: LevelEditData, dataPost: LevelEditData, application: ApplicationData) {
         this.insertActionGeneric(
             application.dsl, user,
             ActionTypes.LEVEL_EDIT,
             levelId,
-            dataPre, dataPost
+            Json.encodeToJsonElement(dataPre),
+            Json.encodeToJsonElement(dataPost)
         )
     }
 
     suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("author", originalUser)
-        }
-
-        val actionsPostData = buildJsonObject {
-            put("author", targetUser)
-        }
+        val actionsPreData = LevelEditData(author = originalUser)
+        val actionsPostData = LevelEditData(author = targetUser)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
     }
 
     suspend fun insertLevelRename(user: ActionsUserIdentifier, levelId: Int, originalName: String, newName: String, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("name", originalName)
-        }
-
-        val actionsPostData = buildJsonObject {
-            put("name", newName)
-        }
+        val actionsPreData = LevelEditData(name = originalName)
+        val actionsPostData = LevelEditData(name = newName)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
     }
 
     suspend fun insertLevelPasswordChange(user: ActionsUserIdentifier, levelId: Int, originalPass: Int, newPass: Int, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("password", originalPass)
-        }
-
-        val actionsPostData = buildJsonObject {
-            put("password", newPass)
-        }
+        val actionsPreData = LevelEditData(password = originalPass)
+        val actionsPostData = LevelEditData(password = newPass)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
     }
 
     suspend fun insertLevelSongChange(user: ActionsUserIdentifier, levelId: Int, originalSong: Int, newSong: Int, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("song_id", originalSong)
-        }
-
-        val actionsPostData = buildJsonObject {
-            put("song_id", newSong)
-        }
+        val actionsPreData = LevelEditData(songId = originalSong)
+        val actionsPostData = LevelEditData(songId = newSong)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
     }
 
     suspend fun insertLevelDescriptionChange(user: ActionsUserIdentifier, levelId: Int, original: String, new: String, application: ApplicationData) {
-        val actionsPreData = buildJsonObject {
-            put("description", original)
-        }
-
-        val actionsPostData = buildJsonObject {
-            put("description", new)
-        }
+        val actionsPreData = LevelEditData(description = original)
+        val actionsPostData = LevelEditData(description = new)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData, application)
     }
@@ -265,6 +255,22 @@ object ActionsManager {
             ActionTypes.REMOVE_BAN,
             userId,
             actionsData
+        )
+    }
+
+    @Serializable
+    data class SongEditData(
+        val name: String? = null,
+        val author: String? = null,
+        val download: String? = null,
+    )
+    suspend fun insertSongEdit(user: ActionsUserIdentifier, songId: Int, dataPre: SongEditData, dataPost: SongEditData, application: ApplicationData) {
+        this.insertActionGeneric(
+            application.dsl, user,
+            ActionTypes.SONG_EDIT,
+            songId,
+            Json.encodeToJsonElement(dataPre),
+            Json.encodeToJsonElement(dataPost)
         )
     }
 
