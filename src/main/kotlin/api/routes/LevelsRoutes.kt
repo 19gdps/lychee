@@ -40,7 +40,9 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
         }
         get("/v2/levels/shared_points") {
             call.respond(SuccessResponse(LevelPointsManager.getSharedPoints(applicationData)))
-
+        }
+        get("/v2/packs") {
+            call.respond(SuccessResponse(LevelsManager.getAllMapPacks(applicationData)))
         }
         authenticate("api", optional = true) {
             get("/v2/levels") {

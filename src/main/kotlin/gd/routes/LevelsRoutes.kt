@@ -11,6 +11,7 @@ import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJLevel
+import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
@@ -228,10 +229,14 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
     else LevelsManager.getMapPacks(page, applicationData)
 
     val packString = response.packs.joinToString("|") { pack ->
-        encodeToGJFormat(pack, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
+        val gjPack = GJMapPack.fromApiPack(pack)
+        encodeToGJFormat(gjPack, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
     }
 
-    val pageString = "${response.count}:${response.offset}:${response.packs.size}"
+    val total = 10
+    val offset = page * total
+
+    val pageString = "${response.count}:$offset:${response.packs.size}"
 
     return "$packString#$pageString"
 }

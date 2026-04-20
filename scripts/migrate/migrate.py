@@ -1083,6 +1083,10 @@ def translate_shares(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConn
     copy_share_data(pconn, shares)
     return translated_shares
 
+def translate_color_string(s):
+    r, g, b = [int(x) for x in s.split(",")]
+    return (r << 16) | (g << 8) | b
+
 def map_pack(pack):
     """
     ID -> pack_id
@@ -1094,14 +1098,15 @@ def map_pack(pack):
     rgbcolors -> pack_text_color
     colors2 -> pack_bar_color if colors2 != 'none' else rgbcolors
     """
+    colors1 = pack["rgbcolors"]
     colors2 = pack["colors2"]
     if colors2 == "none" or colors2 == "":
-        colors2 = pack["rgbcolors"]
+        colors2 = colors1
 
     return (
         pack["ID"], pack["name"], pack["levels"],
         pack["stars"], pack["coins"], pack["difficulty"],
-        pack["rgbcolors"], colors2
+        translate_color_string(colors1), translate_color_string(colors2)
     )
 
 def copy_pack_data(pconn: psycopg.Connection, packs):

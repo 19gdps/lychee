@@ -69,3 +69,21 @@ data class ApiSearchLevelsResponse(
     val levels: List<ApiLevel>,
     val total: Int,
 )
+
+@Serializable
+data class ApiMapPacksResponse(
+    val packs: List<ApiMapPack>,
+    val count: Int,
+)
+
+@Serializable
+data class ApiMapPack(
+    val packId: Int,
+    val packName: String,
+    val levels: List<Int>,
+    val stars: Int,
+    val coins: Int,
+    val difficulty: Int,
+    val textColor: Int,
+    val barColor: Int,
+)

@@ -3,10 +3,11 @@ package dev.xyze.lychee.managers
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiLevel
 import dev.xyze.lychee.api.models.ApiLevelUser
+import dev.xyze.lychee.api.models.ApiMapPack
+import dev.xyze.lychee.api.models.ApiMapPacksResponse
 import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
 import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.LevelRevision
-import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.utils.commands.BaseCommand
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.Dispatchers
@@ -590,18 +591,13 @@ object LevelsManager {
         return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 
-    data class MapPacksResponse(
-        val packs: List<GJMapPack>,
-        val offset: Int,
-        val count: Int,
-    )
-
-    fun getAllMapPacks(application: ApplicationData): MapPacksResponse {
+    fun getAllMapPacks(application: ApplicationData): ApiMapPacksResponse {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS).map {
-            GJMapPack(
+            ApiMapPack(
                 packId = it.packId!!,
                 packName = it.name,
-                levels = it.levels,
+                levels = it.levels
+                    .split(",").mapNotNull { it.trim().toIntOrNull() },
                 stars = it.stars,
                 coins = it.coins,
                 difficulty = it.difficulty,
@@ -610,23 +606,23 @@ object LevelsManager {
             )
         }
 
-        return MapPacksResponse(
+        return ApiMapPacksResponse(
             packs = packRecords,
-            offset = 0,
             count = packRecords.size
         )
     }
 
-    suspend fun getMapPacks(page: Int, application: ApplicationData): MapPacksResponse {
+    suspend fun getMapPacks(page: Int, application: ApplicationData): ApiMapPacksResponse {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
                 .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
                 .offset(page * 10)
                 .limit(10)
                 .map {
-                    GJMapPack(
+                    ApiMapPack(
                         packId = it.packId!!,
                         packName = it.name,
-                        levels = it.levels,
+                        levels = it.levels
+                            .split(",").mapNotNull { it.trim().toIntOrNull() },
                         stars = it.stars,
                         coins = it.coins,
                         difficulty = it.difficulty,
@@ -639,7 +635,7 @@ object LevelsManager {
             .from(MapPacks.MAP_PACKS)
             .awaitSingle().value1()
 
-        return MapPacksResponse(packRecords, page * 10, packCount)
+        return ApiMapPacksResponse(packRecords, packCount)
     }
 
     suspend fun checkLevelExists(levelId: Int, application: ApplicationData): Boolean {

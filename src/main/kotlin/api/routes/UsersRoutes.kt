@@ -13,7 +13,7 @@ import io.ktor.server.routing.routing
 
 fun Application.configureApiUsers(database: ApplicationData) {
     routing {
-        get("/v2/users") {
+        get("/v2/users/top") {
             val type = call.request.queryParameters["type"] ?: "stars"
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
 

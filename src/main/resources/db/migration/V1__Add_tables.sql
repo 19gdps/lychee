@@ -217,8 +217,8 @@ CREATE TABLE map_packs (
     stars INTEGER NOT NULL,
     coins INTEGER NOT NULL,
     difficulty INTEGER NOT NULL,
-    text_color TEXT NOT NULL,
-    bar_color TEXT NOT NULL,
+    text_color INTEGER NOT NULL,
+    bar_color INTEGER NOT NULL,
     added TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
