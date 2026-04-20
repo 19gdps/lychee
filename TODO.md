@@ -12,9 +12,7 @@
     - [ ] Forgot password
     - [ ] Active devices
   - Levels
-    - [ ] Epic levels
     - [ ] Level reupload
-    - [ ] Unlisted levels
     - [ ] Map packs
     - [ ] Reported levels
     - [ ] Level comments

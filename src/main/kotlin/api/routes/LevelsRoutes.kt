@@ -6,6 +6,7 @@ import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.managers.LevelsManager
@@ -41,43 +42,53 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
             call.respond(SuccessResponse(LevelPointsManager.getSharedPoints(applicationData)))
 
         }
-        get("/v2/levels") {
-            val type = LevelsManager.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
-                ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
-            val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
-            val query = call.queryParameters["query"] ?: ""
-            val noPoints = call.queryParameters["no_points"].toBoolean()
-            val diffs = call.queryParameters.getAll("diff")?.mapNotNull { it.toIntOrNull() }
-            val lens = call.queryParameters.getAll("length")?.mapNotNull { it.toIntOrNull() }
+        authenticate("api", optional = true) {
+            get("/v2/levels") {
+                val account = call.principal<GJAccountPrincipal>()
+                val userId = if (account != null)
+                        AccountsManager.userForAccount(account.accountId, applicationData)
+                    else null
 
-            val levels = LevelsManager.searchLevels(
-                LevelsManager.SearchLevelData(
-                    query = query,
-                    type = type,
-                    diff = diffs,
-                    len = lens,
-                    page = page,
-                    total = 10,
-                    uncompleted = false,
-                    featured = false,
-                    epic = false,
-                    original = false,
-                    twoPlayer = false,
-                    gameVersion = 19,
-                    noStar = false,
-                    star = false,
-                    audioTrack = null,
-                    customSong = false,
-                    completedLevels = null,
-                    noCreatorPoints = noPoints,
-                    currentUser = null
-                ),
-                applicationData
-            )
+                val type = LevelsManager.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
+                    ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+                val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+                val query = call.queryParameters["query"] ?: ""
+                val noPoints = call.queryParameters["no_points"].toBoolean()
+                val epic = call.queryParameters["epic"].toBoolean()
+                val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
 
-            call.respond(SuccessResponse(levels))
+                val diffs = call.queryParameters.getAll("diff")?.mapNotNull { it.toIntOrNull() }
+                val lens = call.queryParameters.getAll("length")?.mapNotNull { it.toIntOrNull() }
+
+                val levels = LevelsManager.searchLevels(
+                    LevelsManager.SearchLevelData(
+                        query = query,
+                        type = type,
+                        diff = diffs,
+                        len = lens,
+                        page = page,
+                        total = 10,
+                        uncompleted = false,
+                        featured = false,
+                        epic = epic,
+                        original = false,
+                        twoPlayer = false,
+                        gameVersion = 19,
+                        noStar = false,
+                        star = false,
+                        audioTrack = null,
+                        customSong = false,
+                        completedLevels = null,
+                        noCreatorPoints = noPoints,
+                        currentUser = userId,
+                        count = count,
+                    ),
+                    applicationData
+                )
+
+                call.respond(SuccessResponse(levels))
+            }
         }
-
         authenticate("cron") {
             post("/v2/cron/delete-old-levels") {
                 application.launch {

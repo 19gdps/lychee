@@ -194,12 +194,14 @@ object LevelsManager {
 
         val noCreatorPoints: Boolean = false,
         val currentUser: Int? = null,
+        val count: Int = 10,
     )
 
     enum class SearchLevelType {
         SEARCH_STRING, MOST_DOWNLOADED, MOST_LIKED,
         TRENDING, RECENT, USER_LEVELS, FEATURED, MAGIC, MAP_PACK,
-        AWARDED, FOLLOWED, FRIENDS, SUPER, REPORTED, LIST, SENT;
+        AWARDED, FOLLOWED, FRIENDS, SUPER, REPORTED, LIST, SENT,
+        SELF_UNLISTED;
 
         companion object {
             fun fromInt(type: Int) = when (type) {
@@ -336,6 +338,19 @@ object LevelsManager {
             }
         }
 
+        if (params.type == SearchLevelType.SELF_UNLISTED) {
+            if (params.currentUser != null) {
+                query.addConditions(
+                    Levels.LEVELS.UNLISTED.eq(true)
+                        .and(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+                )
+            } else {
+                query.addConditions(DSL.falseCondition())
+            }
+
+            handleUnlisted = true
+        }
+
         if (!handleUnlisted) {
             // bypass unlisted if it's your own level
             if (params.currentUser != null) {
@@ -419,7 +434,7 @@ object LevelsManager {
                     Accounts.ACCOUNTS.USER_ID))
             query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
 
-            val total = 10 // gd is weird with this value, fix to 10 levels
+            val total = params.count // gd is weird with this value, fix to 10 levels
             val offset = params.page * total
 
             when (params.type) {
