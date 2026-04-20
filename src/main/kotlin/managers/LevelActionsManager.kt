@@ -1,6 +1,10 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiReport
+import dev.xyze.lychee.api.models.ApiReportsResponse
+import dev.xyze.lychee.api.models.ApiSend
+import dev.xyze.lychee.api.models.ApiSendsResponse
 import dev.xyze.lychee.utils.webhook.ActionType
 import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.LengthType
@@ -23,6 +27,7 @@ import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
+import kotlin.time.toKotlinInstant
 
 object LevelActionsManager {
     private suspend fun hasActionForType(
@@ -376,5 +381,65 @@ object LevelActionsManager {
             reason = reason,
             application = application
         )
+    }
+
+    suspend fun getSends(page: Int, count: Int, application: ApplicationData): ApiSendsResponse {
+        val data = application.dsl.select(
+            LevelSends.LEVEL_SENDS.TIMESTAMP,
+            LevelSends.LEVEL_SENDS.ACCOUNT_ID,
+            LevelSends.LEVEL_SENDS.LEVEL_ID,
+            LevelSends.LEVEL_SENDS.DIFFICULTY,
+            LevelSends.LEVEL_SENDS.DEMON,
+            LevelSends.LEVEL_SENDS.AUTO,
+            LevelSends.LEVEL_SENDS.STARS,
+            LevelSends.LEVEL_SENDS.RATING,
+            LevelSends.LEVEL_SENDS.REASON,
+            Accounts.ACCOUNTS.NAME
+        ).from(LevelSends.LEVEL_SENDS)
+            .join(Accounts.ACCOUNTS)
+            .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(LevelSends.LEVEL_SENDS.ACCOUNT_ID))
+            .limit(count)
+            .offset(page * count)
+            .map {
+                ApiSend(
+                    time = it.get(LevelSends.LEVEL_SENDS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
+                    byAccount = it.get(LevelSends.LEVEL_SENDS.ACCOUNT_ID)!!,
+                    byUsername = it.get(Accounts.ACCOUNTS.NAME)!!,
+                    level = it.get(LevelSends.LEVEL_SENDS.LEVEL_ID)!!,
+                    difficulty = it.get(LevelSends.LEVEL_SENDS.DIFFICULTY)!!,
+                    demon = it.get(LevelSends.LEVEL_SENDS.DEMON)!!,
+                    auto = it.get(LevelSends.LEVEL_SENDS.AUTO)!!,
+                    stars = it.get(LevelSends.LEVEL_SENDS.STARS)!!,
+                    rating = it.get(LevelSends.LEVEL_SENDS.RATING)!!,
+                    reason = it.get(LevelSends.LEVEL_SENDS.REASON)
+                )
+            }
+
+        val count = application.dsl.selectCount()
+            .from(LevelSends.LEVEL_SENDS)
+            .awaitSingle().value1()
+
+        return ApiSendsResponse(data, count)
+    }
+
+    suspend fun getMostReported(page: Int, count: Int, application: ApplicationData): ApiReportsResponse {
+        val data = application.dsl.select(
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, DSL.count()
+        ).from(LevelActions.LEVEL_ACTIONS)
+            .where(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.REPORT))
+            .groupBy(LevelActions.LEVEL_ACTIONS.LEVEL_ID)
+            .orderBy(DSL.count().desc())
+            .limit(count)
+            .offset(page * count)
+            .map {
+                ApiReport(it.value1()!!, it.value2()!!)
+            }
+
+        val count = application.dsl.select(DSL.count(LevelActions.LEVEL_ACTIONS.LEVEL_ID))
+            .from(LevelActions.LEVEL_ACTIONS)
+            .where(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.REPORT))
+            .awaitSingle().value1()
+
+        return ApiReportsResponse(data, count)
     }
 }

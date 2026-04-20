@@ -87,3 +87,35 @@ data class ApiMapPack(
     val textColor: Int,
     val barColor: Int,
 )
+
+@Serializable
+data class ApiSend(
+    val time: Instant,
+    val byAccount: Int,
+    val byUsername: String,
+    val level: Int,
+    val difficulty: Int,
+    val demon: Boolean,
+    val auto: Boolean,
+    val stars: Int,
+    val rating: Int,
+    val reason: String?,
+)
+
+@Serializable
+data class ApiSendsResponse(
+    val sends: List<ApiSend>,
+    val count: Int,
+)
+
+@Serializable
+data class ApiReport(
+    val level: Int,
+    val reported: Int,
+)
+
+@Serializable
+data class ApiReportsResponse(
+    val sends: List<ApiReport>,
+    val count: Int,
+)

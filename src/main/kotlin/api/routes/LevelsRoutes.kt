@@ -7,6 +7,7 @@ import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.AccountsManager
+import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.managers.LevelsManager
@@ -38,11 +39,20 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId, applicationData)))
             }
         }
-        get("/v2/levels/shared_points") {
+        get("/v2/levels/shared-points") {
             call.respond(SuccessResponse(LevelPointsManager.getSharedPoints(applicationData)))
         }
-        get("/v2/packs") {
-            call.respond(SuccessResponse(LevelsManager.getAllMapPacks(applicationData)))
+        get("/v2/levels/sends") {
+            val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+
+            call.respond(SuccessResponse(LevelActionsManager.getSends(page, count, applicationData)))
+        }
+        get("/v2/levels/most-reported") {
+            val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+
+            call.respond(SuccessResponse(LevelActionsManager.getMostReported(page, count, applicationData)))
         }
         authenticate("api", optional = true) {
             get("/v2/levels") {
@@ -90,6 +100,9 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
 
                 call.respond(SuccessResponse(levels))
             }
+        }
+        get("/v2/packs") {
+            call.respond(SuccessResponse(LevelsManager.getAllMapPacks(applicationData)))
         }
         authenticate("cron") {
             post("/v2/cron/delete-old-levels") {
