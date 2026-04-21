@@ -181,23 +181,24 @@ object LevelsManager {
     }
 
     data class SearchLevelData(
-        val query: String,
-        val type: SearchLevelType,
-        val diff: List<Int>?,
-        val len: List<Int>?,
-        val page: Int,
-        val total: Int,
-        val uncompleted: Boolean,
-        val featured: Boolean,
-        val epic: Boolean,
-        val original: Boolean,
-        val twoPlayer: Boolean,
-        val gameVersion: Int,
-        val noStar: Boolean,
-        val star: Boolean,
-        val audioTrack: Int?,
-        val customSong: Boolean,
-        val completedLevels: List<Int>?,
+        val query: String = "",
+        val type: SearchLevelType = SearchLevelType.SEARCH_STRING,
+        val diff: List<Int>? = null,
+        val len: List<Int>? = null,
+        val page: Int = 0,
+        val total: Int = 10,
+        val uncompleted: Boolean = false,
+        val onlyCompleted: Boolean = false,
+        val featured: Boolean = false,
+        val epic: Boolean = false,
+        val original: Boolean = false,
+        val twoPlayer: Boolean = false,
+        val gameVersion: Int = 19,
+        val noStar: Boolean = false,
+        val star: Boolean = false,
+        val audioTrack: Int? = null,
+        val customSong: Boolean = false,
+        val completedLevels: List<Int>? = null,
 
         val noCreatorPoints: Boolean = false,
         val currentUser: Int? = null,
@@ -384,8 +385,15 @@ object LevelsManager {
             query.addConditions(Levels.LEVELS.STARS.notEqual(0))
         }
 
-        if (params.uncompleted && params.completedLevels != null) {
+        if (params.uncompleted && !params.completedLevels.isNullOrEmpty()) {
             query.addConditions(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
+        } else if (params.onlyCompleted) {
+            if (params.completedLevels.isNullOrEmpty()) {
+                // we can't search for anything if we have no levels
+                query.addConditions(DSL.falseCondition())
+            } else {
+                query.addConditions(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
+            }
         }
 
         if (!params.len.isNullOrEmpty()) {

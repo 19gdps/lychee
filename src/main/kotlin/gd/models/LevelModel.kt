@@ -3,14 +3,21 @@ package dev.xyze.lychee.gd.models
 import dev.xyze.lychee.api.models.ApiLevel
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.GJXor
+import dev.xyze.lychee.gd.xorCipher
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.io.encoding.Base64
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 
-private fun formatDate(time: Instant): String {
-	val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
-		.withZone(ZoneId.of("UTC"))
+private fun formatDate(time: Instant, forwardsCompat: Boolean = false): String {
+	val fmt = if (forwardsCompat)
+		DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")
+			.withZone(ZoneId.of("UTC"))
+	else
+		DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
+			.withZone(ZoneId.of("UTC"))
 
 	return fmt.format(time.toJavaInstant())
 }
@@ -47,7 +54,7 @@ data class GJLevel(
 	@GJIndex(25)
 	val auto: Boolean,
 	val replay: String?,
-	val password: Int,
+	val password: String,
 	val uploadDate: String?,
 	val updateDate: String?,
 	val originalId: Int,
@@ -64,7 +71,7 @@ data class GJLevel(
 	val objects: Int,
 ) {
 	companion object {
-		fun fromApiLevel(level: ApiLevel): GJLevel {
+		fun fromApiLevel(level: ApiLevel, forwardsCompat: Boolean = false): GJLevel {
 			val baseRating = level.rating
 			val chosenDifficulty = level.difficulty
 			val epic = if (baseRating >= 2) 1 else 0
@@ -76,10 +83,18 @@ data class GJLevel(
 			val downloads = if (USE_ACHIEVEMENT_VALS) level.downloads + 300
 				else level.downloads
 
+			val password = if (forwardsCompat)
+				xorCipher(level.password.toString(), GJXor.PASSWORD)
+			else
+				level.password.toString()
+
 			return GJLevel(
                 id = level.id,
                 name = level.name,
-                description = level.description,
+                description = if (forwardsCompat)
+					Base64.UrlSafe.encode(level.description.encodeToByteArray())
+				else
+					level.description,
                 levelData = level.levelData,
                 version = level.version,
                 authorId = level.author.id,
@@ -95,9 +110,9 @@ data class GJLevel(
                 featureScore = featureScore,
                 auto = level.auto,
                 replay = level.replay,
-                password = level.password,
-                uploadDate = level.uploadDate?.let { formatDate(it) },
-                updateDate = level.updateDate?.let { formatDate(it) },
+                password = password,
+                uploadDate = level.uploadDate?.let { formatDate(it, forwardsCompat) },
+                updateDate = level.updateDate?.let { formatDate(it, forwardsCompat) },
                 originalId = level.originalId,
                 twoPlayer = level.twoPlayer,
                 songId = level.songId ?: 0,

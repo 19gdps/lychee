@@ -2,6 +2,8 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiDevice
+import dev.xyze.lychee.gd.GJSalt
+import dev.xyze.lychee.gd.gjHashWithSalt
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.impl.DSL.currentOffsetDateTime
@@ -35,15 +37,6 @@ data class TokenAccountPair(
     @OptIn(ExperimentalUuidApi::class) val deviceId: Uuid
 )
 
-private fun generateGJP2(password: String): String {
-    val md = MessageDigest.getInstance("SHA-1")
-    val salted = password + "mI29fmAnxgTs"
-    val bytes = salted.toByteArray(Charsets.UTF_8)
-
-    md.update(bytes, 0, bytes.size)
-    return md.digest().toHexString()
-}
-
 object AuthManager {
     val argon2Encoder: Argon2PasswordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
     val bcryptEncoder = BCryptPasswordEncoder()
@@ -51,7 +44,7 @@ object AuthManager {
     fun encodePassword(password: String): Pair<String, String> {
         val encodedPassword = argon2Encoder.encode(password)!!
 
-        val gjp2 = generateGJP2(password)
+        val gjp2 = gjHashWithSalt(password, GJSalt.GJP2)
         val encodedGJP2 = argon2Encoder.encode(gjp2)!!
 
         return Pair(encodedPassword, encodedGJP2)
@@ -139,7 +132,7 @@ object AuthManager {
     suspend fun upgradeAccountPassword(accountId: Int, password: String, application: ApplicationData) {
         val encodedPassword = argon2Encoder.encode(password)
 
-        val gjp2 = generateGJP2(password)
+        val gjp2 = gjHashWithSalt(password, GJSalt.GJP2)
         val encodedGJP2 = argon2Encoder.encode(gjp2)
 
         application.dsl.update(Accounts.ACCOUNTS)

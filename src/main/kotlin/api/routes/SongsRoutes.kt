@@ -59,8 +59,6 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                     return@patch call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-
                 val (title, author, download) = SongsManager.editSong(songId, params.name, params.author, params.download, applicationData)
                 val originalData = ActionsManager.SongEditData(
                     title, author, download
@@ -69,6 +67,7 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                     params.name, params.author, params.download
                 )
 
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 ActionsManager.insertSongEdit(
                     ActionsManager.ActionsUserIdentifier(
                         accountId = account.accountId,

@@ -8,7 +8,9 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.GJSalt
 import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.gjHashWithSalt
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.gd.models.GJMapPack
@@ -111,7 +113,8 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
 
     val userInfo = call.principal<GJUserPrincipal>()
 
-    val gameVersion = min(assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull()), 19)
+    val realGameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
+    val gameVersion = min(realGameVersion, 19)
 
     val typeParam = assertGJNonNull(formParameters["type"]?.toIntOrNull())
 
@@ -122,6 +125,7 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         page = assertGJNonNull(formParameters["page"]?.toIntOrNull()),
         total = assertGJNonNull(formParameters["total"]?.toIntOrNull()),
+        onlyCompleted = formParameters["onlyCompleted"] == "1",
         uncompleted = formParameters["uncompleted"] == "1",
         featured = formParameters["featured"] == "1",
         epic = formParameters["epic"] == "1",
@@ -145,8 +149,10 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
     val songs = mutableMapOf<Int, GJSong>()
     val users = mutableMapOf<Int, ApiLevelUser>()
 
+    var hashString = ""
+
     for (record in searchResults.levels) {
-        val levelData = GJLevel.fromApiLevel(record)
+        val levelData = GJLevel.fromApiLevel(record, realGameVersion >= 20)
         levels.add(levelData)
 
         if (record.song != null && !songs.contains(levelData.songId)) {
@@ -156,6 +162,11 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         if (!users.contains(levelData.authorId)) {
             users[levelData.authorId] = record.author
         }
+
+        val levelIdString = levelData.id.toString()
+
+        // all 1.9 gdps levels have unverified coins
+        hashString += "${levelIdString.first()}${levelIdString.last()}${levelData.stars}0"
     }
 
     val levelString = levels.joinToString("|") { level ->
@@ -174,7 +185,12 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
 
     val pageString = "${searchResults.total}:$offset:$total"
 
-    return "$levelString#$usersString#$songString#$pageString"
+    if (realGameVersion >= 20) {
+        val hash = gjHashWithSalt(hashString, GJSalt.LEVELS)
+        return "$levelString#$usersString#$songString#$pageString#$hash"
+    } else {
+        return "$levelString#$usersString#$songString#$pageString"
+    }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -217,9 +233,6 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
     }
 
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
-    if (gameVersion != 19) {
-        throw InvalidGJRequestException()
-    }
 
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
     val isVerify = formParameters["isVerify"]?.toIntOrNull() == 1
@@ -228,8 +241,13 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
         LevelsManager.getAllMapPacks(applicationData)
     else LevelsManager.getMapPacks(page, applicationData)
 
+    var hashString = ""
+
     val packString = response.packs.joinToString("|") { pack ->
         val gjPack = GJMapPack.fromApiPack(pack)
+        val packId = pack.packId.toString()
+        hashString += "${packId.first()}${packId.last()}${gjPack.stars}${gjPack.coins}"
+
         encodeToGJFormat(gjPack, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
     }
 
@@ -238,7 +256,12 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
 
     val pageString = "${response.count}:$offset:${response.packs.size}"
 
-    return "$packString#$pageString"
+    if (gameVersion >= 20) {
+        val hash = gjHashWithSalt(hashString, GJSalt.LEVELS)
+        return "$packString#$pageString#$hash"
+    } else {
+        return "$packString#$pageString"
+    }
 }
 
 suspend fun likeItem(call: RoutingCall, applicationData: ApplicationData) {
@@ -365,6 +388,9 @@ fun Application.configureLevels(applicationData: ApplicationData) {
             post("/getGJLevels19.php") {
                 call.respondText(searchLevels(call, applicationData))
             }
+            post("/getGJLevels21.php") {
+                call.respondText(searchLevels(call, applicationData))
+            }
             post("/downloadGJLevel19.php") {
                 call.respondText(downloadLevel(call, applicationData))
             }
@@ -386,6 +412,9 @@ fun Application.configureLevels(applicationData: ApplicationData) {
             }
         }
         post("/getGJMapPacks.php") {
+            call.respondText(listMapPacks(call, applicationData))
+        }
+        post("/getGJMapPacks21.php") {
             call.respondText(listMapPacks(call, applicationData))
         }
     }
