@@ -25,8 +25,8 @@ data class GJMapPack(
 ) {
 	companion object {
 		fun fromApiPack(p: ApiMapPack) = GJMapPack(
-            packId = p.packId,
-            packName = p.packName,
+            packId = p.id,
+            packName = p.name,
             levels = p.levels.joinToString(","),
             stars = p.stars,
             coins = p.coins,

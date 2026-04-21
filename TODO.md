@@ -17,8 +17,6 @@
     - [ ] Auto ban
   - Moderation
     - [ ] Mod actions
-    - [ ] Create map pack
-    - [ ] Edit map pack
     - [ ] Manage comments
   - Administration
     - [ ] Set mod status

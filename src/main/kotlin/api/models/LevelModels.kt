@@ -78,8 +78,8 @@ data class ApiMapPacksResponse(
 
 @Serializable
 data class ApiMapPack(
-    val packId: Int,
-    val packName: String,
+    val id: Int,
+    val name: String,
     val levels: List<Int>,
     val stars: Int,
     val coins: Int,

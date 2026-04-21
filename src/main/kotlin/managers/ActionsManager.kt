@@ -274,6 +274,29 @@ object ActionsManager {
         )
     }
 
+    suspend fun insertPackCreate(user: ActionsUserIdentifier, packId: Int, application: ApplicationData) {
+        this.insertActionGeneric(application.dsl, user, ActionTypes.PACK_CREATE, packId)
+    }
+
+    @Serializable
+    data class MapPackEditData(
+        val name: String? = null,
+        val levels: List<Int>? = null,
+        val stars: Int? = null,
+        val coins: Int? = null,
+        val difficulty: Int? = null,
+        val textColor: Int? = null,
+        val barColor: Int? = null,
+    )
+
+    suspend fun insertPackEdit(user: ActionsUserIdentifier, packId: Int, dataPre: MapPackEditData, dataPost: MapPackEditData, application: ApplicationData) {
+        this.insertActionGeneric(application.dsl, user, ActionTypes.PACK_EDIT,
+            packId,
+            Json.encodeToJsonElement(dataPre),
+            Json.encodeToJsonElement(dataPost)
+        )
+    }
+
     suspend fun updateTaskTime(name: String, application: ApplicationData) {
         val now = OffsetDateTime.now()
         application.dsl.insertInto(Tasks.TASKS,

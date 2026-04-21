@@ -7,6 +7,7 @@ import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.AccountsManager
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
@@ -15,12 +16,28 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.application
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import java.net.InetAddress
+
+@Serializable
+data class CreateMapPackBody(
+    val name: String,
+    val levels: List<Int>,
+    val stars: Int,
+    val coins: Int,
+    val difficulty: Int,
+    val textColor: Int,
+    val barColor: Int
+)
 
 fun Application.configureApiLevels(applicationData: ApplicationData) {
     routing {
@@ -103,6 +120,52 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
         }
         get("/v2/packs") {
             call.respond(SuccessResponse(LevelsManager.getAllMapPacks(applicationData)))
+        }
+        authenticate("api") {
+            post("/v2/packs") {
+                val params = call.receive<CreateMapPackBody>()
+                val account = call.principal<GJAccountPrincipal>()!!
+
+                if (account.permissions < 1) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val packId = LevelsManager.createMapPack(
+                    params.name, params.levels, params.stars,
+                    params.coins, params.difficulty, params.textColor,
+                    params.barColor, applicationData
+                )
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                ActionsManager.insertPackCreate(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    ), packId,
+                    applicationData
+                )
+
+                call.respond(HttpStatusCode.Created)
+            }
+            patch("/v2/packs/{id}") {
+                val packId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@patch call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val params = call.receive<ActionsManager.MapPackEditData>()
+                val account = call.principal<GJAccountPrincipal>()!!
+
+                if (account.permissions < 1) {
+                    return@patch call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val original = LevelsManager.editMapPack(packId, params, applicationData)
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                ActionsManager.insertPackEdit(ActionsManager.ActionsUserIdentifier(
+                    accountId = account.accountId,
+                    ip = clientIp
+                ), packId, original, params, applicationData)
+            }
         }
         authenticate("cron") {
             post("/v2/cron/delete-old-levels") {

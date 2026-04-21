@@ -608,8 +608,8 @@ object LevelsManager {
     fun getAllMapPacks(application: ApplicationData): ApiMapPacksResponse {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS).map {
             ApiMapPack(
-                packId = it.packId!!,
-                packName = it.name,
+                id = it.packId!!,
+                name = it.name,
                 levels = it.levels
                     .split(",").mapNotNull { it.trim().toIntOrNull() },
                 stars = it.stars,
@@ -633,8 +633,8 @@ object LevelsManager {
                 .limit(10)
                 .map {
                     ApiMapPack(
-                        packId = it.packId!!,
-                        packName = it.name,
+                        id = it.packId!!,
+                        name = it.name,
                         levels = it.levels
                             .split(",").mapNotNull { it.trim().toIntOrNull() },
                         stars = it.stars,
@@ -650,6 +650,59 @@ object LevelsManager {
             .awaitSingle().value1()
 
         return ApiMapPacksResponse(packRecords, packCount)
+    }
+
+    suspend fun createMapPack(name: String, levels: List<Int>, stars: Int, coins: Int, difficulty: Int, textColor: Int, barColor: Int, application: ApplicationData): Int {
+        return application.dsl.insertInto(MapPacks.MAP_PACKS,
+            MapPacks.MAP_PACKS.NAME, MapPacks.MAP_PACKS.LEVELS, MapPacks.MAP_PACKS.STARS,
+            MapPacks.MAP_PACKS.COINS, MapPacks.MAP_PACKS.DIFFICULTY, MapPacks.MAP_PACKS.TEXT_COLOR,
+            MapPacks.MAP_PACKS.BAR_COLOR
+        ).values(name, levels.joinToString(","), stars, coins, difficulty, textColor, barColor)
+            .returningResult(MapPacks.MAP_PACKS.PACK_ID)
+            .awaitSingle().value1()!!
+    }
+
+    suspend fun getMapPack(packId: Int, application: ApplicationData): ApiMapPack {
+        val data = application.dsl.selectFrom(MapPacks.MAP_PACKS)
+            .where(MapPacks.MAP_PACKS.PACK_ID.eq(packId))
+            .awaitSingle()
+
+        return ApiMapPack(
+            id = data.packId!!,
+            name = data.name,
+            levels = data.levels
+                .split(",").mapNotNull { it.trim().toIntOrNull() },
+            stars = data.stars,
+            coins = data.coins,
+            difficulty = data.difficulty,
+            textColor = data.textColor,
+            barColor = data.barColor,
+        )
+    }
+
+    suspend fun editMapPack(id: Int, new: ActionsManager.MapPackEditData, application: ApplicationData): ActionsManager.MapPackEditData {
+        val original = getMapPack(id, application)
+
+        application.dsl.update(MapPacks.MAP_PACKS)
+            .set(MapPacks.MAP_PACKS.NAME, new.name ?: original.name)
+            .set(MapPacks.MAP_PACKS.LEVELS, (new.levels ?: original.levels).joinToString(","))
+            .set(MapPacks.MAP_PACKS.STARS, new.stars ?: original.stars)
+            .set(MapPacks.MAP_PACKS.COINS, new.coins ?: original.coins)
+            .set(MapPacks.MAP_PACKS.DIFFICULTY, new.difficulty ?: original.difficulty)
+            .set(MapPacks.MAP_PACKS.TEXT_COLOR, new.textColor ?: original.textColor)
+            .set(MapPacks.MAP_PACKS.BAR_COLOR, new.barColor ?: original.barColor)
+            .where(MapPacks.MAP_PACKS.PACK_ID.eq(id))
+            .awaitSingle()
+
+        return ActionsManager.MapPackEditData(
+            name=original.name,
+            levels=original.levels,
+            stars=original.stars,
+            coins=original.coins,
+            difficulty=original.difficulty,
+            textColor=original.textColor,
+            barColor=original.barColor,
+        )
     }
 
     suspend fun checkLevelExists(levelId: Int, application: ApplicationData): Boolean {

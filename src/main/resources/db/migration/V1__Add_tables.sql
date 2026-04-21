@@ -230,6 +230,8 @@ CREATE TYPE action_types AS ENUM(
     'level_edit',
     'level_publicity',
     'legacy_pack_edit',
+    'pack_create',
+    'pack_edit',
     'level_reupload',
     'level_delete',
     'comment_delete',

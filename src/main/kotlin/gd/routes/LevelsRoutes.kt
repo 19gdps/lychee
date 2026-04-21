@@ -245,7 +245,7 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
 
     val packString = response.packs.joinToString("|") { pack ->
         val gjPack = GJMapPack.fromApiPack(pack)
-        val packId = pack.packId.toString()
+        val packId = pack.id.toString()
         hashString += "${packId.first()}${packId.last()}${gjPack.stars}${gjPack.coins}"
 
         encodeToGJFormat(gjPack, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
