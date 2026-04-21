@@ -423,9 +423,9 @@ object ActionsManager {
         val leaderboardSums = application.dsl.select(
             count().filterWhere(Bans.BANS.TYPE.isNull),
             count().filterWhere(Bans.BANS.TYPE.isNotNull),
-            sum(Users.USERS.STARS).filterWhere(Bans.BANS.TYPE.isNull),
-            sum(Users.USERS.COINS).filterWhere(Bans.BANS.TYPE.isNull),
-            sum(Users.USERS.DEMONS).filterWhere(Bans.BANS.TYPE.isNull),
+            coalesce(sum(Users.USERS.STARS).filterWhere(Bans.BANS.TYPE.isNull), BigDecimal.ZERO),
+            coalesce(sum(Users.USERS.COINS).filterWhere(Bans.BANS.TYPE.isNull), BigDecimal.ZERO),
+            coalesce(sum(Users.USERS.DEMONS).filterWhere(Bans.BANS.TYPE.isNull), BigDecimal.ZERO),
         )
             .from(Users.USERS)
             .leftJoin(Bans.BANS)
@@ -433,7 +433,7 @@ object ActionsManager {
             .awaitSingle()
 
         val totalPoints = application.dsl.select(
-            sum(Users.USERS.POINTS),
+            coalesce(sum(Users.USERS.POINTS), BigDecimal.ZERO),
         )
             .from(Users.USERS)
             .leftJoin(Bans.BANS)
@@ -443,11 +443,11 @@ object ActionsManager {
 
 
         return LeaderboardStats(
-            unbanned = leaderboardSums.get(0) as Int,
-            banned = leaderboardSums.get(1) as Int,
-            starsCollected = (leaderboardSums.get(2) as BigDecimal).toInt(),
-            coinsCollected = (leaderboardSums.get(3) as BigDecimal).toInt(),
-            demonsCompleted = (leaderboardSums.get(4) as BigDecimal).toInt(),
+            unbanned = leaderboardSums.value1(),
+            banned = leaderboardSums.value2(),
+            starsCollected = leaderboardSums.value3().toInt(),
+            coinsCollected = leaderboardSums.value4().toInt(),
+            demonsCompleted = leaderboardSums.value5().toInt(),
             pointsRewarded = totalPoints.toInt()
         )
     }
