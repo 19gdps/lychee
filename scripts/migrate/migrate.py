@@ -700,10 +700,10 @@ def map_level(level, system_acc):
         level["levelInfo"], update_date
     ))
 
-    actions.append((None, level["userID"], 'level_upload', level["levelID"], None))
+    actions.append((None, level["userID"], 'level_upload', level["levelID"], None, update_date))
 
     if level["originalReup"]:
-        actions.append((system_acc, None, 'level_reupload', level["levelID"], level["originalReup"]))
+        actions.append((system_acc, None, 'level_reupload', level["levelID"], level["originalReup"], upload_date))
 
     return levels, actions, level_data
 
@@ -738,7 +738,7 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                     copy.write_row(row)
 
             with curr.copy("""COPY actions
-                (by_account, by_user, type, on_id, value1)
+                (by_account, by_user, type, on_id, value1, timestamp)
             FROM STDIN""") as copy:
                 for row in actions:
                     copy.write_row(row)

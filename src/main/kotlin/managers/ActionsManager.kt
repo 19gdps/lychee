@@ -2,6 +2,9 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.AccountStats
+import dev.xyze.lychee.api.models.ApiAction
+import dev.xyze.lychee.api.models.ApiActionSearchResult
+import dev.xyze.lychee.api.models.ApiActionTopRow
 import dev.xyze.lychee.api.models.ApiStats
 import dev.xyze.lychee.api.models.CommentStats
 import dev.xyze.lychee.api.models.LeaderboardStats
@@ -31,6 +34,8 @@ import kotlinx.serialization.json.put
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.Record
+import org.jooq.SelectQuery
+import org.jooq.impl.DSL
 import org.jooq.impl.DSL.*
 import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.enums.BanTypes
@@ -49,6 +54,7 @@ import java.math.BigDecimal
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.time.toKotlinInstant
 
 object ActionsManager {
     private val client = HttpClient(CIO)
@@ -295,6 +301,87 @@ object ActionsManager {
             Json.encodeToJsonElement(dataPre),
             Json.encodeToJsonElement(dataPost)
         )
+    }
+
+    private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
+        val query = application.dsl.selectQuery()
+        query.addFrom(Actions.ACTIONS)
+
+        if (!count) {
+            query.addSelect(
+                Actions.ACTIONS.TYPE, Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER,
+                Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2, Actions.ACTIONS.TIMESTAMP
+            )
+        } else {
+            query.addSelect(count())
+        }
+
+        if (!types.isNullOrEmpty()) {
+            query.addConditions(Actions.ACTIONS.TYPE.`in`(types))
+        }
+
+        if (!count) {
+            query.addLimit(limit)
+            query.addOffset(limit * page)
+            query.addOrderBy(Actions.ACTIONS.TIMESTAMP.desc())
+        }
+
+        return query
+    }
+
+    suspend fun listActions(count: Int, page: Int, types: List<ActionTypes>? = null, application: ApplicationData): ApiActionSearchResult {
+        val totalCount = buildSearchQuery(count, page, types, true, application)
+            .awaitSingle().get(0, Int::class.java)
+
+        if (totalCount == 0) {
+            return ApiActionSearchResult(emptyList(), 0)
+        }
+
+        val actions = buildSearchQuery(count, page, types, false, application).map { record ->
+            val value1 = record.get(Actions.ACTIONS.VALUE1)?.let {
+                Json.parseToJsonElement(it.toString())
+            }
+
+            val value2 = record.get(Actions.ACTIONS.VALUE2)?.let {
+                Json.parseToJsonElement(it.toString())
+            }
+
+            ApiAction(
+                type = record.get(Actions.ACTIONS.TYPE)!!.literal,
+                accountId = record.get(Actions.ACTIONS.BY_ACCOUNT),
+                userId = record.get(Actions.ACTIONS.BY_USER),
+                timestamp = record.get(Actions.ACTIONS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
+                value1 = value1,
+                value2 = value2,
+            )
+        }
+
+        return ApiActionSearchResult(actions, totalCount)
+    }
+
+    fun getTopActions(application: ApplicationData): List<ApiActionTopRow> {
+        val rateField = count().filterWhere(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_RATE))
+
+        return application.dsl.select(
+            Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.PERMISSION_LEVEL,
+            rateField.`as`("RATE_FIELD"),
+            count()
+        )
+            .from(Actions.ACTIONS)
+            .join(Accounts.ACCOUNTS)
+            .on(Actions.ACTIONS.BY_ACCOUNT.eq(Accounts.ACCOUNTS.ACCOUNT_ID))
+            .groupBy(Accounts.ACCOUNTS.ACCOUNT_ID)
+            .having(rateField.gt(0).or(Accounts.ACCOUNTS.PERMISSION_LEVEL.gt(0)))
+            .orderBy(DSL.field("\"RATE_FIELD\"").desc())
+            .map {
+                ApiActionTopRow(
+                    username = it.value2()!!,
+                    id = it.value1()!!,
+                    permissions = it.value3()!!,
+                    allActions = it.value5(),
+                    rateActions = it.value4()
+                )
+            }
     }
 
     suspend fun updateTaskTime(name: String, application: ApplicationData) {

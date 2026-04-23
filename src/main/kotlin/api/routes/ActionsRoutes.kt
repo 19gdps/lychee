@@ -1,17 +1,54 @@
 package dev.xyze.lychee.api.routes
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiUnauthorizedError
+import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.ShortStatTypes
+import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.ActionsManager
+import dev.xyze.lychee.plugins.GJAccountPrincipal
 import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import org.jooq.lychee.enums.ActionTypes
 import kotlin.time.measureTimedValue
 
 
 fun Application.configureApiActions(applicationData: ApplicationData) {
     routing {
+        authenticate("api") {
+            get("/v2/actions/top") {
+                val account = call.principal<GJAccountPrincipal>()!!
+
+                if (account.permissions < 2) {
+                    return@get call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                call.respond(SuccessResponse(ActionsManager.getTopActions(applicationData)))
+            }
+
+            get("/v2/actions") {
+                val account = call.principal<GJAccountPrincipal>()!!
+
+                if (account.permissions < 2) {
+                    return@get call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val types = call.queryParameters.getAll("type")?.mapNotNull { t ->
+                    ActionTypes.entries.find { it.literal.equals(t, true) }
+                }
+                val count = (call.queryParameters["count"]?.toIntOrNull() ?: 100).coerceIn(1, 250)
+                val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+
+                val actions = ActionsManager.listActions(count, page, types, applicationData)
+
+                call.respond(SuccessResponse(actions))
+            }
+        }
+
         get("/v2/stats") {
             call.respond(ActionsManager.getFullStats(applicationData))
         }

@@ -16,7 +16,6 @@
   - Other
     - [ ] Auto ban
   - Moderation
-    - [ ] Mod actions
     - [ ] Manage comments
   - Administration
     - [ ] Set mod status

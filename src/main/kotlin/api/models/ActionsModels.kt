@@ -1,6 +1,8 @@
 package dev.xyze.lychee.api.models
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlin.time.Instant
 
 @Serializable
 data class LevelRow(val total: Int, val unrated: Int, val rated: Int, val featured: Int, val epic: Int)
@@ -60,4 +62,29 @@ data class ApiStats(
     val account: AccountStats,
     val comment: CommentStats,
     val leaderboard: LeaderboardStats,
+)
+
+@Serializable
+data class ApiAction(
+    val type: String,
+    val accountId: Int?,
+    val userId: Int?,
+    val timestamp: Instant,
+    val value1: JsonElement? = null,
+    val value2: JsonElement? = null,
+)
+
+@Serializable
+data class ApiActionSearchResult(
+    val actions: List<ApiAction>,
+    val total: Int,
+)
+
+@Serializable
+data class ApiActionTopRow(
+    val username: String,
+    val id: Int,
+    val permissions: Int,
+    val allActions: Int,
+    val rateActions: Int,
 )
