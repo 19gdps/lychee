@@ -37,6 +37,16 @@ data class TokenAccountPair(
     @OptIn(ExperimentalUuidApi::class) val deviceId: Uuid
 )
 
+fun generateRandomGDPassword(): String {
+    val dictionary = ('a' .. 'z') + ('A' .. 'Z') + ('0' .. '9') + "-_ "
+    val length = 19
+    return buildString(length) {
+        repeat(19) {
+            append(dictionary.random())
+        }
+    }
+}
+
 object AuthManager {
     val argon2Encoder: Argon2PasswordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
     val bcryptEncoder = BCryptPasswordEncoder()
@@ -84,6 +94,30 @@ object AuthManager {
         return AccountLoginResult.Success(account)
     }
 
+    suspend fun checkGJP2Limited(ip: InetAddress, userName: String, password: String, application: ApplicationData): AccountLoginResult {
+        if (this.recentAttemptCount(ip, userName, application) >= 5) {
+            return AccountLoginResult.Limited
+        }
+
+        val accountId = application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.NAME.eq(userName))
+            .awaitSingle().value1()
+        if (accountId == null) {
+            this.insertLoginAttempt(ip, userName, false, application)
+            return AccountLoginResult.Failed
+        }
+
+        val account = this.checkGJP2(accountId, password, application)
+        if (account == null) {
+            this.insertLoginAttempt(ip, userName, false, application)
+            return AccountLoginResult.Failed
+        }
+
+        this.insertLoginAttempt(ip, userName, true, application)
+        return AccountLoginResult.Success(account)
+    }
+
     suspend fun insertLoginAttempt(ip: InetAddress, userName: String, successful: Boolean, application: ApplicationData) {
         val inet = Inet.inet(ip)
 
@@ -101,6 +135,7 @@ object AuthManager {
             .where(AuthAttempts.AUTH_ATTEMPTS.IP.eq(inet)
                 .or(AuthAttempts.AUTH_ATTEMPTS.USERNAME.eq(userName)))
             .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.greaterThan(targetTime))
+            .and(AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL.eq(false))
             .awaitSingle().value1()
     }
 
@@ -284,5 +319,18 @@ object AuthManager {
             .doUpdate()
             .set(Sessions.SESSIONS.CREATION, currentOffsetDateTime())
             .awaitSingle()
+    }
+
+    suspend fun assignGJP2Token(accountId: Int, application: ApplicationData): String {
+        val newPassword = generateRandomGDPassword()
+        val gjp2 = gjHashWithSalt(newPassword, GJSalt.GJP2)
+
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.LEGACY_TOKEN, newPassword)
+            .set(Accounts.ACCOUNTS.LEGACY_GJP2, gjp2)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        return newPassword
     }
 }

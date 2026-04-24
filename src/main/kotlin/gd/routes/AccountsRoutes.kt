@@ -68,15 +68,26 @@ suspend fun loginAccount(
 
     val userName = assertGJNonNull(formParameters["userName"])
     val udid = assertGJNonNull(formParameters["udid"])
-    val password = assertGJNonNull(formParameters["password"])
+
+    // we want to do the rest of validation first
+    val hasLoginInfo = formParameters.contains("password") || formParameters.contains("gjp2")
+    if (!hasLoginInfo) {
+        throw InvalidGJRequestException()
+    }
 
     val baseAccount = UsersManager.getUser(udid, userName, application)!!
-
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, application)
+     val loginResult = if (formParameters.contains("password")) {
+        val password = formParameters["password"]!!
+        AuthManager.checkLoginLimited(clientIp, userName, password, application)
+    } else {
+        val gjp2 = formParameters["gjp2"]!!
+        AuthManager.checkGJP2Limited(clientIp, userName, gjp2, application)
+    }
+
     val (accountId, userId) = when (loginResult) {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
         is AuthManager.AccountLoginResult.Limited -> throw GJError(-12)

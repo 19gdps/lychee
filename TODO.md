@@ -5,7 +5,6 @@
   - Account pages
     - [ ] Change password
     - [ ] Change username
-    - [ ] Enable 2.2 login
     - [ ] Account activation
     - [ ] Forgot password
   - Levels
@@ -19,7 +18,7 @@
 ## Feature Parity
 - [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))
   - [ ] All 1.9 endpoints
-  - [ ] authentication (GJP2 tokens)
+  - [ ] save/backup endpoints
   - [ ] friends
   - [ ] profiles
 - [ ] Extra search types:

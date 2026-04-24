@@ -40,6 +40,12 @@ data class MeResponseData(val accountId: Int, val userId: Int?, val username: St
 @SerialName("invalid_registration")
 data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()
 
+@Serializable
+data class CreateLegacyTokenBody(val password: String)
+
+@Serializable
+data class CreateLegacyTokenResponse(val token: String)
+
 @OptIn(ExperimentalUuidApi::class)
 fun Application.configureApiAccounts(applicationData: ApplicationData) {
     routing {
@@ -191,6 +197,26 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 AuthManager.createSession(account.accountId, clientIp, applicationData)
 
                 call.respond(HttpStatusCode.Created)
+            }
+            post("/v2/account/create-legacy-token") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val params = call.receive<CreateLegacyTokenBody>()
+
+                val username = AccountsManager.getAccountDetails(account.accountId, applicationData)?.username!!
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                when (AuthManager.checkLoginLimited(clientIp, username, params.password, applicationData)) {
+                    is AuthManager.AccountLoginResult.Success -> {}
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                    else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                }
+
+                val token = AuthManager.assignGJP2Token(account.accountId, applicationData)
+
+                call.respond(SuccessResponse(CreateLegacyTokenResponse(token)))
             }
 
             get("/v2/account/devices") {

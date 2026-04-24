@@ -1,5 +1,7 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.gd.GJSalt
+import dev.xyze.lychee.gd.gjHashWithSalt
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
@@ -86,7 +88,7 @@ class AuthenticationTest {
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
         assertNotNull(accountId)
 
         AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
@@ -119,7 +121,7 @@ class AuthenticationTest {
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
         assertNotNull(accountId)
 
         AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
@@ -162,7 +164,7 @@ class AuthenticationTest {
         val user = UsersManager.getUser(deviceId, "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
         assertNotNull(accountId)
 
         AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
@@ -172,7 +174,7 @@ class AuthenticationTest {
             dbManager
         )
 
-        val secondaryAccountId = AccountsManager.registerAccount("test-name2", "test password", "test2@test.test", dbManager)
+        val secondaryAccountId = AccountsManager.registerAccount("test-name2", "test password", "test2@test.test", InetAddress.getLocalHost(), dbManager)
         assertNotNull(secondaryAccountId)
 
         application {
@@ -201,22 +203,17 @@ class AuthenticationTest {
         assertEquals("-1", response.bodyAsText())
     }
 
-    // TODO: this fails due to legacy token auth, fix once legacy token creation is implemented :)
-    /*
     @Test
     fun `gjp2 auth`() = testApplication {
-        val authService = AuthService(dbManager)
-        val accountsService = AccountsService(authService, dbManager, saveDir)
-
         val user = UsersManager.getUser("test-device", "test-name", dbManager)
         assertNotNull(user)
 
-        val accountId = accountsService.registerAccount("test-name", "test password", "test@test.test")
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
         assertNotNull(accountId)
-        accountsService.updateAccountUser(accountId, user.userId)
+        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
 
         application {
-            configureAuthentication(authService, dbManager)
+            configureAuthentication(dbManager)
         }
 
         routing {
@@ -238,7 +235,42 @@ class AuthenticationTest {
             ).formUrlEncode())
         }
 
+        assertEquals("-1", response.bodyAsText())
+    }
+
+    @Test
+    fun `gjp2 token auth`() = testApplication {
+        val user = UsersManager.getUser("test-device", "test-name", dbManager)
+        assertNotNull(user)
+
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        assertNotNull(accountId)
+        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+
+        val gjp2Token = AuthManager.assignGJP2Token(accountId, dbManager)
+
+        application {
+            configureAuthentication(dbManager)
+        }
+
+        routing {
+            authenticate("base") {
+                post("/testAuth") {
+                    val (user, accountId) = call.principal<GJUserPrincipal>()!!
+                    call.respondText("$user,$accountId")
+                }
+            }
+        }
+
+        val response = client.post("/testAuth") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "username" to "test-name",
+                "accountID" to accountId.toString(),
+                "gjp2" to gjHashWithSalt(gjp2Token, GJSalt.GJP2)
+            ).formUrlEncode())
+        }
+
         assertEquals("1,1", response.bodyAsText())
     }
-    */
 }
