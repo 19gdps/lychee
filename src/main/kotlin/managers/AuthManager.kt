@@ -164,7 +164,7 @@ object AuthManager {
         )
     }
 
-    suspend fun upgradeAccountPassword(accountId: Int, password: String, application: ApplicationData) {
+    suspend fun changeAccountPassword(accountId: Int, password: String, application: ApplicationData) {
         val encodedPassword = argon2Encoder.encode(password)
 
         val gjp2 = gjHashWithSalt(password, GJSalt.GJP2)
@@ -195,7 +195,7 @@ object AuthManager {
 
         val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         if (shouldUpgrade) {
-            upgradeAccountPassword(accountId, password, application)
+            changeAccountPassword(accountId, password, application)
         }
 
         return AccountPair(
@@ -332,5 +332,34 @@ object AuthManager {
             .awaitSingle()
 
         return newPassword
+    }
+
+    suspend fun removeAllDevices(accountId: Int, application: ApplicationData) {
+        application.dsl.deleteFrom(Tokens.TOKENS)
+            .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        application.dsl.deleteFrom(Sessions.SESSIONS)
+            .where(Sessions.SESSIONS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        application.dsl.update(Accounts.ACCOUNTS)
+            .setNull(Accounts.ACCOUNTS.LEGACY_TOKEN)
+            .setNull(Accounts.ACCOUNTS.LEGACY_GJP2)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        // kinda hacky, we want the user to be able to log in after this point
+        val targetTime = OffsetDateTime.now().minusHours(1)
+        val username = application.dsl.select(Accounts.ACCOUNTS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle().value1() ?: return
+
+        application.dsl.update(AuthAttempts.AUTH_ATTEMPTS)
+            .set(AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL, true)
+            .where(AuthAttempts.AUTH_ATTEMPTS.USERNAME.eq(username))
+            .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.ge(targetTime))
+            .awaitSingle()
     }
 }

@@ -3,17 +3,12 @@
 ## Important features
 - Tools page infrastructure
   - Account pages
-    - [ ] Change password
-    - [ ] Change username
     - [ ] Account activation
     - [ ] Forgot password
   - Levels
     - [ ] Level reupload
   - Songs
     - [ ] Song reupload
-  - Administration
-    - [ ] Set mod status
-    - [ ] Set admin status
 
 ## Feature Parity
 - [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))

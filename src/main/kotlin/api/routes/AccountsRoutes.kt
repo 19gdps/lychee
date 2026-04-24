@@ -4,9 +4,12 @@ import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.*
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
+import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.AuthManager
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.utils.WordFilter
+import dev.xyze.lychee.utils.webhook.RateWebhookActionBy
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -34,7 +37,7 @@ data class LoginRequestData(val username: String, val password: String)
 data class RegisterRequestData(val username: String, val password: String, val email: String)
 
 @Serializable
-data class MeResponseData(val accountId: Int, val userId: Int?, val username: String)
+data class MeResponseData(val accountId: Int, val id: Int?, val name: String)
 
 @Serializable
 @SerialName("invalid_registration")
@@ -45,6 +48,15 @@ data class CreateLegacyTokenBody(val password: String)
 
 @Serializable
 data class CreateLegacyTokenResponse(val token: String)
+
+@Serializable
+data class ChangePasswordBody(val currentPassword: String, val newPassword: String)
+
+@Serializable
+data class ChangeUsernameBody(val password: String, val username: String)
+
+@Serializable
+data class PromoteAccountBody(val permissionLevel: Int)
 
 @OptIn(ExperimentalUuidApi::class)
 fun Application.configureApiAccounts(applicationData: ApplicationData) {
@@ -249,6 +261,85 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 call.respond(HttpStatusCode.NoContent)
             }
+            post("/v2/account/change-username") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val params = call.receive<ChangeUsernameBody>()
+
+                val accountInfo = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.password, applicationData)) {
+                    is AuthManager.AccountLoginResult.Success -> {}
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                    else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                }
+
+                val username = WordFilter.filterAndCheck(params.username)
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.GENERIC)))
+
+                val checkResult = AccountsManager.checkUsername(username, applicationData)
+                if (checkResult != RegistrationResult.SUCCESS) {
+                    call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                }
+
+                if (accountInfo.userId != null) {
+                    UsersManager.updateUsername(accountInfo.userId, username, applicationData)
+                }
+
+                AccountsManager.updateAccountName(accountInfo.accountId, username, applicationData)
+
+                ActionsManager.insertAccountEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        userId = accountInfo.userId,
+                        ip = clientIp
+                    ),
+                    accountInfo.accountId,
+                    ActionsManager.AccountEditData(
+                        username = username,
+                    ),
+                    applicationData
+                )
+            }
+            post("/v2/account/change-password") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val params = call.receive<ChangePasswordBody>()
+
+                val accountInfo = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.currentPassword, applicationData)) {
+                    is AuthManager.AccountLoginResult.Success -> {}
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                    else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                }
+
+                val checkResult = AccountsManager.checkPassword(params.newPassword)
+                if (checkResult != RegistrationResult.SUCCESS) {
+                    call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                }
+
+                AuthManager.changeAccountPassword(account.accountId, params.newPassword, applicationData)
+                AuthManager.removeAllDevices(account.accountId, applicationData)
+                ActionsManager.insertAccountEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        userId = accountInfo.userId,
+                        ip = clientIp
+                    ),
+                    accountInfo.accountId,
+                    ActionsManager.AccountEditData(
+                        password = true,
+                    ),
+                    applicationData
+                )
+            }
 
             get("/v2/account/me") {
                 val account = call.principal<GJAccountPrincipal>()
@@ -256,7 +347,73 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val details = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
 
-                call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username)))
+                if (details.userId != null) {
+                    val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
+                    call.respond(SuccessResponse(userData))
+                } else {
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username)))
+                }
+            }
+
+            post("/v2/account/{id}/promote") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val targetAccountId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val targetDetails = AccountsManager.getAccountDetails(targetAccountId, applicationData)
+                    ?: return@post call.respond(HttpStatusCode.NotFound)
+
+                val userDetails = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+
+                val params = call.receive<PromoteAccountBody>()
+
+                if (targetDetails.permissionLevel >= account.permissions) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                if (params.permissionLevel >= account.permissions && account.permissions <= 2) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                AccountsManager.promoteAccount(targetAccountId, params.permissionLevel, applicationData)
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                ActionsManager.insertAccountEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        userId = null,
+                        ip = clientIp
+                    ),
+                    targetAccountId,
+                    ActionsManager.AccountEditData(
+                        permissionLevel = params.permissionLevel,
+                    ),
+                    applicationData
+                )
+
+                val levelName = when (params.permissionLevel) {
+                    0 -> "member"
+                    1 -> "moderator"
+                    2 -> "admin"
+                    3 -> "owner"
+                    else -> "unknown"
+                }
+
+                val actionType = if (params.permissionLevel >= targetDetails.permissionLevel)
+                    "promoted" else "demoted"
+
+                ActionsManager.postGenericWebhook(
+                    ActionsManager.WebhookType.PUBLIC_ACTIONS,
+                    "Action - Promote",
+                    "User ${targetDetails.username} has been $actionType to $levelName!",
+                    actionBy = RateWebhookActionBy(
+                        name = userDetails.username,
+                        id = account.accountId,
+                    ),
+                    application = applicationData
+                )
             }
         }
     }

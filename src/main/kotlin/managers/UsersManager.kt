@@ -25,6 +25,7 @@ import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
+import org.jooq.lychee.tables.PointShares
 import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
 
@@ -469,6 +470,16 @@ object UsersManager {
                 .where(Actions.ACTIONS.BY_USER.eq(oldUserId))
                 .execute()
 
+            trx.dsl().update(Bans.BANS)
+                .set(Bans.BANS.USER_ID, newId)
+                .where(Bans.BANS.USER_ID.eq(oldUserId))
+                .execute()
+
+            trx.dsl().update(PointShares.POINT_SHARES)
+                .set(PointShares.POINT_SHARES.USER_ID, newId)
+                .where(PointShares.POINT_SHARES.USER_ID.eq(oldUserId))
+                .execute()
+
             // at this point, all ties should be removed
             trx.dsl().delete(Users.USERS)
                 .where(Users.USERS.USER_ID.eq(oldUserId))
@@ -493,7 +504,7 @@ object UsersManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, application: ApplicationData): ApiUser {
+    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, withRank: Boolean = true, application: ApplicationData): ApiUser {
         val user = application.dsl.select(
             Users.USERS.USER_ID,
             Users.USERS.NAME,
@@ -532,7 +543,7 @@ object UsersManager {
         val userStars = user.getValue(Users.USERS.STARS)!!
         val userStatsUpdated = user.getValue(Users.USERS.STATS_UPDATED)!!
 
-        val rank = if (this.checkLeaderboardBanned(userId, application)) {
+        val rank = if (!withRank && this.checkLeaderboardBanned(userId, application)) {
             0
         } else {
             application.dsl.selectCount()
@@ -544,7 +555,7 @@ object UsersManager {
                 .and(Users.USERS.STARS.greaterThan(userStars)
                     .or(Users.USERS.STARS.eq(userStars)
                         .and(Users.USERS.STATS_UPDATED.lessThan(userStatsUpdated))))
-                .and(Users.USERS.STATS_VERSION.le(19))
+                .and(Users.USERS.STATS_VERSION.le(gameVersion))
                 .awaitSingle().value1() + 1
         }
 

@@ -13,6 +13,7 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
 import dev.xyze.lychee.managers.LevelsManager
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
 
 fun main(args: Array<String>) {
@@ -30,6 +31,7 @@ suspend fun runTasks(applicationData: ApplicationData) {
         delay(fullDelay)
 
         LevelsManager.clearOldDeletedLevels(applicationData)
+        UsersManager.checkIllegalStats(applicationData)
     }
 }
 

@@ -17,7 +17,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 object AccountsManager {
-    data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
+    data class AccountDetails(val accountId: Int, val username: String, val userId: Int?, val permissionLevel: Int)
 
     @Serializable
     enum class RegistrationResult(val gjError: Int) {
@@ -107,7 +107,7 @@ object AccountsManager {
         return RegistrationResult.SUCCESS
     }
 
-    private fun checkPassword(password: String): RegistrationResult {
+    fun checkPassword(password: String): RegistrationResult {
         if (password.length < 6) {
             return RegistrationResult.PASSWORD_TOO_SHORT
         }
@@ -122,7 +122,7 @@ object AccountsManager {
         return RegistrationResult.SUCCESS
     }
 
-    private suspend fun checkUsername(userName: String, application: ApplicationData): RegistrationResult {
+    suspend fun checkUsername(userName: String, application: ApplicationData): RegistrationResult {
         if (userName.length < 3) {
             return RegistrationResult.USERNAME_TOO_SHORT
         }
@@ -249,7 +249,7 @@ object AccountsManager {
     suspend fun getAccountDetails(accountId: Int, application: ApplicationData): AccountDetails? {
         val info = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
-            Accounts.ACCOUNTS.USER_ID
+            Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL,
         )
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
@@ -258,7 +258,15 @@ object AccountsManager {
         return AccountDetails(
             accountId = info.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!,
             username = info.getValue(Accounts.ACCOUNTS.NAME)!!,
-            userId = info.getValue(Accounts.ACCOUNTS.USER_ID)
+            userId = info.getValue(Accounts.ACCOUNTS.USER_ID),
+            permissionLevel = info.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL)!!,
         )
+    }
+
+    suspend fun updateAccountName(accountId: Int, accountName: String, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.NAME, accountName)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
     }
 }

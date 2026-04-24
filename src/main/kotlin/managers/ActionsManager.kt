@@ -316,6 +316,19 @@ object ActionsManager {
         )
     }
 
+    @Serializable
+    data class AccountEditData(
+        val username: String? = null,
+        val password: Boolean = false,
+        val permissionLevel: Int? = null,
+    )
+
+    suspend fun insertAccountEdit(user: ActionsUserIdentifier, targetAccountId: Int, data: AccountEditData, application: ApplicationData) {
+        this.insertActionGeneric(application.dsl, user, ActionTypes.ACCOUNT_EDIT,
+            targetAccountId, Json.encodeToJsonElement(data)
+        )
+    }
+
     private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Actions.ACTIONS)

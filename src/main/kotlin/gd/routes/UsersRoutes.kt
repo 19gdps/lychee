@@ -142,7 +142,7 @@ suspend fun getUserInfo(call: RoutingCall, application: ApplicationData): String
     val accountId = assertGJNonNull(formParameters["targetAccountID"]?.toIntOrNull())
     val userId = AccountsManager.userForAccount(accountId, application) ?: throw GJError(-1)
 
-    val userInfo = UsersManager.getUserInfo(userId, gameVersion, application)
+    val userInfo = UsersManager.getUserInfo(userId, gameVersion, true, application)
     return encodeToGJFormat(GJUser.fromApiUser(userInfo))
 }
 
