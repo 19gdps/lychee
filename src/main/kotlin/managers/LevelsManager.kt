@@ -20,6 +20,7 @@ import org.jooq.JoinType
 import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
+import org.jooq.impl.DSL.inline
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.tables.Accounts
@@ -30,6 +31,8 @@ import org.jooq.lychee.tables.MapPacks
 import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -40,6 +43,10 @@ import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
+
+const val MAIN_LEVEL_DEMONS = 3
+const val MAIN_LEVEL_STARS = 15*25 // we don't care that much about being exact
+const val MAIN_LEVEL_COINS = 90
 
 object LevelsManager {
     val registeredCommands: MutableMap<String, BaseCommand> = mutableMapOf()
@@ -935,6 +942,37 @@ object LevelsManager {
             .set(Levels.LEVELS.UNLISTED, unlisted)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
+    }
+
+    data class MaxStatsData(
+        val stars: Int,
+        val demons: Int,
+        val secretCoins: Int
+    )
+
+    suspend fun getMaxStats(application: ApplicationData): MaxStatsData{
+        val levelsData = application.dsl.select(
+            DSL.coalesce(DSL.sum(Levels.LEVELS.STARS), BigDecimal.ZERO),
+            DSL.count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true))),
+        ).from(Levels.LEVELS)
+            .where(Levels.LEVELS.STARS.greaterThan(0))
+            .awaitSingle()
+
+        val packsData = application.dsl.select(
+            DSL.coalesce(DSL.sum(MapPacks.MAP_PACKS.STARS), BigDecimal.ZERO),
+            DSL.coalesce(DSL.sum(MapPacks.MAP_PACKS.COINS), BigDecimal.ZERO)
+        ).from(MapPacks.MAP_PACKS).awaitSingle()
+
+        val starsTotal = ((levelsData.value1() + packsData.value1())
+            .setScale(0, RoundingMode.CEILING)).toInt()
+
+        val coinsTotal = packsData.value2().setScale(0, RoundingMode.CEILING).toInt()
+
+        return MaxStatsData(
+            stars = starsTotal + MAIN_LEVEL_STARS,
+            demons = levelsData.value2() + MAIN_LEVEL_DEMONS,
+            secretCoins = coinsTotal + MAIN_LEVEL_COINS,
+        )
     }
 
     suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo, application: ApplicationData): Boolean {

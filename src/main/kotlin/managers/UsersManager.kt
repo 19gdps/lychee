@@ -16,12 +16,16 @@ import org.jooq.impl.DSL.*
 import kotlin.math.max
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
+import org.jooq.impl.DSL
 import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.tables.Actions
 import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
+import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
+
+const val MAX_STATS_TOLERANCE = 1.1
 
 object UsersManager {
     data class UserPair(
@@ -137,8 +141,17 @@ object UsersManager {
             .awaitSingle()
     }
 
-    fun getTopUsers(creators: Boolean, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
-        val orderField = if (creators) Users.USERS.POINTS else Users.USERS.STARS
+    enum class TopStatType {
+        STARS, DEMONS, SECRET_COINS, CREATOR_POINTS;
+    }
+
+    fun getTopUsers(sort: TopStatType, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
+        val orderField = when (sort) {
+            TopStatType.STARS -> Users.USERS.STARS
+            TopStatType.DEMONS -> Users.USERS.DEMONS
+            TopStatType.SECRET_COINS -> Users.USERS.COINS
+            TopStatType.CREATOR_POINTS -> Users.USERS.POINTS
+        }
 
         val rankField = rowNumber()
             .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
@@ -148,7 +161,7 @@ object UsersManager {
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
 
-        val banFilter = if (creators)
+        val banFilter = if (sort == TopStatType.CREATOR_POINTS)
             Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
         else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
 
@@ -195,7 +208,14 @@ object UsersManager {
         }
     }
 
-    fun getRelativeUser(accountId: Int?, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
+    fun getRelativeUser(sort: TopStatType, accountId: Int?, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
+        val orderField = when (sort) {
+            TopStatType.STARS -> Users.USERS.STARS
+            TopStatType.DEMONS -> Users.USERS.DEMONS
+            TopStatType.SECRET_COINS -> Users.USERS.COINS
+            TopStatType.CREATOR_POINTS -> Users.USERS.POINTS
+        }
+
         val countAbove = count/2
         val countBelow = if (count % 2 == 0)
             countAbove - 1
@@ -203,7 +223,7 @@ object UsersManager {
             countAbove
 
         val rankField = rowNumber()
-            .over(orderBy(Users.USERS.STARS.desc(), Users.USERS.STATS_UPDATED.asc()))
+            .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
         val rankFieldNamed = field("\"GEN_USER_RANKING\"", Int::class.java)
 
@@ -216,6 +236,10 @@ object UsersManager {
         // this is to avoid repeating ourselves, the alias is necessary for the cte
         val accountIdField = Accounts.ACCOUNTS.ACCOUNT_ID.`as`("GEN_USER_ACC_ID")
         val accountIdFieldNamed = field("\"GEN_USER_ACC_ID\"", Int::class.java)
+
+        val banFilter = if (sort == TopStatType.CREATOR_POINTS)
+            Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
+        else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
 
         val rankExpr = name("r").`as`(application.dsl.select(
             Users.USERS.USER_ID,
@@ -236,8 +260,7 @@ object UsersManager {
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .leftOuterJoin(Bans.BANS)
-            .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)
-                .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
+            .on(banFilter)
             .where(Bans.BANS.USER_ID.isNull())
         )
 
@@ -286,16 +309,23 @@ object UsersManager {
         }
     }
 
-    fun getTopWeek(keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
+    fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
             .`as`("DEMONS_GAIN")
         val coinsSumField = sum(UserStatGains.USER_STAT_GAINS.COINS)
             .`as`("COINS_GAIN")
 
+        val orderField = when (sort) {
+            TopStatType.STARS -> sumField
+            TopStatType.DEMONS -> demonsSumField
+            TopStatType.SECRET_COINS -> coinsSumField
+            else -> sumField
+        }
+
         val rankField = rowNumber()
             // seems like the database isn't aware of the aliased field, but can still order by the aggregate
-            .over(orderBy(sumField.desc(), Users.USERS.STATS_UPDATED.asc()))
+            .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
         val rankFieldNamed = field("\"GEN_USER_RANKING\"")
 
@@ -575,5 +605,38 @@ object UsersManager {
             .where(Bans.BANS.USER_ID.eq(userId))
             .and(Bans.BANS.TYPE.eq(type))
             .awaitSingle()
+    }
+
+    suspend fun checkIllegalStats(application: ApplicationData): List<Int> {
+        val maxStats = LevelsManager.getMaxStats(application)
+
+        val maxStars = (maxStats.stars * MAX_STATS_TOLERANCE).roundToInt()
+        val maxDemons = (maxStats.demons * MAX_STATS_TOLERANCE).roundToInt()
+        val maxCoins = (maxStats.secretCoins * MAX_STATS_TOLERANCE).roundToInt()
+
+        val toBan = application.dsl.select(Users.USERS.USER_ID)
+            .from(Users.USERS)
+            .leftJoin(Bans.BANS)
+            .on(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD).and(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)))
+            .where(Users.USERS.STARS.greaterThan(maxStars)
+                .or(Users.USERS.DEMONS.greaterThan(maxDemons)
+                    .or(Users.USERS.COINS.greaterThan(maxCoins))))
+            .and(Bans.BANS.TYPE.isNull)
+            .map { it.value1()!! }
+
+        if (toBan.isNotEmpty()) {
+            val banReason = "automatic ban: stars>${maxStars} OR demons>${maxDemons} OR coins>${maxCoins}"
+            val rows = toBan.map {
+                DSL.row(BanTypes.LEADERBOARD, banReason, it)
+            }
+
+            application.dsl.insertInto(Bans.BANS, Bans.BANS.TYPE, Bans.BANS.REASON, Bans.BANS.USER_ID)
+                .valuesOfRows(rows)
+                .awaitSingle()
+        }
+
+        ActionsManager.updateTaskTime("auto_ban", application)
+
+        return toBan
     }
 }

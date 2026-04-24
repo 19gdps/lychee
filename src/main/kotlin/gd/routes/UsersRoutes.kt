@@ -62,7 +62,7 @@ suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): Str
         accountId == null || accountId == 0
     }
 
-    val creators = UsersManager.getTopUsers(true, keepId, count, application)
+    val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, count, application)
     return creators.joinToString("|") { user ->
         encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
@@ -88,9 +88,9 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     val type = assertGJNonNull(formParameters["type"])
 
     val users = when (type) {
-        "top" -> UsersManager.getTopUsers(false, keepId, count, application)
-        "relative" -> UsersManager.getRelativeUser(accountId, keepId, count, application)
-        "week" -> UsersManager.getTopWeek(keepId, count, false, application)
+        "top" -> UsersManager.getTopUsers(UsersManager.TopStatType.STARS, keepId, count, application)
+        "relative" -> UsersManager.getRelativeUser(UsersManager.TopStatType.STARS, accountId, keepId, count, application)
+        "week" -> UsersManager.getTopWeek(UsersManager.TopStatType.STARS, keepId, count, false, application)
         else -> throw InvalidGJRequestException()
     }
 

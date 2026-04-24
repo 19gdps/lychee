@@ -19,11 +19,13 @@ import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.routing.application
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
@@ -43,18 +45,24 @@ fun Application.configureApiUsers(database: ApplicationData) {
             val type = call.request.queryParameters["type"] ?: "stars"
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
 
-            val users = when (type) {
-                "creators" -> UsersManager.getTopUsers(true, null, count, database)
-                else -> UsersManager.getTopUsers(false, null, count, database)
-            }
+            val typeEnum = UsersManager.TopStatType.entries.find {
+                it.name.equals(type, true)
+            } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+            val users = UsersManager.getTopUsers(typeEnum, null, count, database)
 
             call.respond(SuccessResponse(users))
         }
         get("/v2/users/top-recent") {
-            val type = call.request.queryParameters["daily"].toBoolean()
+            val period = call.request.queryParameters["daily"].toBoolean()
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
 
-            val users = UsersManager.getTopWeek(null, count, type, database)
+            val type = call.request.queryParameters["type"] ?: "stars"
+            val typeEnum = UsersManager.TopStatType.entries.find {
+                it.name.equals(type, true)
+            } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+            val users = UsersManager.getTopWeek(typeEnum, null, count, period, database)
 
             call.respond(SuccessResponse(users))
         }
@@ -170,6 +178,15 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 )
 
                 call.respond(HttpStatusCode.NoContent)
+            }
+        }
+        authenticate("cron") {
+            post("/v2/cron/auto-ban") {
+                application.launch {
+                    UsersManager.checkIllegalStats(database)
+                }
+
+                call.respond(HttpStatusCode.Accepted)
             }
         }
     }

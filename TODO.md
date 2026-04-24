@@ -13,8 +13,6 @@
     - [ ] Level reupload
   - Songs
     - [ ] Song reupload
-  - Other
-    - [ ] Auto ban
   - Administration
     - [ ] Set mod status
     - [ ] Set admin status
