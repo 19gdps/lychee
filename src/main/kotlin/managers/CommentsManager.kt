@@ -164,10 +164,9 @@ object CommentsManager {
         return LevelsManager.hasCreatedLevel(levelId, userId, application)
     }
 
-    suspend fun deleteComment(levelId: Int, commentId: Long, application: ApplicationData) {
+    suspend fun deleteComment(commentId: Long, application: ApplicationData) {
         application.dsl.deleteFrom(Comments.COMMENTS)
             .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
-            .and(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
 
@@ -289,5 +288,18 @@ object CommentsManager {
             .map(::mapRecord)
 
         return ApiCommentsSearchResponse(comments, totalCount)
+    }
+
+    suspend fun deleteInList(list: List<Long>, application: ApplicationData) {
+        application.dsl.deleteFrom(Comments.COMMENTS)
+            .where(Comments.COMMENTS.COMMENT_ID.`in`(list))
+            .awaitSingle()
+    }
+
+    suspend fun hideInList(list: List<Long>, hide: Boolean, application: ApplicationData) {
+        application.dsl.update(Comments.COMMENTS)
+            .set(Comments.COMMENTS.HIDDEN, hide)
+            .where(Comments.COMMENTS.COMMENT_ID.`in`(list))
+            .awaitSingle()
     }
 }

@@ -47,6 +47,15 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
 
                 call.respond(SuccessResponse(actions))
             }
+            get("/v2/tasks") {
+                val account = call.principal<GJAccountPrincipal>()!!
+
+                if (account.permissions < 2) {
+                    return@get call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                call.respond(SuccessResponse(ActionsManager.getTasks(applicationData)))
+            }
         }
 
         get("/v2/stats") {

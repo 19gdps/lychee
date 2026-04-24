@@ -88,3 +88,10 @@ data class ApiActionTopRow(
     val allActions: Int,
     val rateActions: Int,
 )
+
+@Serializable
+data class ApiTask(
+    val name: String,
+    val lastExecuted: Instant?,
+    val nextExecution: Instant? = null,
+)

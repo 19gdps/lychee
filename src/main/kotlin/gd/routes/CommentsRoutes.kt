@@ -135,13 +135,13 @@ suspend fun deleteComment(call: RoutingCall, applicationData: ApplicationData): 
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    if (permissions > 1 || CommentsManager.canDeleteComment(levelId, commentId, user, applicationData)) {
+    if (permissions >= 1 || CommentsManager.canDeleteComment(levelId, commentId, user, applicationData)) {
         ActionsManager.insertCommentDelete(ActionsManager.ActionsUserIdentifier(
             accountId = account,
             userId = user,
             ip = clientIp
         ), commentId, application = applicationData)
-        CommentsManager.deleteComment(levelId, commentId, applicationData)
+        CommentsManager.deleteComment(commentId, applicationData)
         return "1"
     }
 

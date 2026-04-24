@@ -15,8 +15,6 @@
     - [ ] Song reupload
   - Other
     - [ ] Auto ban
-  - Moderation
-    - [ ] Manage comments
   - Administration
     - [ ] Set mod status
     - [ ] Set admin status

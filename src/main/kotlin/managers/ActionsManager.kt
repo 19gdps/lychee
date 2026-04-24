@@ -6,6 +6,7 @@ import dev.xyze.lychee.api.models.ApiAction
 import dev.xyze.lychee.api.models.ApiActionSearchResult
 import dev.xyze.lychee.api.models.ApiActionTopRow
 import dev.xyze.lychee.api.models.ApiStats
+import dev.xyze.lychee.api.models.ApiTask
 import dev.xyze.lychee.api.models.CommentStats
 import dev.xyze.lychee.api.models.LeaderboardStats
 import dev.xyze.lychee.api.models.LevelRow
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.Record
@@ -303,6 +305,17 @@ object ActionsManager {
         )
     }
 
+    suspend fun insertBulkCommentManage(user: ActionsUserIdentifier, ids: List<Long>, type: String, application: ApplicationData) {
+        val jsonData = buildJsonObject {
+            put("ids", Json.encodeToJsonElement(ids))
+            put("type", type)
+        }
+
+        this.insertActionGeneric(application.dsl, user, ActionTypes.COMMENT_BULK_MANAGE,
+            -1, jsonData
+        )
+    }
+
     private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Actions.ACTIONS)
@@ -393,6 +406,18 @@ object ActionsManager {
             .doUpdate()
             .set(Tasks.TASKS.LAST_EXECUTED, now)
             .awaitSingle()
+    }
+
+    fun getTasks(application: ApplicationData): List<ApiTask> {
+        return application.dsl.selectFrom(Tasks.TASKS)
+            .orderBy(Tasks.TASKS.NAME.desc())
+            .map {
+                ApiTask(
+                    name = it.name,
+                    lastExecuted = it.lastExecuted?.toInstant()?.toKotlinInstant(),
+                    nextExecution = it.nextExecution?.toInstant()?.toKotlinInstant(),
+                )
+            }
     }
 
     private suspend fun getLevelStats(application: ApplicationData): LevelStats {

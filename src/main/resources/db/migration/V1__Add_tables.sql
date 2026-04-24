@@ -235,6 +235,7 @@ CREATE TYPE action_types AS ENUM(
     'level_reupload',
     'level_delete',
     'comment_delete',
+    'comment_bulk_manage',
     'legacy_level_account',
     'legacy_share_points',
     'clear_shared_points',
@@ -242,7 +243,8 @@ CREATE TYPE action_types AS ENUM(
     'create_ban',
     'remove_ban',
     'song_reupload',
-    'song_edit'
+    'song_edit',
+    'account_edit'
 );
 
 CREATE TABLE actions (
