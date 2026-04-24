@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
-sealed class ApiError
+open class ApiError
 
 @Serializable(with = ApiResponseSerializer::class)
 sealed class ApiResponse<out T> {

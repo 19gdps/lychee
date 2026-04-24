@@ -5,8 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Accounts
+import org.jooq.postgres.extensions.types.Inet
+import java.net.InetAddress
+import java.time.OffsetDateTime
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.readText
 import kotlin.uuid.ExperimentalUuidApi
@@ -15,6 +19,7 @@ import kotlin.uuid.Uuid
 object AccountsManager {
     data class AccountDetails(val accountId: Int, val username: String, val userId: Int?)
 
+    @Serializable
     enum class RegistrationResult(val gjError: Int) {
         SUCCESS(1),
 
@@ -28,20 +33,39 @@ object AccountsManager {
         USERNAME_TOO_SHORT(-9),
     }
 
-    suspend fun registerAccount(username: String, password: String, email: String, application: ApplicationData): Int {
-        val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
+    suspend fun checkAccountLimit(ip: InetAddress, application: ApplicationData): Int {
+        val inet = Inet.inet(ip)
+        val targetTime = OffsetDateTime.now().minusHours(24)
 
-        return application.dsl
+        return application.dsl.selectCount()
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.LAST_IP.eq(inet))
+            .and(Accounts.ACCOUNTS.REGISTRATION.ge(targetTime))
+            .awaitSingle().value1()
+    }
+
+    suspend fun registerAccount(username: String, password: String, email: String, ip: InetAddress, application: ApplicationData): Int {
+        val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
+        val inet = Inet.inet(ip)
+
+        val registeredId = application.dsl
             .insertInto(
                 Accounts.ACCOUNTS,
                 Accounts.ACCOUNTS.NAME,
                 Accounts.ACCOUNTS.PASSWORD,
                 Accounts.ACCOUNTS.GJP2,
-                Accounts.ACCOUNTS.EMAIL
+                Accounts.ACCOUNTS.EMAIL,
+                Accounts.ACCOUNTS.LAST_IP
             )
-            .values(username, encodedPassword, encodedGJP2, email)
+            .values(username, encodedPassword, encodedGJP2, email, inet)
             .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
             .awaitSingle().value1()!!
+
+        if (!checkForOwner(application)) {
+            promoteAccount(registeredId, 3, application)
+        }
+
+        return registeredId
     }
 
     suspend fun checkAccountDetails(username: String, password: String, email: String, application: ApplicationData): RegistrationResult {

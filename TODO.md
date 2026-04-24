@@ -3,7 +3,6 @@
 ## Important features
 - Tools page infrastructure
   - Account pages
-    - [ ] Register account
     - [ ] Change password
     - [ ] Change username
     - [ ] Enable 2.2 login

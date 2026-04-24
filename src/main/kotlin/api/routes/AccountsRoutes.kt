@@ -3,6 +3,7 @@ package dev.xyze.lychee.api.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.*
 import dev.xyze.lychee.managers.AccountsManager
+import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.utils.WordFilter
@@ -17,19 +18,29 @@ import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 @Serializable
-class LoginResponseData(val authkey: String)
+data class LoginResponseData(val authkey: String)
 
 @Serializable
-class LoginRequestData(val username: String, val password: String)
+data class LoginRequestData(val username: String, val password: String)
 
 @Serializable
-class MeResponseData(val accountId: Int, val userId: Int?, val username: String) {
+data class RegisterRequestData(val username: String, val password: String, val email: String)
 
-}
+@Serializable
+data class MeResponseData(val accountId: Int, val userId: Int?, val username: String)
+
+@Serializable
+@SerialName("invalid_registration")
+data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()
+
+@OptIn(ExperimentalUuidApi::class)
 fun Application.configureApiAccounts(applicationData: ApplicationData) {
     routing {
         post("/api/logout") {
@@ -147,6 +158,28 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
             val token = AuthManager.createToken(accountId, clientIp, applicationData)
             call.respond(SuccessResponse(LoginResponseData(token)))
+        }
+
+        post("/v2/account/register") {
+            val params = call.receive<RegisterRequestData>()
+
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+            if (AccountsManager.checkAccountLimit(clientIp, applicationData) > 1) {
+                call.respond(FailureResponse(ApiRatelimitedError()))
+                return@post
+            }
+
+            val filteredUsername = WordFilter.filter(params.username)
+
+            val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email, applicationData)
+            if (detailsCheck != RegistrationResult.SUCCESS) {
+                call.respond(FailureResponse(ApiInvalidRegistrationError(detailsCheck)))
+                return@post
+            }
+
+            // promote the first account created to the highest permissions level
+            AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp, applicationData)
+            call.respond(HttpStatusCode.Created)
         }
 
         authenticate("api") {

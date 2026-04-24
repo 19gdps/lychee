@@ -18,7 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
-suspend fun registerAccountInner(userName: String, password: String, email: String, applicationData: ApplicationData): Int {
+suspend fun registerAccountInner(userName: String, password: String, email: String, ip: InetAddress, applicationData: ApplicationData): Int {
+    if (AccountsManager.checkAccountLimit(ip, applicationData) > 1) {
+        throw GJError(-1)
+    }
+
     val filteredUsername = WordFilter.filter(userName)
 
     val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, password, email, applicationData)
@@ -27,10 +31,7 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
     }
 
     // promote the first account created to the highest permissions level
-    val accountId = AccountsManager.registerAccount(filteredUsername, password, email, applicationData)
-    if (!AccountsManager.checkForOwner(applicationData)) {
-        AccountsManager.promoteAccount(accountId, 3, applicationData)
-    }
+    AccountsManager.registerAccount(filteredUsername, password, email, ip, applicationData)
 
     return 1
 }
@@ -47,7 +48,11 @@ suspend fun registerAccount(call: RoutingCall, applicationData: ApplicationData)
     val password = assertGJNonNull(formParameters["password"])
     val email = assertGJNonNull(formParameters["email"])
 
-    return registerAccountInner(userName, password, email, applicationData).toString()
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    return registerAccountInner(userName, password, email, clientIp, applicationData).toString()
 }
 
 suspend fun loginAccount(
