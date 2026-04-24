@@ -49,7 +49,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val users = UsersManager.getTopUsers(typeEnum, null, count, database)
+            val users = UsersManager.getTopUsers(typeEnum, null, 19, count, database)
 
             call.respond(SuccessResponse(users))
         }
@@ -70,7 +70,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
             val userId = call.parameters["id"]?.toIntOrNull()
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val user = UsersManager.getUserInfo(userId, database)
+            val user = UsersManager.getUserInfo(userId, 19, database)
 
             call.respond(SuccessResponse(user))
         }
@@ -79,6 +79,19 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
             val data = UsersManager.getUserGains(userId, database)
+            call.respond(SuccessResponse(data))
+        }
+        get("/v2/users/{id}/relative") {
+            val userId = call.parameters["id"]?.toIntOrNull()
+                ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+            val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
+
+            val type = call.request.queryParameters["type"] ?: "stars"
+            val typeEnum = UsersManager.TopStatType.entries.find {
+                it.name.equals(type, true)
+            } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+            val data = UsersManager.getRelativeUser(typeEnum, userId, null, 19, count, database)
             call.respond(SuccessResponse(data))
         }
         authenticate("api") {

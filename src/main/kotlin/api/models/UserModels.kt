@@ -20,6 +20,24 @@ data class ApiUser(
     val special: Int,
     val accountId: Int?,
     val created: Instant? = null,
+
+    val youtube: String? = null,
+    val cube: Int? = null,
+    val ship: Int? = null,
+    val ball: Int? = null,
+    val ufo: Int? = null,
+    val wave: Int? = null,
+    val robot: Int? = null,
+    val globalRank: Int? = null,
+    val spider: Int? = null,
+    val twitter: String? = null,
+    val twitch: String? = null,
+    val diamonds: Int? = null,
+    val explosion: Int? = null,
+    val permissionLevel: Int? = null,
+    val color3: Int? = null,
+    val swing: Int? = null,
+    val jetpack: Int? = null,
 )
 
 @Serializable

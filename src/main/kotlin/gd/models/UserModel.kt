@@ -3,6 +3,8 @@ package dev.xyze.lychee.gd.models
 import dev.xyze.lychee.api.models.ApiUser
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
+import kotlin.Int
+import kotlin.math.max
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
@@ -13,7 +15,7 @@ data class GJUser(
 	val demons: Int,
 
 	@GJIndex(6)
-	val rank: Int,
+	val rowRank: Int,
 	val deviceId: String?,
 	val creatorPoints: Int,
 	val icon: Int,
@@ -25,6 +27,36 @@ data class GJUser(
 	val iconType: Int,
 	val special: Int,
 	val accountId: Int?,
+
+	// 2.2
+	@GJIndex(18)
+	val messageState: Int? = null,
+	val friendsState: Int? = null,
+	val youtube: String? = null,
+	val cube: Int? = null,
+	val ship: Int? = null,
+	val ball: Int? = null,
+	val ufo: Int? = null,
+	val wave: Int? = null,
+	val robot: Int? = null,
+
+	@GJIndex(29)
+	val registered: Boolean? = null,
+	val globalRank: Int? = null,
+
+	@GJIndex(43)
+	val spider: Int? = null,
+	val twitter: String? = null,
+	val twitch: String? = null,
+	val diamonds: Int? = null,
+	val explosion: Int? = null,
+	val modBadge: Int? = null,
+	val commentHistoryState: Int? = null,
+	val color3: Int? = null,
+
+	@GJIndex(53)
+	val swing: Int? = null,
+	val jetpack: Int? = null,
 ) {
 	companion object {
 		fun fromApiUser(user: ApiUser) = GJUser(
@@ -32,7 +64,7 @@ data class GJUser(
             userId = user.id,
             stars = user.stars,
             demons = user.demons,
-            rank = user.rank,
+			rowRank = user.rank,
             deviceId = user.deviceId,
             creatorPoints = user.creatorPoints,
             icon = user.icon,
@@ -41,6 +73,27 @@ data class GJUser(
             coins = user.coins,
             iconType = user.iconType,
             special = user.special,
-            accountId = user.accountId
+            accountId = user.accountId,
+			messageState = 2,
+			friendsState = 1,
+			youtube = user.youtube,
+			cube = user.cube,
+			ship = user.ship,
+			ball = user.ball,
+			ufo = user.ufo,
+			wave = user.wave,
+			robot = user.robot,
+			registered = user.accountId != null,
+			globalRank = user.globalRank,
+			spider = user.spider,
+			twitter = user.twitter,
+			twitch = user.twitch,
+			diamonds = user.diamonds,
+			explosion = user.explosion,
+			modBadge = max(user.permissionLevel ?: 0, 2),
+			commentHistoryState = 0,
+			color3 = user.color3,
+			swing = user.swing,
+			jetpack = user.jetpack,
         )
 }}

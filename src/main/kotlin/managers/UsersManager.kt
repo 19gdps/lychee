@@ -5,6 +5,9 @@ import dev.xyze.lychee.api.models.ApiBan
 import dev.xyze.lychee.api.models.ApiSearchUsersResponse
 import dev.xyze.lychee.api.models.ApiStatGain
 import dev.xyze.lychee.api.models.ApiUser
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.reactive.asFlow
 import org.jooq.lychee.tables.Users
 import org.jooq.lychee.tables.UserStatGains
 import org.jooq.lychee.tables.Accounts
@@ -88,6 +91,20 @@ object UsersManager {
         val iconType: Int,
         val coins: Int,
         val special: Int,
+
+        val gameVersion: Int,
+        val diamonds: Int = 0,
+        val color3: Int = 0,
+        val accIcon: Int = 0,
+        val accShip: Int = 0,
+        val accBall: Int = 0,
+        val accUfo: Int = 0,
+        val accWave: Int = 0,
+        val accRobot: Int = 0,
+        val accSpider: Int = 0,
+        val accExplosion: Int = 0,
+        val accSwing: Int = 0,
+        val accJetpack: Int = 0,
     )
 
     suspend fun updateScore(id: Int, stats: UserStats, application: ApplicationData) {
@@ -126,6 +143,19 @@ object UsersManager {
             .set(Users.USERS.SPECIAL, stats.special)
             .set(Users.USERS.STARS_MAX, starsMax)
             .set(Users.USERS.STATS_UPDATED, currentOffsetDateTime())
+            .set(Users.USERS.STATS_VERSION, stats.gameVersion)
+            .set(Users.USERS.DIAMONDS, stats.diamonds)
+            .set(Users.USERS.COLOR3, stats.color3)
+            .set(Users.USERS.CUBE, stats.accIcon)
+            .set(Users.USERS.SHIP, stats.accShip)
+            .set(Users.USERS.BALL, stats.accBall)
+            .set(Users.USERS.UFO, stats.accUfo)
+            .set(Users.USERS.WAVE, stats.accWave)
+            .set(Users.USERS.ROBOT, stats.accRobot)
+            .set(Users.USERS.SPIDER, stats.accSpider)
+            .set(Users.USERS.EXPLOSION, stats.accExplosion)
+            .set(Users.USERS.SWING, stats.accSwing)
+            .set(Users.USERS.JETPACK, stats.accJetpack)
             .where(Users.USERS.USER_ID.eq(id))
             .awaitSingle()
 
@@ -145,7 +175,7 @@ object UsersManager {
         STARS, DEMONS, SECRET_COINS, CREATOR_POINTS;
     }
 
-    fun getTopUsers(sort: TopStatType, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
+    suspend fun getTopUsers(sort: TopStatType, keepId: String?, maxVersion: Int?, count: Int, application: ApplicationData): List<ApiUser> {
         val orderField = when (sort) {
             TopStatType.STARS -> Users.USERS.STARS
             TopStatType.DEMONS -> Users.USERS.DEMONS
@@ -185,10 +215,11 @@ object UsersManager {
             .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .leftOuterJoin(Bans.BANS).on(banFilter)
             .where(orderField.gt(inline(0)).and(Bans.BANS.USER_ID.isNull()))
+            .and(if (maxVersion != null) Users.USERS.STATS_VERSION.le(maxVersion) else trueCondition())
             .orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc())
             .limit(count)
 
-        return users.map { user ->
+        return users.asFlow().map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
                 id = user.getValue(Users.USERS.USER_ID)!!,
@@ -205,10 +236,10 @@ object UsersManager {
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
             )
-        }
+        }.toList()
     }
 
-    fun getRelativeUser(sort: TopStatType, accountId: Int?, keepId: String?, count: Int, application: ApplicationData): List<ApiUser> {
+    suspend fun getRelativeUser(sort: TopStatType, userId: Int, keepId: String?, maxVersion: Int?, count: Int, application: ApplicationData): List<ApiUser> {
         val orderField = when (sort) {
             TopStatType.STARS -> Users.USERS.STARS
             TopStatType.DEMONS -> Users.USERS.DEMONS
@@ -234,15 +265,15 @@ object UsersManager {
         val deviceIdFieldNamed = field("\"GEN_USER_KEPT_ID\"", String::class.java)
 
         // this is to avoid repeating ourselves, the alias is necessary for the cte
-        val accountIdField = Accounts.ACCOUNTS.ACCOUNT_ID.`as`("GEN_USER_ACC_ID")
-        val accountIdFieldNamed = field("\"GEN_USER_ACC_ID\"", Int::class.java)
+        val userIdField = Users.USERS.USER_ID.`as`("GEN_USER_ID")
+        val userIdFieldNamed = field("\"GEN_USER_ID\"", Int::class.java)
 
         val banFilter = if (sort == TopStatType.CREATOR_POINTS)
             Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
         else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
 
         val rankExpr = name("r").`as`(application.dsl.select(
-            Users.USERS.USER_ID,
+            userIdField,
             deviceIdField,
             Users.USERS.NAME,
             Users.USERS.STARS,
@@ -254,22 +285,25 @@ object UsersManager {
             Users.USERS.ICON_TYPE,
             Users.USERS.COINS,
             Users.USERS.SPECIAL,
-            accountIdField,
-            rankField
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+            rankField,
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .leftOuterJoin(Bans.BANS)
             .on(banFilter)
-            .where(Bans.BANS.USER_ID.isNull())
+            // force self user to show, even if banned
+            .where(Bans.BANS.USER_ID.isNull()
+                .or(Users.USERS.USER_ID.eq(userId))
+            )
+            .and(if (maxVersion != null) Users.USERS.STATS_VERSION.le(maxVersion) else trueCondition())
         )
 
         val currentExpr = name("c").`as`(
             application.dsl
                 .select(rankFieldNamed)
                 .from(rankExpr)
-                .where(deviceIdFieldNamed.eq(keepId))
-                .or(accountIdFieldNamed.eq(accountId))
+                .where(userIdFieldNamed.eq(userId))
         )
 
         val users = application.dsl
@@ -289,10 +323,10 @@ object UsersManager {
             ))
             .orderBy(rankFieldNamed)
 
-        return users.map { user ->
+        return users.asFlow().map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
-                id = user.getValue(Users.USERS.USER_ID)!!,
+                id = user.getValue(userIdField)!!,
                 stars = user.getValue(Users.USERS.STARS)!!,
                 demons = user.getValue(Users.USERS.DEMONS)!!,
                 rank = user.getValue(rankField)!!,
@@ -304,12 +338,12 @@ object UsersManager {
                 coins = user.getValue(Users.USERS.COINS)!!,
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
-                accountId = user.getValue(accountIdField),
+                accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
             )
-        }
+        }.toList()
     }
 
-    fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
+    suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
             .`as`("DEMONS_GAIN")
@@ -371,7 +405,7 @@ object UsersManager {
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(innerQuery.field(Users.USERS.USER_ID)))
 
-        return users.map { user ->
+        return users.asFlow().map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
                 id = user.getValue(Users.USERS.USER_ID)!!,
@@ -388,7 +422,7 @@ object UsersManager {
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
             )
-        }
+        }.toList()
     }
 
     suspend fun updateUsername(userId: Int, username: String, application: ApplicationData) {
@@ -449,7 +483,17 @@ object UsersManager {
             .awaitSingle()
     }
 
-    suspend fun getUserInfo(userId: Int, application: ApplicationData): ApiUser {
+    suspend fun checkLeaderboardBanned(userId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(
+            exists(
+                selectOne().from(Bans.BANS)
+                    .where(Bans.BANS.USER_ID.eq(userId))
+                    .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
+            )
+        ).awaitSingle().value1()
+    }
+
+    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, application: ApplicationData): ApiUser {
         val user = application.dsl.select(
             Users.USERS.USER_ID,
             Users.USERS.NAME,
@@ -463,26 +507,78 @@ object UsersManager {
             Users.USERS.COINS,
             Users.USERS.SPECIAL,
             Accounts.ACCOUNTS.ACCOUNT_ID,
+            Users.USERS.STATS_UPDATED,
+            Accounts.ACCOUNTS.YOUTUBE,
+            Users.USERS.CUBE,
+            Users.USERS.SHIP,
+            Users.USERS.BALL,
+            Users.USERS.UFO,
+            Users.USERS.WAVE,
+            Users.USERS.ROBOT,
+            Users.USERS.SPIDER,
+            Accounts.ACCOUNTS.TWITTER,
+            Accounts.ACCOUNTS.TWITCH,
+            Users.USERS.DIAMONDS,
+            Users.USERS.EXPLOSION,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
+            Users.USERS.COLOR3,
+            Users.USERS.SWING,
+            Users.USERS.JETPACK
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .where(Users.USERS.USER_ID.eq(userId))
             .awaitSingle()
 
+        val userStars = user.getValue(Users.USERS.STARS)!!
+        val userStatsUpdated = user.getValue(Users.USERS.STATS_UPDATED)!!
+
+        val rank = if (this.checkLeaderboardBanned(userId, application)) {
+            0
+        } else {
+            application.dsl.selectCount()
+                .from(Users.USERS)
+                .leftJoin(Bans.BANS)
+                .on(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)
+                    .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
+                .where(Bans.BANS.USER_ID.isNull)
+                .and(Users.USERS.STARS.greaterThan(userStars)
+                    .or(Users.USERS.STARS.eq(userStars)
+                        .and(Users.USERS.STATS_UPDATED.lessThan(userStatsUpdated))))
+                .and(Users.USERS.STATS_VERSION.le(19))
+                .awaitSingle().value1() + 1
+        }
+
         return ApiUser(
-            name = user.getValue(Users.USERS.NAME)!!,
-            id = user.getValue(Users.USERS.USER_ID)!!,
-            stars = user.getValue(Users.USERS.STARS)!!,
-            demons = user.getValue(Users.USERS.DEMONS)!!,
-            rank = 0,
+            name = user.get(Users.USERS.NAME)!!,
+            id = user.get(Users.USERS.USER_ID)!!,
+            stars = userStars,
+            demons = user.get(Users.USERS.DEMONS)!!,
+            globalRank = rank,
             deviceId = null,
-            creatorPoints = user.getValue(Users.USERS.POINTS)!!,
-            icon = user.getValue(Users.USERS.ICON)!!,
-            color = user.getValue(Users.USERS.COLOR1)!!,
-            color2 = user.getValue(Users.USERS.COLOR2)!!,
-            coins = user.getValue(Users.USERS.COINS)!!,
-            iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
-            special = user.getValue(Users.USERS.SPECIAL)!!,
-            accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+            creatorPoints = user.get(Users.USERS.POINTS)!!,
+            icon = user.get(Users.USERS.ICON)!!,
+            color = user.get(Users.USERS.COLOR1)!!,
+            color2 = user.get(Users.USERS.COLOR2)!!,
+            coins = user.get(Users.USERS.COINS)!!,
+            iconType = user.get(Users.USERS.ICON_TYPE)!!,
+            special = user.get(Users.USERS.SPECIAL)!!,
+            accountId = user.get(Accounts.ACCOUNTS.ACCOUNT_ID),
+            youtube = user.get(Accounts.ACCOUNTS.YOUTUBE),
+            cube = user.get(Users.USERS.CUBE),
+            ship = user.get(Users.USERS.SHIP),
+            ball = user.get(Users.USERS.BALL),
+            ufo = user.get(Users.USERS.UFO),
+            wave = user.get(Users.USERS.WAVE),
+            robot = user.get(Users.USERS.ROBOT),
+            spider = user.get(Users.USERS.SPIDER),
+            twitter = user.get(Accounts.ACCOUNTS.TWITTER),
+            twitch = user.get(Accounts.ACCOUNTS.TWITCH),
+            diamonds = user.get(Users.USERS.DIAMONDS),
+            explosion = user.get(Users.USERS.EXPLOSION),
+            permissionLevel = user.get(Accounts.ACCOUNTS.PERMISSION_LEVEL),
+            color3 = user.get(Users.USERS.COLOR3),
+            swing = user.get(Users.USERS.SWING),
+            jetpack = user.get(Users.USERS.JETPACK),
         )
     }
 

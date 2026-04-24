@@ -8,8 +8,10 @@ import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
+import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJUser
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -25,19 +27,30 @@ suspend fun updateUserScore(call: RoutingCall, application: ApplicationData): In
     }
 
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
-    if (gameVersion != 19) {
-        throw InvalidGJRequestException()
-    }
+    val color2 = assertGJNonNull(formParameters["color2"]?.toIntOrNull())
 
     val stats = UsersManager.UserStats(
         stars = assertGJNonNull(formParameters["stars"]?.toIntOrNull()),
         demons = assertGJNonNull(formParameters["demons"]?.toIntOrNull()),
         icon = assertGJNonNull(formParameters["icon"]?.toIntOrNull()),
         color1 = assertGJNonNull(formParameters["color1"]?.toIntOrNull()),
-        color2 = assertGJNonNull(formParameters["color2"]?.toIntOrNull()),
+        color2 = color2,
         iconType = assertGJNonNull(formParameters["iconType"]?.toIntOrNull()),
         coins = assertGJNonNull(formParameters["coins"]?.toIntOrNull()),
         special = assertGJNonNull(formParameters["special"]?.toIntOrNull()),
+        gameVersion = gameVersion,
+        diamonds = formParameters["diamonds"]?.toIntOrNull() ?: 0,
+        color3 = formParameters["color3"]?.toIntOrNull() ?: color2,
+        accIcon = formParameters["accIcon"]?.toIntOrNull() ?: 0,
+        accShip = formParameters["accShip"]?.toIntOrNull() ?: 0,
+        accBall = formParameters["accBall"]?.toIntOrNull() ?: 0,
+        accUfo = formParameters["accUfo"]?.toIntOrNull() ?: 0,
+        accWave = formParameters["accWave"]?.toIntOrNull() ?: 0,
+        accRobot = formParameters["accRobot"]?.toIntOrNull() ?: 0,
+        accSpider = formParameters["accSpider"]?.toIntOrNull() ?: 0,
+        accExplosion = formParameters["accExplosion"]?.toIntOrNull() ?: 0,
+        accSwing = formParameters["accSwing"]?.toIntOrNull() ?: 0,
+        accJetpack = formParameters["accJetpack"]?.toIntOrNull() ?: 0,
     )
 
     val (user, _) = call.principal<GJUserPrincipal>()!!
@@ -62,7 +75,7 @@ suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): Str
         accountId == null || accountId == 0
     }
 
-    val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, count, application)
+    val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count, application)
     return creators.joinToString("|") { user ->
         encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
@@ -85,12 +98,27 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
         accountId == null || accountId == 0
     }
 
+    val userId = if (accountId != null) {
+        AccountsManager.userForAccount(accountId, application)
+    } else if (keepId != null) {
+        UsersManager.getUser(keepId, null, application)?.userId
+    } else null
+
     val type = assertGJNonNull(formParameters["type"])
 
+    val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 19
+
+    val sortType = when (formParameters["stat"]?.toIntOrNull()) {
+        2 -> UsersManager.TopStatType.DEMONS
+        3 -> UsersManager.TopStatType.SECRET_COINS
+        else -> UsersManager.TopStatType.STARS
+    }
+
     val users = when (type) {
-        "top" -> UsersManager.getTopUsers(UsersManager.TopStatType.STARS, keepId, count, application)
-        "relative" -> UsersManager.getRelativeUser(UsersManager.TopStatType.STARS, accountId, keepId, count, application)
-        "week" -> UsersManager.getTopWeek(UsersManager.TopStatType.STARS, keepId, count, false, application)
+        "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count, application)
+        "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count, application)
+        "week" -> UsersManager.getTopWeek(sortType, keepId, count, false, application)
+        "creators" -> UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count, application)
         else -> throw InvalidGJRequestException()
     }
 
@@ -99,10 +127,33 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
+suspend fun getUserInfo(call: RoutingCall, application: ApplicationData): String {
+    // targetAccountID=%i
+
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
+
+    val accountId = assertGJNonNull(formParameters["targetAccountID"]?.toIntOrNull())
+    val userId = AccountsManager.userForAccount(accountId, application) ?: throw GJError(-1)
+
+    val userInfo = UsersManager.getUserInfo(userId, gameVersion, application)
+    return encodeToGJFormat(GJUser.fromApiUser(userInfo))
+}
+
 fun Application.configureUsers(application: ApplicationData) {
     routing {
         authenticate("base") {
             post("/updateGJUserScore19.php") {
+                val userId = updateUserScore(call, application)
+                call.respondText(userId.toString())
+            }
+            post("/updateGJUserScore22.php") {
                 val userId = updateUserScore(call, application)
                 call.respondText(userId.toString())
             }
@@ -114,8 +165,17 @@ fun Application.configureUsers(application: ApplicationData) {
         post("/getGJScores19.php") {
             call.respondText(getScores(call, application))
         }
+        post("/getGJScores20.php") {
+            call.respondText(getScores(call, application))
+        }
         post("/getGJCreators19.php") {
             call.respondText(getTopCreators(call, application))
+        }
+        post("/getGJUserInfo20.php") {
+            call.respondText(getUserInfo(call, application))
+        }
+        post("/getGJAccountComments20.php") {
+            call.respondText("#0:0:10")
         }
     }
 }
