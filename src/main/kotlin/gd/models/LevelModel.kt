@@ -38,9 +38,9 @@ data class GJLevel(
 	val featureScore: Int,
 
 	@GJIndex(25)
-	val auto: Boolean,
+	val auto: Boolean = false,
 	val replay: String?,
-	val password: String,
+	val password: String?,
 	val uploadDate: String?,
 	val updateDate: String?,
 	val originalId: Int,

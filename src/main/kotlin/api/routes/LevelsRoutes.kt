@@ -3,6 +3,7 @@ package dev.xyze.lychee.api.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.ApiSongReuploadFailedError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
@@ -39,6 +40,9 @@ data class CreateMapPackBody(
     val barColor: Int
 )
 
+@Serializable
+data class ReuploadLevelData(val baseUrl: String, val levelId: Int)
+
 fun Application.configureApiLevels(applicationData: ApplicationData) {
     routing {
         authenticate("api") {
@@ -54,6 +58,26 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 }
 
                 call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId, applicationData)))
+            }
+            post("/v2/levels/reupload") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val params = call.receive<ReuploadLevelData>()
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp, applicationData)
+                    ?: return@post call.respond(FailureResponse(ApiSongReuploadFailedError(-1)))
+
+                ActionsManager.insertLevelReupload(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    ), levelId, params.levelId,
+                    applicationData
+                )
+
+                call.respond(SuccessResponse(levelId))
             }
         }
         get("/v2/levels/shared-points") {

@@ -8,6 +8,7 @@ import dev.xyze.lychee.api.models.ApiUser
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
+import kotlinx.coroutines.reactive.awaitFirst
 import org.jooq.lychee.tables.Users
 import org.jooq.lychee.tables.UserStatGains
 import org.jooq.lychee.tables.Accounts
@@ -753,5 +754,35 @@ object UsersManager {
         ActionsManager.updateTaskTime("auto_ban", application)
 
         return toBan
+    }
+
+    suspend fun checkSystemUser(application: ApplicationData): Boolean {
+        return application.dsl.select(
+            exists(selectOne()
+                .from(Users.USERS)
+                .where(Users.USERS.SYSTEM.isTrue))
+        ).awaitSingle().value1()
+    }
+
+    suspend fun getSystemUser(application: ApplicationData): UserPair {
+        if (!checkSystemUser(application)) {
+            application.dsl.insertInto(Users.USERS, Users.USERS.SYSTEM, Users.USERS.NAME)
+                .values(true, "Reupload")
+                .awaitSingle()
+        }
+
+        val userData = application.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Users.USERS)
+            .leftJoin(Accounts.ACCOUNTS)
+            .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Users.USERS.USER_ID))
+            .where(Users.USERS.SYSTEM.isTrue)
+            .limit(1)
+            .awaitFirst()
+
+        return UserPair(
+            userId = userData.get(Users.USERS.USER_ID)!!,
+            accountId = userData.get(Accounts.ACCOUNTS.ACCOUNT_ID),
+            userName = userData.get(Users.USERS.NAME)!!
+        )
     }
 }

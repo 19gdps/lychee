@@ -8,13 +8,22 @@ import dev.xyze.lychee.api.models.ApiMapPacksResponse
 import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
 import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.LevelRevision
+import dev.xyze.lychee.format.decodeFromGJFormat
+import dev.xyze.lychee.gd.models.GJLevel
+import dev.xyze.lychee.utils.WordFilter
 import dev.xyze.lychee.utils.commands.BaseCommand
 import dev.xyze.lychee.utils.commands.CommandUserInfo
+import io.ktor.client.call.body
+import io.ktor.client.request.forms.submitForm
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.parameters
+import io.ktor.http.userAgent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import org.jooq.DSLContext
 import org.jooq.JoinType
 import org.jooq.Record
@@ -36,9 +45,11 @@ import java.math.RoundingMode
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import kotlin.text.toIntOrNull
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -89,6 +100,7 @@ object LevelsManager {
         accountId: Int?,
         authorId: Int,
         dataFilename: String,
+        reupload: Boolean = false,
         application: ApplicationData
     ): Int = application.dsl.transactionCoroutine { trx ->
         val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
@@ -105,7 +117,7 @@ object LevelsManager {
             .orderBy(Levels.LEVELS.UPLOAD_DATE.desc())
             .awaitFirstOrNull()
 
-        if (possibleLevel != null) {
+        if (possibleLevel != null && !reupload) {
             val levelId = possibleLevel.value1()!!
             val oldDataId = possibleLevel.value2()!!
 
@@ -1000,6 +1012,68 @@ object LevelsManager {
             stars = starsTotal + MAIN_LEVEL_STARS,
             demons = levelsData.value2() + MAIN_LEVEL_DEMONS,
             secretCoins = coinsTotal + MAIN_LEVEL_COINS,
+        )
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    suspend fun reuploadLevel(baseUrl: String, levelId: Int, userIp: InetAddress, application: ApplicationData): Int? {
+        val system = UsersManager.getSystemUser(application)
+
+        val response = application.webClient.submitForm(baseUrl, parameters {
+            append("gameVersion", "22")
+            append("binaryVersion", "47")
+            append("dvs", "3")
+            append("levelID", levelId.toString())
+            append("inc", "0")
+            append("secret", "Wmfd2893gb7")
+        }) {
+            userAgent("")
+        }
+
+        if (response.status != HttpStatusCode.OK) return null
+
+        val body: String = response.body()
+        if (body.isEmpty() || body.startsWith('-')) return null
+
+        val levelData = body.split("#").firstOrNull() ?: return null
+
+        val gjLevel = decodeFromGJFormat<GJLevel>(levelData)
+
+        if (gjLevel.gameVersion > 19) {
+            return null
+        }
+
+        val description = Base64.UrlSafe.decode(gjLevel.description.toByteArray())
+            .decodeToString()
+
+        if (gjLevel.levelData.isNullOrEmpty()) {
+            return null
+        }
+
+        val levelPath = storeLevelData(gjLevel.levelData, application)
+
+        return uploadLevel(
+            info = UploadLevelData(
+                name = WordFilter.filter(gjLevel.name),
+                description = WordFilter.filter(description),
+                version = gjLevel.version,
+                length = gjLevel.length,
+                audioTrack = gjLevel.audioTrack,
+                gameVersion = gjLevel.gameVersion,
+                auto = gjLevel.auto,
+                password = 1,
+                original = gjLevel.originalId,
+                twoPlayer = gjLevel.twoPlayer,
+                songId = gjLevel.songId,
+                objectCount = gjLevel.objects,
+                replayString = gjLevel.replay ?: "",
+                capacityString = gjLevel.capacityString,
+                uploadIp = userIp
+            ),
+            accountId = system.accountId,
+            authorId = system.userId,
+            dataFilename = levelPath,
+            application = application
         )
     }
 

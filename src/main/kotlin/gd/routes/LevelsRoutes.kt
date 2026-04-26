@@ -103,7 +103,7 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
 
     val levelPath = LevelsManager.storeLevelData(levelString, applicationData)
 
-    return LevelsManager.uploadLevel(info, account, user, levelPath, applicationData)
+    return LevelsManager.uploadLevel(info, account, user, levelPath, false, applicationData)
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -144,7 +144,8 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         gameVersion = gameVersion,
         noStar = formParameters["noStar"] == "1",
         star = formParameters["star"] == "1",
-        audioTrack = formParameters["song"]?.toIntOrNull(),
+        // 0 -> null as gdbrowser relies on this behavior
+        audioTrack = formParameters["song"]?.toIntOrNull()?.takeUnless { it == 0 },
         customSong = formParameters["customSong"] == "1" ,
         completedLevels = formParameters["completedLevels"]
             ?.removeSurrounding("(", ")")

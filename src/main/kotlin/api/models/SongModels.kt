@@ -24,5 +24,5 @@ data class ApiSongSearchResponse(
 )
 
 @Serializable
-@SerialName("song_reupload_failed")
+@SerialName("reupload_failed")
 data class ApiSongReuploadFailedError(val error: Int) : ApiError()

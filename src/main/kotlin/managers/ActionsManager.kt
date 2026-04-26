@@ -338,7 +338,7 @@ object ActionsManager {
         )
     }
 
-    suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: String, application: ApplicationData) {
+    suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: Int, application: ApplicationData) {
         val data = buildJsonObject {
             put("level_id", baseLevel)
         }

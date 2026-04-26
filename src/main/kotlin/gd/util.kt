@@ -41,6 +41,19 @@ fun xorCipher(i: String, key: GJXor): String {
     return Base64.UrlSafe.encode(result)
 }
 
+fun xorDecode(i: String, key: GJXor): String {
+    val bytes = Base64.UrlSafe.decode(i)
+    val keyBytes = key.value.toByteArray()
+    val result = ByteArray(bytes.size)
+
+    for (i in bytes.indices) {
+        val keySel = keyBytes[i % keyBytes.size]
+        result[i] = (bytes[i].toInt() xor keySel.toInt()).toByte()
+    }
+
+    return result.decodeToString()
+}
+
 fun formatDate(time: Instant, commaSeparator: Boolean = false): String {
     val fmt = if (!commaSeparator)
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")

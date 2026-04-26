@@ -38,9 +38,6 @@ data class ReuploadSongData(
     val authorOverride: String? = null
 )
 
-@Serializable
-data class ReuploadSongBody(val songId: Int)
-
 fun Application.configureApiSongs(applicationData: ApplicationData) {
     routing {
         get("/v2/songs") {
@@ -62,10 +59,6 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                if (account.permissions < 1) {
-                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
-                }
-
                 val params = call.receive<ReuploadSongData>()
 
                 val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride, applicationData)
@@ -80,7 +73,7 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                         applicationData
                     )
 
-                    call.respond(SuccessResponse(ReuploadSongBody(songId)))
+                    call.respond(SuccessResponse(songId))
                 } else {
                     call.respond(FailureResponse(ApiSongReuploadFailedError(songId)))
                 }
