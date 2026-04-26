@@ -14,8 +14,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
-import dev.xyze.lychee.managers.CommentsManager.AdvancedSearchParams
-import dev.xyze.lychee.managers.CommentsManager.CommentSearchSort
+import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
@@ -38,13 +37,29 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
     val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
     val mode = formParameters["mode"] == "1"
+    val count = (formParameters["count"]?.toIntOrNull() ?: 10).coerceIn(1, 100)
 
-    val records = CommentsManager.getComments(levelId, page, mode, applicationData)
+    if (!LevelsManager.checkLevelExists(levelId, applicationData)) {
+        throw InvalidGJRequestException()
+    }
 
-    val total = 10
-    val offset = page * total
+    val sortType = if (mode) CommentsManager.CommentSearchSort.LIKES
+        else CommentsManager.CommentSearchSort.TIMESTAMP
 
-    val pageString = "${records.count}:$offset:$total"
+    val records = CommentsManager.advancedSearch(
+        CommentsManager.AdvancedSearchParams(
+            levels = listOf(levelId),
+            page = page,
+            total = count,
+            sort = sortType,
+            excludeHidden = true,
+        ),
+        applicationData
+    )
+
+    val offset = page * count
+
+    val pageString = "${records.count}:$offset:$count"
 
     if (gameVersion >= 21) {
         val commentString = records.comments.joinToString("|") { comment ->
@@ -99,21 +114,22 @@ suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationDa
     val userId = assertGJNonNull(formParameters["userID"]?.toIntOrNull())
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
     val mode = formParameters["mode"] == "1"
+    val total = (formParameters["count"]?.toIntOrNull() ?: 10).coerceIn(1, 100)
 
-    val sortType = if (mode) CommentSearchSort.LIKES else CommentSearchSort.TIMESTAMP
+    val sortType = if (mode) CommentsManager.CommentSearchSort.LIKES
+        else CommentsManager.CommentSearchSort.TIMESTAMP
 
     val records = CommentsManager.advancedSearch(
-        AdvancedSearchParams(
+        CommentsManager.AdvancedSearchParams(
             users = listOf(userId),
             page = page,
-            total = 10,
+            total = total,
             sort = sortType,
             excludeHidden = true,
         ),
         applicationData
     )
 
-    val total = 10
     val offset = page * total
 
     val pageString = "${records.count}:$offset:$total"

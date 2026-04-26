@@ -45,28 +45,6 @@ object CommentsManager {
             created = record.getValue(Comments.COMMENTS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
         )
 
-    suspend fun getComments(levelId: Int, page: Int, mode: Boolean, application: ApplicationData): ApiCommentsSearchResponse {
-        if (!LevelsManager.checkLevelExists(levelId, application)) {
-            return ApiCommentsSearchResponse(
-                comments = emptyList(),
-                count = 0
-            )
-        }
-
-        val sortType = if (mode) CommentSearchSort.LIKES else CommentSearchSort.TIMESTAMP
-
-        return advancedSearch(
-            AdvancedSearchParams(
-                levels = listOf(levelId),
-                page = page,
-                total = 10,
-                sort = sortType,
-                excludeHidden = true,
-            ),
-            application
-        )
-    }
-
     suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress, application: ApplicationData): Long {
         val inet = Inet.inet(ip)
 
