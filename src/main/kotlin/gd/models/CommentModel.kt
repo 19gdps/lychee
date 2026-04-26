@@ -54,14 +54,13 @@ data class GJComment(
                 min(comment.author.permissionLevel ?: 0, 2)
             else
                 mapPermissionLevel(comment.author.permissionLevel ?: 0),
-            chatColor = if (forwardsCompat)
+            chatColor =
                 when (comment.author.permissionLevel) {
                     1 -> MOD_CHAT_COLOR
                     2 -> ADMIN_CHAT_COLOR
                     3 -> OWNER_CHAT_COLOR
                     else -> null
                 }
-            else null
         )
     }
 }

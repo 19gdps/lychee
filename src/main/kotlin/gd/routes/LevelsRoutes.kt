@@ -95,7 +95,12 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         uploadIp = clientIp
     )
 
-    val levelPath = LevelsManager.storeLevelData(assertGJNonNull(formParameters["levelString"]), applicationData)
+    val levelString = assertGJNonNull(formParameters["levelString"])
+    if (levelString.isEmpty()) {
+        throw InvalidGJRequestException()
+    }
+
+    val levelPath = LevelsManager.storeLevelData(levelString, applicationData)
 
     return LevelsManager.uploadLevel(info, account, user, levelPath, applicationData)
 }
@@ -200,6 +205,21 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
     }
 }
 
+private fun genLevelSeed(levelString: String): String {
+    if (levelString.length <= 40)
+        return gjHashWithSalt(levelString, GJSalt.LEVELS)
+
+    val dist = levelString.length / 40
+
+    val d = buildString(40) {
+        repeat(40) { i ->
+            append(levelString[dist * i])
+        }
+    }
+
+    return gjHashWithSalt(d, GJSalt.LEVELS)
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): String {
     // levelID=%i&inc=%i&extras=%i&secret=%s
@@ -218,15 +238,30 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val extras = formParameters["extras"] == "1"
 
-    val level = LevelsManager.downloadLevel(id, extras, applicationData)
-        ?.let { GJLevel.fromApiLevel(it) } ?: throw GJError(-1)
+    val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
+
+    val baseLevel = LevelsManager.downloadLevel(id, extras, applicationData)
+        ?: throw GJError(-1)
+    val level = GJLevel.fromApiLevel(baseLevel, gameVersion > 20)
 
     val countDownload = formParameters["inc"] == "1"
     if (countDownload) {
         LevelActionsManager.addLevelDownload(id, clientIp, userInfo?.userId, applicationData)
     }
 
-    return encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
+    val levelData = encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
+    if (gameVersion < 20) {
+        return levelData
+    }
+
+    // this hash is dumb
+    val hash1 = genLevelSeed(level.levelData ?: "")
+
+    val demonValue = if (level.demon) 1 else 0
+    val hash2Seed = "${level.authorId},${level.stars},$demonValue,${level.id},0,${level.featureScore},${baseLevel.password},0"
+    val hash2 = gjHashWithSalt(hash2Seed, GJSalt.LEVELS)
+
+    return "$levelData#$hash1#$hash2"
 }
 
 @OptIn(ExperimentalSerializationApi::class)
