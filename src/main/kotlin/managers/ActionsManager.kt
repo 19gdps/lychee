@@ -32,7 +32,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.Record

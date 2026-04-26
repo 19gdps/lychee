@@ -105,7 +105,7 @@ object AccountsManager {
         ).awaitSingle().value1()
 
         if (emailExists) {
-            // return RegistrationResult.EMAIL_TAKEN
+            return RegistrationResult.EMAIL_TAKEN
         }
 
         return RegistrationResult.SUCCESS

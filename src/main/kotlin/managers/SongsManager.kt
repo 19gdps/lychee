@@ -171,13 +171,13 @@ object SongsManager {
         val matches = gDriveRegex.find(url)
         if (matches != null) {
             val driveId = matches.groupValues[1]
-            return "https://drive.google.com/uc?export=download&id=$driveId";
+            return "https://drive.google.com/uc?export=download&id=$driveId"
         }
 
         return url
     }
 
-    suspend fun fixSongName(baseName: String?): String {
+    fun fixSongName(baseName: String?): String {
         if (baseName == null) {
             return ""
         }
@@ -207,7 +207,7 @@ object SongsManager {
             return -3
         }
 
-        val name = WordFilter.filter(overrideName ?: url.segments.lastOrNull() ?: "")
+        val name = WordFilter.filter(overrideName ?: fixSongName(url.segments.lastOrNull()))
 
         val response = application.webClient.head(url)
         val size = response.headers["Content-Length"]?.toIntOrNull() ?: 0
