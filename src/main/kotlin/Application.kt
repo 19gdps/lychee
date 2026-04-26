@@ -15,6 +15,11 @@ import dev.xyze.lychee.api.routes.*
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 fun main(args: Array<String>) {
     EngineMain.main(args)
@@ -92,6 +97,15 @@ fun Application.module() {
     configureApiActions(applicationData)
     configureApiSongs(applicationData)
     configureApiUsers(applicationData)
+
+    routing {
+        get("/checkUpdate.php") {
+            call.respond(buildJsonObject {
+                put("version", applicationData.generalConfig.gameVersion)
+                put("download_url", applicationData.generalConfig.toolsPageUrl + "/download")
+            })
+        }
+    }
 
     val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
     if (scheduleTasks) {

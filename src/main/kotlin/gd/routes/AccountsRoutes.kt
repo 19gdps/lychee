@@ -9,15 +9,19 @@ import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.EmailManager
 import dev.xyze.lychee.managers.UsersManager
+import dev.xyze.lychee.plugins.GJUserPrincipal
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import dev.xyze.lychee.utils.WordFilter
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import kotlin.math.min
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, ip: InetAddress, applicationData: ApplicationData): Int {
     if (AccountsManager.checkAccountLimit(ip, applicationData) > 1) {
@@ -187,6 +191,11 @@ suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): St
         ?: throw GJError(-1)
 }
 
+suspend fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String {
+    val userInfo = call.principal<GJUserPrincipal>()!!
+    return min(userInfo.permissions, 2).toString()
+}
+
 fun Application.configureAccounts(application: ApplicationData) {
     routing {
         post("/accounts/backupGJAccount.php") {
@@ -200,6 +209,12 @@ fun Application.configureAccounts(application: ApplicationData) {
         }
         post("/accounts/registerGJAccount.php") {
             call.respondText(registerAccount(call, application))
+        }
+
+        authenticate("base") {
+            post("/requestUserAccess.php") {
+                call.respondText(checkModStatus(call, application))
+            }
         }
     }
 }

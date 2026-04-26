@@ -59,6 +59,7 @@ data class GeneralConfig(
     val toolsPageUrl: String,
     val accountVerification: Boolean,
     val unregisteredSubmissions: Boolean,
+    val gameVersion: String? = null,
 )
 
 fun parseGeneralConfig(config: ApplicationConfig) = config.run {
@@ -66,6 +67,7 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
         property("tools_page_base").getString(),
         propertyOrNull("account_verification")?.getString() == "true",
         propertyOrNull("unregisteredSubmissions")?.getString() == "true",
+        propertyOrNull("game_version")?.getString(),
     )
 }
 

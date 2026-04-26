@@ -37,3 +37,4 @@ general:
     tools_page_base: ${GENERAL_TOOLS_PAGE_BASE}
     account_verification: ${?GENERAL_ACCOUNT_VERIFICATION}
     unregistered_submissions: ${?GENERAL_UNREGISTERED_SUBMISSIONS}
+    game_version: ${?GENERAL_GAME_VERSION}
