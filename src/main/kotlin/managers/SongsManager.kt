@@ -5,8 +5,10 @@ import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.ApiSongSearchResponse
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJSong
+import dev.xyze.lychee.utils.WordFilter
 import io.ktor.client.call.*
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.head
 import io.ktor.http.*
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -155,5 +157,86 @@ object SongsManager {
             .awaitSingle()
 
         return Triple(originalTitle, originalAuthor, originalDownload)
+    }
+
+    private fun fixSongUrl(url: String): String {
+        if (url.contains("www.dropbox.com")) {
+            return url
+                .replace("www.dropbox.com", "dl.dropboxusercontent.com")
+                .replace("?dl=0", "")
+                .replace("?dl=1", "")
+        }
+
+        val gDriveRegex = """/drive\.google\.com/file/d/(\S+)/view""".toRegex()
+        val matches = gDriveRegex.find(url)
+        if (matches != null) {
+            val driveId = matches.groupValues[1]
+            return "https://drive.google.com/uc?export=download&id=$driveId";
+        }
+
+        return url
+    }
+
+    suspend fun fixSongName(baseName: String?): String {
+        if (baseName == null) {
+            return ""
+        }
+
+        val updName = baseName
+            .removeSuffix(".mp3")
+            .removeSuffix(".webm")
+            .removeSuffix(".mp4")
+            .removeSuffix(".wav")
+
+        return updName.take(100)
+    }
+
+    suspend fun reuploadSong(stringUrl: String, overrideName: String?, overrideArtist: String?, application: ApplicationData): Int {
+        val url = Url(fixSongUrl(stringUrl))
+
+        if (url.protocol != URLProtocol.HTTP && url.protocol != URLProtocol.HTTPS) {
+            return -2
+        }
+
+        val songExists = application.dsl.select(
+            DSL.exists(DSL.selectOne().from(Songs.SONGS)
+                .where(Songs.SONGS.DOWNLOAD.eq(url.toString()))
+            )
+        ).awaitSingle().value1()
+        if (songExists) {
+            return -3
+        }
+
+        val name = WordFilter.filter(overrideName ?: url.segments.lastOrNull() ?: "")
+
+        val response = application.webClient.head(url)
+        val size = response.headers["Content-Length"]?.toIntOrNull() ?: 0
+        val type = response.headers["Content-Type"]
+
+        // bytes -> mb
+        val ingameSize = size.toDouble() / (1024 * 1024)
+        if (!(type?.startsWith("audio/") ?: false)) {
+            return -4
+        }
+
+        val author = WordFilter.filter(overrideArtist ?: "Reupload")
+
+        val songId = application.dsl.insertInto(ReuploadSongs.REUPLOAD_SONGS)
+            .defaultValues()
+            .returning(ReuploadSongs.REUPLOAD_SONGS.REUPLOAD_SONG_ID)
+            .awaitSingle()
+            .reuploadSongId
+
+        application.dsl.insertInto(Songs.SONGS,
+            Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME,
+            Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
+            )
+            .values(
+                songId, name, author,
+                ingameSize.toBigDecimal(), url.toString(), 9,
+            )
+            .awaitSingle()
+
+        return songId ?: -5
     }
 }

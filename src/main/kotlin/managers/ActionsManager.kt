@@ -329,6 +329,26 @@ object ActionsManager {
         )
     }
 
+    suspend fun insertSongReupload(user: ActionsUserIdentifier, songId: Int, url: String, application: ApplicationData) {
+        val data = buildJsonObject {
+            put("url", url)
+        }
+
+        this.insertActionGeneric(application.dsl, user, ActionTypes.SONG_REUPLOAD,
+            songId, data
+        )
+    }
+
+    suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: String, application: ApplicationData) {
+        val data = buildJsonObject {
+            put("level_id", baseLevel)
+        }
+
+        this.insertActionGeneric(application.dsl, user, ActionTypes.SONG_REUPLOAD,
+            uploadedLevel, data
+        )
+    }
+
     private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Actions.ACTIONS)

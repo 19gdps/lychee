@@ -223,9 +223,15 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 return@post call.respond(FailureResponse(ApiRatelimitedError()))
             }
 
-            if (AccountsManager.getAccountsForEmail(params.email, applicationData).isEmpty()) {
-                // perhaps a lie, for fun
-                return@post call.respond(HttpStatusCode.Created)
+            if (params.verification) {
+                if (!AccountsManager.checkUnverifiedAccountsForEmail(params.email, applicationData)) {
+                    return@post call.respond(HttpStatusCode.Created)
+                }
+            } else {
+                if (AccountsManager.getAccountsForEmail(params.email, applicationData).isEmpty()) {
+                    // perhaps a lie, for fun
+                    return@post call.respond(HttpStatusCode.Created)
+                }
             }
 
             val token = AccountsManager.beginReset(params.email, params.verification, applicationData)

@@ -286,6 +286,14 @@ object AccountsManager {
             }
     }
 
+    suspend fun checkUnverifiedAccountsForEmail(email: String, application: ApplicationData): Boolean {
+        return application.dsl.select(DSL.exists(DSL.selectOne()
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.EMAIL.eq(email)
+                .and(Accounts.ACCOUNTS.ACTIVATED.isFalse))))
+            .awaitSingle().value1()
+    }
+
     private fun genEmailToken(email: String): String {
         val tokenData = Random.nextBytes(32) + email.toByteArray()
         val encodedData = MessageDigest.getInstance("SHA-256").digest(tokenData)

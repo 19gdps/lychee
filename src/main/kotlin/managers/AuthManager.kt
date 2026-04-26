@@ -218,7 +218,7 @@ object AuthManager {
     }
 
     suspend fun createToken(accountId: Int, ip: InetAddress, application: ApplicationData): String {
-        val tokenGenerator = KeyGenerators.secureRandom(18)
+        val tokenGenerator = KeyGenerators.secureRandom(32)
         val tokenBytes = tokenGenerator.generateKey()
 
         val token = Base64.getUrlEncoder().encodeToString(tokenBytes)

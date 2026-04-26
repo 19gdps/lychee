@@ -3,6 +3,7 @@ package dev.xyze.lychee.api.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.ApiSongReuploadFailedError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
@@ -18,6 +19,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
+import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
@@ -28,6 +30,16 @@ data class EditSongData(
     val author: String? = null,
     val download: String? = null
 )
+
+@Serializable
+data class ReuploadSongData(
+    val url: String,
+    val nameOverride: String? = null,
+    val authorOverride: String? = null
+)
+
+@Serializable
+data class ReuploadSongBody(val songId: Int)
 
 fun Application.configureApiSongs(applicationData: ApplicationData) {
     routing {
@@ -46,6 +58,34 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
         }
 
         authenticate("api") {
+            post("/v2/songs/reupload") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 1) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val params = call.receive<ReuploadSongData>()
+
+                val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride, applicationData)
+
+                if (songId > 0) {
+                    val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                    ActionsManager.insertSongReupload(
+                        ActionsManager.ActionsUserIdentifier(
+                            accountId = account.accountId,
+                            ip = clientIp
+                        ), songId, params.url,
+                        applicationData
+                    )
+
+                    call.respond(SuccessResponse(ReuploadSongBody(songId)))
+                } else {
+                    call.respond(FailureResponse(ApiSongReuploadFailedError(songId)))
+                }
+            }
+
             patch("/v2/songs/{id}") {
                 val params = call.receive<EditSongData>()
 
