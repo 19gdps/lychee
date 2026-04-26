@@ -51,3 +51,46 @@ fun formatDate(time: Instant, commaSeparator: Boolean = false): String {
 
     return fmt.format(time.toJavaInstant())
 }
+
+data class GDPSUserAgent(
+    val versionMajor: Int,
+    val versionMinor: Int,
+    val versionPatch: Int,
+    val platform: String,
+) {
+    /**
+     * Returns true if the current version is newer than the version in the arguments
+     */
+    fun newerThan(major: Int, minor: Int, patch: Int): Boolean {
+        if (versionMajor > major) return true
+        if (versionMinor > minor) return true
+        if (versionPatch > patch) return true
+
+        return false
+    }
+
+    companion object {
+        fun parse(s: String?): GDPSUserAgent? {
+            if (s == null) return null
+
+            if (!s.startsWith("1.9 GDPS/")) {
+                return null
+            }
+
+            val parts = s.removePrefix("1.9 GDPS/").split(" ")
+            val versionInfo = parts.getOrNull(0)
+                ?.split('.') ?: return null
+            val platform = parts.getOrNull(1)
+                ?.removeSurrounding("(", ")")
+                ?.split(';') ?: return null
+
+            val versionMajor = versionInfo.getOrNull(0)?.toIntOrNull() ?: return null
+            val versionMinor = versionInfo.getOrNull(1)?.toIntOrNull() ?: return null
+            val versionPatch = versionInfo.getOrNull(2)?.toIntOrNull() ?: return null
+
+            val platformName = platform.firstOrNull() ?: return null
+
+            return GDPSUserAgent(versionMajor, versionMinor, versionPatch, platformName)
+        }
+    }
+}

@@ -7,7 +7,7 @@ import dev.xyze.lychee.gd.formatDate
 import kotlin.io.encoding.Base64
 import kotlin.math.min
 
-private fun mapPermissionLevel(level: Int) = when (level) {
+fun mapPermissionLevel(level: Int) = when (level) {
     1 -> 1 shl 14
     2 -> 1 shl 15
     else -> 0

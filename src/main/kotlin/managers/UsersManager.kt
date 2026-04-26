@@ -210,6 +210,7 @@ object UsersManager {
             Users.USERS.COINS,
             Users.USERS.SPECIAL,
             Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
             rankField
         )
             .from(Users.USERS)
@@ -236,6 +237,7 @@ object UsersManager {
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
         }.toList()
     }
@@ -287,6 +289,7 @@ object UsersManager {
             Users.USERS.COINS,
             Users.USERS.SPECIAL,
             Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
             rankField,
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
@@ -340,6 +343,7 @@ object UsersManager {
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
         }.toList()
     }
@@ -400,7 +404,8 @@ object UsersManager {
 
         val users = application.dsl.select(
             asterisk(),
-            Accounts.ACCOUNTS.ACCOUNT_ID
+            Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
         )
             .from(innerQuery)
             .leftOuterJoin(Accounts.ACCOUNTS)
@@ -422,6 +427,7 @@ object UsersManager {
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
         }.toList()
     }
@@ -634,6 +640,7 @@ object UsersManager {
             Users.USERS.SPECIAL,
             Users.USERS.CREATED,
             Accounts.ACCOUNTS.ACCOUNT_ID,
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .where(Users.USERS.NAME.startsWith(query).or(Users.USERS.USER_ID.eq(possibleId)))
@@ -657,6 +664,7 @@ object UsersManager {
                     special = user.getValue(Users.USERS.SPECIAL)!!,
                     accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
                     created = user.getValue(Users.USERS.CREATED)?.toInstant()?.toKotlinInstant(),
+                    permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
                 )
             }
 

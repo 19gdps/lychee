@@ -8,6 +8,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.GDPSUserAgent
 import dev.xyze.lychee.gd.GJSalt
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.gjHashWithSalt
@@ -244,7 +245,14 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
         ?: throw GJError(-1)
     val level = GJLevel.fromApiLevel(baseLevel, gameVersion > 20)
 
-    val countDownload = formParameters["inc"] == "1"
+    val gdpsInfo = GDPSUserAgent.parse(call.request.userAgent())
+    val hasIncBug = gdpsInfo != null && !gdpsInfo.newerThan(9, 0, 4)
+    var countDownload = formParameters["inc"] == "1"
+
+    if (hasIncBug) {
+       countDownload = !countDownload
+    }
+
     if (countDownload) {
         LevelActionsManager.addLevelDownload(id, clientIp, userInfo?.userId, applicationData)
     }

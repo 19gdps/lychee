@@ -96,4 +96,53 @@ data class GJUser(
 			swing = user.swing,
 			jetpack = user.jetpack,
         )
-}}
+	}
+}
+
+@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+data class GJUserLegacy(
+	val userName: String,
+	val userId: Int,
+	val stars: Int,
+	val demons: Int,
+
+	@GJIndex(6)
+	val rowRank: Int,
+	val deviceId: String?,
+	val creatorPoints: Int,
+	val icon: Int,
+	val color: Int,
+	val color2: Int,
+
+	@GJIndex(13)
+	val coins: Int,
+	val iconType: Int,
+	val special: Int,
+	val accountId: Int?,
+
+	// 2.2
+	@GJIndex(18)
+	val badges: Int? = null,
+	val nameColor: String? = null,
+) {
+	companion object {
+		fun fromApiUser(user: ApiUser) = GJUserLegacy(
+			userName = user.name,
+			userId = user.id,
+			stars = user.stars,
+			demons = user.demons,
+			rowRank = user.rank,
+			deviceId = user.deviceId,
+			creatorPoints = user.creatorPoints,
+			icon = user.icon,
+			color = user.color,
+			color2 = user.color2,
+			coins = user.coins,
+			iconType = user.iconType,
+			special = user.special,
+			accountId = user.accountId,
+			badges = mapPermissionLevel(user.permissionLevel ?: 0),
+		)
+	}
+}

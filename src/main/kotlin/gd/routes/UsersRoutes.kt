@@ -7,9 +7,11 @@ import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
+import dev.xyze.lychee.gd.GDPSUserAgent
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJUser
+import dev.xyze.lychee.gd.models.GJUserLegacy
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.UsersManager
@@ -77,7 +79,7 @@ suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): Str
 
     val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count, application)
     return creators.joinToString("|") { user ->
-        encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+        encodeToGJFormat(GJUserLegacy.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
 }
 
@@ -91,7 +93,6 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     }
 
     val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
-
     val accountId = formParameters["accountID"]?.toIntOrNull()
 
     val keepId = formParameters["udid"].takeIf {
@@ -114,6 +115,8 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
         else -> UsersManager.TopStatType.STARS
     }
 
+    val isGDPS = GDPSUserAgent.parse(call.request.userAgent()) != null
+
     val users = when (type) {
         "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count, application)
         "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count, application)
@@ -122,8 +125,14 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
         else -> throw InvalidGJRequestException()
     }
 
-    return users.joinToString("|") { user ->
-        encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+    return if (isGDPS) {
+        users.joinToString("|") { user ->
+            encodeToGJFormat(GJUserLegacy.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+        }
+    } else {
+        users.joinToString("|") { user ->
+            encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+        }
     }
 }
 
