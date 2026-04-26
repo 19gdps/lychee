@@ -77,9 +77,12 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         return -1
     }
 
+    val levelName = assertGJNonNull(formParameters["levelName"]
+        ?.run { WordFilter.filterAndCheck(this) })
+
     // nice parsing. lol
     val info = LevelsManager.UploadLevelData(
-        name = WordFilter.filter(assertGJNonNull(formParameters["levelName"])),
+        name = levelName,
         description = WordFilter.filter(assertGJNonNull(formParameters["levelDesc"])),
         version = assertGJNonNull(formParameters["levelVersion"]?.toIntOrNull()),
         length = assertGJNonNull(formParameters["levelLength"]?.toIntOrNull()),

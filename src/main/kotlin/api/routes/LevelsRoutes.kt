@@ -65,6 +65,11 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
 
                 val params = call.receive<ReuploadLevelData>()
 
+                // no reason to be uploading a 2.0+ level to a 1.9 server
+                if (params.baseUrl.contains("www.boomlings.com") && params.levelId > 11021648) {
+                    return@post call.respond(FailureResponse(ApiSongReuploadFailedError(-2)))
+                }
+
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp, applicationData)
                     ?: return@post call.respond(FailureResponse(ApiSongReuploadFailedError(-1)))

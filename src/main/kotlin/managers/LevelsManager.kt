@@ -1054,7 +1054,7 @@ object LevelsManager {
 
         return uploadLevel(
             info = UploadLevelData(
-                name = WordFilter.filter(gjLevel.name),
+                name = WordFilter.filterAndCheck(gjLevel.name) ?: return null,
                 description = WordFilter.filter(description),
                 version = gjLevel.version,
                 length = gjLevel.length,
@@ -1062,7 +1062,7 @@ object LevelsManager {
                 gameVersion = gjLevel.gameVersion,
                 auto = gjLevel.auto,
                 password = 1,
-                original = gjLevel.originalId,
+                original = levelId,
                 twoPlayer = gjLevel.twoPlayer,
                 songId = gjLevel.songId,
                 objectCount = gjLevel.objects,
