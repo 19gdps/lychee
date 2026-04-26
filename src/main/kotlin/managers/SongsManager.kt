@@ -5,64 +5,23 @@ import dev.xyze.lychee.api.models.ApiSong
 import dev.xyze.lychee.api.models.ApiSongSearchResponse
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJSong
-import io.ktor.client.*
 import io.ktor.client.call.*
-import io.ktor.client.engine.cio.*
-import io.ktor.client.plugins.*
 import io.ktor.client.request.forms.submitForm
 import io.ktor.http.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.lychee.tables.ReuploadSongs
 import org.jooq.lychee.tables.Songs
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
-
-internal val REQUEST_BLOCK = 3.seconds
-internal const val REQUEST_MAX = 1
 
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
 object SongsManager {
-    private val client = HttpClient(CIO) {
-        install(UserAgent) {
-            agent = ""
-        }
-    }
-
-    private val mutex = Mutex()
-    private var nextRefresh = Instant.DISTANT_PAST
-    private var requestCount = REQUEST_MAX
-
-    private suspend fun <T> blockRequest(request: suspend () -> T): T {
-        mutex.withLock {
-            val waitPeriod = nextRefresh - Clock.System.now()
-            if (requestCount <= 0) {
-                delay(waitPeriod)
-
-                nextRefresh = Clock.System.now() + REQUEST_BLOCK
-                requestCount = REQUEST_MAX
-            }
-
-            requestCount--
-        }
-
-        return request().also {
-            // we don't use the request, but we want to run after it
-            nextRefresh = Clock.System.now() + REQUEST_BLOCK
-        }
-    }
-
     suspend fun getSongFallback(id: Int, application: ApplicationData): GJSong? {
-        val possible = fetchSong(id) ?: return null
+        val possible = fetchSong(id, application) ?: return null
 
         if (id in 5_000_000..<10000000) {
             return null
@@ -102,13 +61,15 @@ object SongsManager {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun fetchSong(songId: Int) = blockRequest {
-        val response = client.submitForm(SONGS_URL, parameters {
+    private suspend fun fetchSong(songId: Int, application: ApplicationData): GJSong? {
+        val response = application.webClient.submitForm(SONGS_URL, parameters {
             append("secret", "Wmfd2893gb7")
             append("songID", songId.toString())
-        })
+        }) {
+            userAgent("")
+        }
 
-        if (response.status != HttpStatusCode.OK) {
+        return if (response.status != HttpStatusCode.OK) {
             null
         } else {
             val body: String = response.body()

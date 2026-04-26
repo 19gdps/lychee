@@ -2,7 +2,10 @@ package dev.xyze.lychee
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import dev.xyze.lychee.plugins.ClientRatelimit
 import dev.xyze.lychee.utils.webhook.EmotesDefinition
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.ApplicationConfigurationException
 import java.nio.file.Path
@@ -10,6 +13,7 @@ import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
+import org.jooq.kotlin.coroutines.transactionCoroutine
 
 data class WebhookConfig(
     val actionsUrl: String? = null,
@@ -65,23 +69,59 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
     )
 }
 
+fun initDatabase(
+    url: String,
+    user: String,
+    pass: String,
+): DSLContext {
+    val hikariConfig = HikariConfig().apply {
+        this.jdbcUrl = url
+        this.username = user
+        this.password = pass
+    }
+
+    val dataSource = HikariDataSource(hikariConfig)
+    val flyway = Flyway.configure().dataSource(dataSource).load()
+    flyway.migrate()
+
+    return DSL.using(dataSource, SQLDialect.POSTGRES)
+}
+
 class ApplicationData(
-    val url: String,
-    val user: String,
-    val pass: String,
+    val dsl: DSLContext,
     val webhookConfig: WebhookConfig = WebhookConfig(),
     val emailConfig: EmailConfig? = null,
     val generalConfig: GeneralConfig,
     val saveDirectory: Path,
     val levelsDirectory: Path,
 ) {
-    val dataSource: HikariDataSource
-    val dsl: DSLContext
+    val webClient = HttpClient(CIO) {
+        install(ClientRatelimit)
+    }
+
+    constructor(
+        url: String,
+        username: String,
+        password: String,
+        saveDirectory: Path,
+        levelsDirectory: Path,
+    ) : this(
+        dsl = initDatabase(url, username, password),
+        generalConfig = GeneralConfig(
+            toolsPageUrl = "/",
+            accountVerification = false,
+            unregisteredSubmissions = true,
+        ),
+        saveDirectory = saveDirectory,
+        levelsDirectory = levelsDirectory,
+    )
 
     constructor(config: ApplicationConfig, saveDirectory: Path, levelsDirectory: Path) : this(
-        config.config("database").property("url").getString(),
-        config.config("database").property("user").getString(),
-        config.config("database").property("password").getString(),
+        dsl = initDatabase(
+            config.config("database").property("url").getString(),
+            config.config("database").property("user").getString(),
+            config.config("database").property("password").getString(),
+        ),
         parseWebhookConfig(
             try {
                 config.config("webhook")
@@ -98,24 +138,22 @@ class ApplicationData(
         ),
         parseGeneralConfig(config.config("general")),
         saveDirectory,
-        levelsDirectory
+        levelsDirectory,
     )
 
-    fun migrate() {
-        val flyway = Flyway.configure().dataSource(dataSource).load()
-        flyway.migrate()
-    }
+    /**
+     * Copies the current ApplicationData instance, but with a transaction attached to it.
+     */
+    suspend fun <T> withTransaction(block: (ApplicationData) -> T) = dsl.transactionCoroutine { config ->
+        val updData = ApplicationData(
+            dsl = config.dsl(),
+            webhookConfig = webhookConfig,
+            emailConfig = emailConfig,
+            generalConfig = generalConfig,
+            saveDirectory = saveDirectory,
+            levelsDirectory = levelsDirectory,
+        )
 
-    init {
-        val hikariConfig = HikariConfig().apply {
-            this.jdbcUrl = url
-            this.username = user
-            this.password = pass
-        }
-
-        this.dataSource = HikariDataSource(hikariConfig)
-        this.migrate()
-
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES)
+        block(updData)
     }
 }
