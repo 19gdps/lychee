@@ -35,11 +35,43 @@ fun parseWebhookConfig(config: ApplicationConfig?) = config?.run {
     )
 } ?: WebhookConfig()
 
+data class EmailConfig(
+    val username: String,
+    val password: String,
+    val hostName: String,
+    val sender: String,
+)
+
+fun parseEmailConfig(config: ApplicationConfig?) = config?.run {
+    val username = property("username").getString()
+    val password = property("password").getString()
+    val hostName = property("host").getString()
+    val sender = property("sender").getString()
+
+    EmailConfig(username, password, hostName, sender)
+}
+
+data class GeneralConfig(
+    val toolsPageUrl: String,
+    val accountVerification: Boolean,
+    val unregisteredSubmissions: Boolean,
+)
+
+fun parseGeneralConfig(config: ApplicationConfig) = config.run {
+    GeneralConfig(
+        property("tools_page_base").getString(),
+        propertyOrNull("account_verification")?.getString() == "true",
+        propertyOrNull("unregisteredSubmissions")?.getString() == "true",
+    )
+}
+
 class ApplicationData(
     val url: String,
     val user: String,
     val pass: String,
     val webhookConfig: WebhookConfig = WebhookConfig(),
+    val emailConfig: EmailConfig? = null,
+    val generalConfig: GeneralConfig,
     val saveDirectory: Path,
     val levelsDirectory: Path,
 ) {
@@ -57,6 +89,14 @@ class ApplicationData(
                 null
             }
         ),
+        parseEmailConfig(
+            try {
+                config.config("email")
+            } catch (_: ApplicationConfigurationException) {
+                null
+            }
+        ),
+        parseGeneralConfig(config.config("general")),
         saveDirectory,
         levelsDirectory
     )

@@ -81,7 +81,6 @@ CREATE TABLE accounts (
     permission_level INTEGER NOT NULL DEFAULT 0,
     was_mod BOOLEAN NOT NULL DEFAULT FALSE,
     backup_filename TEXT,
-    disabled BOOLEAN NOT NULL DEFAULT FALSE,
     last_ip INET,
     reset_key TEXT,
     reset_time TIMESTAMP WITH TIME ZONE,
@@ -93,6 +92,9 @@ CREATE TABLE accounts (
     message_status INTEGER NOT NULL DEFAULT 0,
     friend_status INTEGER NOT NULL DEFAULT 0,
     comment_status INTEGER NOT NULL DEFAULT 0,
+    activation_key TEXT,
+    activation_time TIMESTAMP WITH TIME ZONE,
+    activated BOOLEAN NOT NULL DEFAULT FALSE,
 
     user_id INTEGER UNIQUE REFERENCES users(user_id) ON DELETE SET NULL,
     registration TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP

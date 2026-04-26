@@ -7,8 +7,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
+// yes this has to be sealed, or otherwise it breaks. i forgot
 @Serializable
-open class ApiError
+sealed class ApiError
 
 @Serializable(with = ApiResponseSerializer::class)
 sealed class ApiResponse<out T> {

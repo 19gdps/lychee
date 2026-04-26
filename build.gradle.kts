@@ -157,6 +157,7 @@ dependencies {
     implementation(libs.bouncycastle.crypto)
     implementation(libs.spring.security.crypto)
     implementation(libs.postgresql)
+    implementation(libs.angus.mail)
 
     jooqCodegen(libs.postgresql)
     jooqCodegen(libs.jooq.postgres.extensions)

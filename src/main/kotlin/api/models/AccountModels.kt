@@ -1,5 +1,7 @@
 package dev.xyze.lychee.api.models
 
+import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
@@ -13,3 +15,13 @@ data class ApiDevice(
     val created: Instant,
     val device: String? = null,
 )
+
+@Serializable
+data class ApiMinimalAccountPair(
+    val username: String,
+    val id: Int,
+)
+
+@Serializable
+@SerialName("invalid_registration")
+data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()

@@ -91,6 +91,10 @@ suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): 
 
     val userInfo = call.principal<GJUserPrincipal>()!!
 
+    if (!applicationData.generalConfig.unregisteredSubmissions && userInfo.accountId == null) {
+        throw InvalidGJRequestException()
+    }
+
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }

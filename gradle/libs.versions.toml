@@ -12,6 +12,7 @@ bouncycastle-version = "1.83"
 testcontainers-version = "2.0.4"
 postgresql-version = "42.7.10"
 junit-version = "6.0.3"
+angus-mail-version = "2.0.5"
 
 [libraries]
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor-version" }
@@ -50,6 +51,8 @@ testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupit
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql-version" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-version" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-version" }
+
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angus-mail-version" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }

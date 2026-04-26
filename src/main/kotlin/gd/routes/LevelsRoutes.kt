@@ -55,6 +55,10 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
 
     val (user, account) = call.principal<GJUserPrincipal>()!!
 
+    if (!applicationData.generalConfig.unregisteredSubmissions && account == null) {
+        throw InvalidGJRequestException()
+    }
+
     val isBanned = UsersManager.hasBan(user, BanTypes.CREATOR, applicationData)
     if (isBanned) {
         throw GJError(-1)

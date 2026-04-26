@@ -7,6 +7,7 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
 import dev.xyze.lychee.managers.AuthManager
+import dev.xyze.lychee.managers.EmailManager
 import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -30,8 +31,14 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
         throw GJError(detailsCheck.gjError)
     }
 
-    // promote the first account created to the highest permissions level
-    AccountsManager.registerAccount(filteredUsername, password, email, ip, applicationData)
+    val accountId = AccountsManager.registerAccount(filteredUsername, password, email, ip, applicationData)
+
+    if (applicationData.generalConfig.accountVerification) {
+        val token = AccountsManager.beginReset(email, true, applicationData)
+        EmailManager.sendAccountVerificationEmail(email, token, applicationData)
+    } else {
+        AccountsManager.verifyAccount(accountId, applicationData)
+    }
 
     return 1
 }
@@ -91,6 +98,7 @@ suspend fun loginAccount(
     val (accountId, userId) = when (loginResult) {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
         is AuthManager.AccountLoginResult.Limited -> throw GJError(-12)
+        is AuthManager.AccountLoginResult.Disabled -> throw GJError(-12)
         else -> throw GJError(-11)
     }
 

@@ -6,6 +6,7 @@ import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.AuthManager
+import dev.xyze.lychee.managers.EmailManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.utils.WordFilter
@@ -40,10 +41,6 @@ data class RegisterRequestData(val username: String, val password: String, val e
 data class MeResponseData(val accountId: Int, val id: Int?, val name: String)
 
 @Serializable
-@SerialName("invalid_registration")
-data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()
-
-@Serializable
 data class CreateLegacyTokenBody(val password: String)
 
 @Serializable
@@ -57,6 +54,18 @@ data class ChangeUsernameBody(val password: String, val username: String)
 
 @Serializable
 data class PromoteAccountBody(val permissionLevel: Int)
+
+@Serializable
+data class BeginResetResponse(val token: String)
+
+@Serializable
+data class BeginResetBody(val email: String, val verification: Boolean)
+
+@Serializable
+data class ContinueResetBody(val token: String)
+
+@Serializable
+data class FinishResetBody(val token: String, val accountId: Int, val password: String)
 
 @OptIn(ExperimentalUuidApi::class)
 fun Application.configureApiAccounts(applicationData: ApplicationData) {
@@ -195,9 +204,76 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 return@post
             }
 
-            // promote the first account created to the highest permissions level
-            AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp, applicationData)
+            val accountId = AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp, applicationData)
+
+            if (applicationData.generalConfig.accountVerification) {
+                val token = AccountsManager.beginReset(params.email, true, applicationData)
+                EmailManager.sendAccountVerificationEmail(params.email, token, applicationData)
+            } else {
+                AccountsManager.verifyAccount(accountId, applicationData)
+            }
+
             call.respond(HttpStatusCode.Created)
+        }
+
+        post("/v2/account/begin-reset") {
+            val params = call.receive<BeginResetBody>()
+
+            if (!AccountsManager.checkResetTime(params.email, params.verification, applicationData)) {
+                return@post call.respond(FailureResponse(ApiRatelimitedError()))
+            }
+
+            if (AccountsManager.getAccountsForEmail(params.email, applicationData).isEmpty()) {
+                // perhaps a lie, for fun
+                return@post call.respond(HttpStatusCode.Created)
+            }
+
+            val token = AccountsManager.beginReset(params.email, params.verification, applicationData)
+            EmailManager.sendPasswordResetEmail(params.email, token, applicationData)
+            call.respond(SuccessResponse(BeginResetResponse(token)))
+        }
+
+        post("/v2/account/check-reset") {
+            val params = call.receive<ContinueResetBody>()
+
+            val accounts = AccountsManager.checkResetToken(params.token, false, applicationData)
+            call.respond(SuccessResponse(accounts))
+        }
+
+        post("/v2/account/finish-verification") {
+            val params = call.receive<ContinueResetBody>()
+
+            AccountsManager.verifyToken(params.token, applicationData)
+            call.respond(HttpStatusCode.NoContent)
+        }
+
+        post("/v2/account/finish-reset") {
+            val params = call.receive<FinishResetBody>()
+            val allowedAccounts = AccountsManager.checkResetToken(params.token, false, applicationData)
+
+            val checkResult = AccountsManager.checkPassword(params.password)
+            if (checkResult != RegistrationResult.SUCCESS) {
+                call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+            }
+
+            val actingId = allowedAccounts.find {
+                it.id == params.accountId
+            }?.id ?: return@post call.respond(HttpStatusCode.Unauthorized)
+
+            AuthManager.changeAccountPassword(actingId, params.password, applicationData)
+            AuthManager.removeAllDevices(actingId, applicationData)
+
+            AccountsManager.clearResetToken(actingId, applicationData)
+
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+            ActionsManager.insertAccountEdit(
+                ActionsManager.ActionsUserIdentifier(ip = clientIp),
+                actingId,
+                ActionsManager.AccountEditData(
+                    password = true,
+                ),
+                applicationData
+            )
         }
 
         authenticate("api") {

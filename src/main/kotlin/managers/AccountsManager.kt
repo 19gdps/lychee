@@ -1,6 +1,7 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiMinimalAccountPair
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -10,9 +11,12 @@ import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Accounts
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
+import java.security.MessageDigest
 import java.time.OffsetDateTime
+import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.readText
+import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -101,7 +105,7 @@ object AccountsManager {
         ).awaitSingle().value1()
 
         if (emailExists) {
-            return RegistrationResult.EMAIL_TAKEN
+            // return RegistrationResult.EMAIL_TAKEN
         }
 
         return RegistrationResult.SUCCESS
@@ -267,6 +271,97 @@ object AccountsManager {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.NAME, accountName)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    fun getAccountsForEmail(email: String, application: ApplicationData): List<ApiMinimalAccountPair> {
+        return application.dsl.select(Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.EMAIL.eq(email))
+            .map {
+                ApiMinimalAccountPair(
+                    it.value1()!!,
+                    it.value2()!!,
+                )
+            }
+    }
+
+    private fun genEmailToken(email: String): String {
+        val tokenData = Random.nextBytes(32) + email.toByteArray()
+        val encodedData = MessageDigest.getInstance("SHA-256").digest(tokenData)
+
+        return Base64.UrlSafe.encode(encodedData)
+    }
+
+    suspend fun beginReset(email: String, verification: Boolean, application: ApplicationData): String {
+        val token = genEmailToken(email)
+
+        val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
+        val keyColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_KEY else Accounts.ACCOUNTS.RESET_KEY
+
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(keyColumn, token)
+            .set(checkColumn, DSL.currentOffsetDateTime())
+            .where(Accounts.ACCOUNTS.EMAIL.eq(email))
+            .awaitSingle()
+
+        return token
+    }
+
+    suspend fun checkResetTime(email: String, verification: Boolean, application: ApplicationData): Boolean {
+        val exp = OffsetDateTime.now().minusMinutes(15)
+
+        val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
+
+        // if exists a not expired token, then return false
+        return !application.dsl.select(DSL.exists(DSL.selectOne()
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.EMAIL.eq(email)
+                .and(checkColumn.ge(exp)))))
+            .awaitSingle().value1()
+    }
+
+    fun checkResetToken(token: String, verification: Boolean, application: ApplicationData): List<ApiMinimalAccountPair> {
+        val exp = OffsetDateTime.now().minusMinutes(15)
+
+        val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
+        val keyColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_KEY else Accounts.ACCOUNTS.RESET_KEY
+
+        return application.dsl.select(Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(keyColumn.eq(token))
+            .and(checkColumn.ge(exp))
+            .map {
+                ApiMinimalAccountPair(
+                    it.value1()!!,
+                    it.value2()!!,
+                )
+            }
+    }
+
+    suspend fun clearResetToken(accountId: Int, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .setNull(Accounts.ACCOUNTS.RESET_TIME)
+            .setNull(Accounts.ACCOUNTS.RESET_KEY)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    suspend fun verifyAccount(accountId: Int, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
+            .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)
+            .set(Accounts.ACCOUNTS.ACTIVATED, true)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    suspend fun verifyToken(token: String, application: ApplicationData) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
+            .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)
+            .set(Accounts.ACCOUNTS.ACTIVATED, true)
+            .where(Accounts.ACCOUNTS.ACTIVATION_KEY.eq(token))
             .awaitSingle()
     }
 }

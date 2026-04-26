@@ -2,9 +2,6 @@
 
 ## Important features
 - Tools page infrastructure
-  - Account pages
-    - [ ] Account activation
-    - [ ] Forgot password
   - Levels
     - [ ] Level reupload
   - Songs

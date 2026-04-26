@@ -17,7 +17,6 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.keygen.KeyGenerators
 import java.net.InetAddress
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
@@ -77,6 +76,14 @@ object AuthManager {
         data class Success(val account: AccountPair) : AccountLoginResult()
         object Limited : AccountLoginResult()
         object Failed : AccountLoginResult()
+        object Disabled : AccountLoginResult()
+    }
+
+    suspend fun checkAccountActivated(accountId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(Accounts.ACCOUNTS.ACTIVATED)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle().value1() ?: true
     }
 
     suspend fun checkLoginLimited(ip: InetAddress, userName: String, password: String, application: ApplicationData): AccountLoginResult {
@@ -91,6 +98,11 @@ object AuthManager {
         }
 
         this.insertLoginAttempt(ip, userName, true, application)
+
+        if (!this.checkAccountActivated(account.accountId, application)) {
+            return AccountLoginResult.Disabled
+        }
+
         return AccountLoginResult.Success(account)
     }
 

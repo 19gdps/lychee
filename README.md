@@ -29,9 +29,10 @@ If `cron.internal_schedule` is true in the configuration, the server will schedu
 
 Current cron jobs:
 
-| Route                        | Description                              |
-|------------------------------|------------------------------------------|
-| `/v2/cron/delete-old-levels` | Deletes data for levels over 30 days old |
+| Route                        | Description                                             |
+|------------------------------|---------------------------------------------------------|
+| `/v2/cron/delete-old-levels` | Deletes data for levels over 30 days old                |
+| `/v2/cron/auto-ban`          | Automatically leaderboard bans users with illegal stats |
 
 ## Server Migration
 

@@ -25,3 +25,15 @@ webhook:
     emote_like: ${?WEBHOOK_EMOTE_LIKE}
     emote_time: ${?WEBHOOK_EMOTE_TIME}
     emote_note: ${?WEBHOOK_EMOTE_NOTE}
+
+email:
+    username: ${?EMAIL_USERNAME}
+    password: ${?EMAIL_PASSWORD}
+    host: ${?EMAIL_HOST}
+    sender: ${?EMAIL_SENDER}
+
+general:
+    # URL should not end with /
+    tools_page_base: ${GENERAL_TOOLS_PAGE_BASE}
+    account_verification: ${?GENERAL_ACCOUNT_VERIFICATION}
+    unregistered_submissions: ${?GENERAL_UNREGISTERED_SUBMISSIONS}

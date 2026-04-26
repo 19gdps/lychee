@@ -310,7 +310,7 @@ def map_account(account, system_account):
     friendsCount -> ❌
     discordID -> ❌
     discordLinkReq -> ❌
-    isActive -> !accounts.disabled
+    isActive -> accounts.activated
     ip -> accounts.last_ip
     passwordResetKey -> accounts.reset_key
     passwordResetTime -> accounts.reset_time
@@ -341,7 +341,7 @@ def map_account(account, system_account):
     else:
         ip_addr = account["ip"]
 
-    account_disabled = not account["isActive"]
+    account_disabled = account["isActive"]
 
     accounts.append((
         account["userName"], account["password"], account["gjp2"],
@@ -407,7 +407,7 @@ def copy_account_data(pconn: psycopg.Connection, accounts, bans, sessions, token
                 message_status, friend_status, comment_status,
                 legacy_token, legacy_gjp2, youtube,
                 twitter, twitch, registration,
-                disabled, last_ip, reset_key,
+                activated, last_ip, reset_key,
                 reset_time, user_id, backup_filename
             ) FROM STDIN""") as copy:
                 for row in accounts:
