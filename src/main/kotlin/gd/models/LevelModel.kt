@@ -4,23 +4,9 @@ import dev.xyze.lychee.api.models.ApiLevel
 import kotlinx.serialization.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.GJXor
+import dev.xyze.lychee.gd.formatDate
 import dev.xyze.lychee.gd.xorCipher
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.io.encoding.Base64
-import kotlin.time.Instant
-import kotlin.time.toJavaInstant
-
-private fun formatDate(time: Instant, forwardsCompat: Boolean = false): String {
-	val fmt = if (forwardsCompat)
-		DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")
-			.withZone(ZoneId.of("UTC"))
-	else
-		DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
-			.withZone(ZoneId.of("UTC"))
-
-	return fmt.format(time.toJavaInstant())
-}
 
 const val USE_ACHIEVEMENT_VALS = true
 const val EPIC_FEATURE_SCORE = 184594917
@@ -111,8 +97,8 @@ data class GJLevel(
                 auto = level.auto,
                 replay = level.replay,
                 password = password,
-                uploadDate = level.uploadDate?.let { formatDate(it, forwardsCompat) },
-                updateDate = level.updateDate?.let { formatDate(it, forwardsCompat) },
+                uploadDate = level.uploadDate?.let { formatDate(it, !forwardsCompat) },
+                updateDate = level.updateDate?.let { formatDate(it, !forwardsCompat) },
                 originalId = level.originalId,
                 twoPlayer = level.twoPlayer,
                 songId = level.songId ?: 0,

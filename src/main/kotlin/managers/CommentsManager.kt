@@ -3,7 +3,7 @@ package dev.xyze.lychee.managers
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiComment
 import dev.xyze.lychee.api.models.ApiCommentsSearchResponse
-import dev.xyze.lychee.api.models.ApiLevelUser
+import dev.xyze.lychee.api.models.ApiUser
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -26,10 +26,17 @@ object CommentsManager {
     private fun mapRecord(record: Record) = ApiComment(
             levelId = record.getValue(Comments.COMMENTS.LEVEL_ID)!!,
             body = record.getValue(Comments.COMMENTS.BODY)!!,
-            author = ApiLevelUser(
+            author = ApiUser(
                 id = record.getValue(Comments.COMMENTS.AUTHOR_ID)!!,
-                account = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
+                accountId = record.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
                 name = record.getValue(Users.USERS.NAME)!!,
+                icon = record.getValue(Users.USERS.ICON)!!,
+                iconType = record.getValue(Users.USERS.ICON_TYPE)!!,
+                color = record.getValue(Users.USERS.COLOR1)!!,
+                color2 = record.getValue(Users.USERS.COLOR2)!!,
+                color3 = record.getValue(Users.USERS.COLOR3)!!,
+                special = record.getValue(Users.USERS.SPECIAL)!!,
+                permissionLevel = record.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             ),
             likes = record.getValue(Comments.COMMENTS.LIKES)!!,
             id = record.getValue(Comments.COMMENTS.COMMENT_ID)!!,
@@ -38,7 +45,7 @@ object CommentsManager {
             created = record.getValue(Comments.COMMENTS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
         )
 
-    suspend fun getComments(levelId: Int, page: Int, application: ApplicationData): ApiCommentsSearchResponse {
+    suspend fun getComments(levelId: Int, page: Int, mode: Boolean, application: ApplicationData): ApiCommentsSearchResponse {
         if (!LevelsManager.checkLevelExists(levelId, application)) {
             return ApiCommentsSearchResponse(
                 comments = emptyList(),
@@ -46,11 +53,14 @@ object CommentsManager {
             )
         }
 
+        val sortType = if (mode) CommentSearchSort.LIKES else CommentSearchSort.TIMESTAMP
+
         return advancedSearch(
             AdvancedSearchParams(
                 levels = listOf(levelId),
                 page = page,
                 total = 10,
+                sort = sortType,
                 excludeHidden = true,
             ),
             application
@@ -216,7 +226,11 @@ object CommentsManager {
                 Comments.COMMENTS.TIMESTAMP,
                 Comments.COMMENTS.PERCENT,
                 Accounts.ACCOUNTS.ACCOUNT_ID,
-                Users.USERS.NAME
+                Accounts.ACCOUNTS.PERMISSION_LEVEL,
+                Users.USERS.NAME,
+                Users.USERS.ICON, Users.USERS.ICON_TYPE,
+                Users.USERS.COLOR1, Users.USERS.COLOR2, Users.USERS.COLOR3,
+                Users.USERS.SPECIAL,
             )
             query.addJoin(Users.USERS, Users.USERS.USER_ID.eq(Comments.COMMENTS.AUTHOR_ID))
             query.addJoin(Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN,

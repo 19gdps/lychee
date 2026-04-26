@@ -390,6 +390,9 @@ fun Application.configureLevels(applicationData: ApplicationData) {
             post("/deleteGJLevelUser19.php") {
                 call.respondText(deleteLevel(call, applicationData))
             }
+            post("/deleteGJLevelUser20.php") {
+                call.respondText(deleteLevel(call, applicationData))
+            }
         }
         authenticate("base", optional = true) {
             post("/getGJLevels19.php") {
@@ -401,7 +404,14 @@ fun Application.configureLevels(applicationData: ApplicationData) {
             post("/downloadGJLevel19.php") {
                 call.respondText(downloadLevel(call, applicationData))
             }
+            post("/downloadGJLevel22.php") {
+                call.respondText(downloadLevel(call, applicationData))
+            }
             post("/likeGJItem.php") {
+                likeItem(call, applicationData)
+                call.respondText("1")
+            }
+            post("/likeGJItem211.php") {
                 likeItem(call, applicationData)
                 call.respondText("1")
             }
@@ -414,6 +424,10 @@ fun Application.configureLevels(applicationData: ApplicationData) {
                 call.respondText("1")
             }
             post("/rateGJStars.php") {
+                rateLevelStars(call, applicationData)
+                call.respondText("1")
+            }
+            post("/rateGJStars211.php") {
                 rateLevelStars(call, applicationData)
                 call.respondText("1")
             }

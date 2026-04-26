@@ -9,10 +9,13 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJComment
+import dev.xyze.lychee.gd.models.GJUser
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
+import dev.xyze.lychee.managers.CommentsManager.AdvancedSearchParams
+import dev.xyze.lychee.managers.CommentsManager.CommentSearchSort
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.plugins.origin
@@ -33,40 +36,99 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
 
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
+    val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
+    val mode = formParameters["mode"] == "1"
 
-    val records = CommentsManager.getComments(levelId, page, applicationData)
-
-    val comments = mutableListOf<GJComment>()
-    val users = mutableMapOf<Int, Triple<Int, String, Int>>()
-
-    for (record in records.comments) {
-        val comment = GJComment.fromApiComment(record)
-
-        comments.add(comment)
-
-        if (!users.contains(comment.authorId)) {
-            val accountId = record.author.account ?: 0
-            val userName = record.author.name
-
-            users[comment.authorId] = Triple(comment.authorId, userName, accountId)
-        }
-    }
-
-    val commentString = comments.joinToString("|") { comment ->
-        encodeToGJFormat(comment, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
-    }
-
-    val usersString = users.values.joinToString("|") { (userId, userName, accountId) ->
-        val cleanUserName = userName.filterNot { c -> c == '#' || c == '|' }
-        "$userId:$cleanUserName:$accountId"
-    }
+    val records = CommentsManager.getComments(levelId, page, mode, applicationData)
 
     val total = 10
     val offset = page * total
 
     val pageString = "${records.count}:$offset:$total"
 
-    return "$commentString#$usersString#$pageString"
+    if (gameVersion >= 21) {
+        val commentString = records.comments.joinToString("|") { comment ->
+            val gjComment = GJComment.fromApiComment(comment, true, true)
+            val gjUser = GJUser.fromApiUser(comment.author)
+
+            val commentPart = encodeToGJFormat(gjComment, GJEncoderOptions(additionalEscapes = listOf("#", ":", "|")))
+            val userPart = encodeToGJFormat(gjUser, GJEncoderOptions(additionalEscapes = listOf("#", ":", "|"), overrideSeparator = "~"))
+
+            "$commentPart:$userPart"
+        }
+
+        return "$commentString#$pageString"
+    } else {
+        val comments = mutableListOf<GJComment>()
+        val users = mutableMapOf<Int, Triple<Int, String, Int>>()
+
+        for (record in records.comments) {
+            val comment = GJComment.fromApiComment(record, false, false)
+
+            comments.add(comment)
+
+            if (!users.contains(comment.authorId)) {
+                val accountId = record.author.accountId ?: 0
+                val userName = record.author.name
+
+                users[comment.authorId] = Triple(comment.authorId, userName, accountId)
+            }
+        }
+
+        val commentString = comments.joinToString("|") { comment ->
+            encodeToGJFormat(comment, GJEncoderOptions(additionalEscapes = listOf("|", "#")))
+        }
+
+        val usersString = users.values.joinToString("|") { (userId, userName, accountId) ->
+            val cleanUserName = userName.filterNot { c -> c == '#' || c == '|' }
+            "$userId:$cleanUserName:$accountId"
+        }
+
+        return "$commentString#$usersString#$pageString"
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationData): String {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val userId = assertGJNonNull(formParameters["userID"]?.toIntOrNull())
+    val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
+    val mode = formParameters["mode"] == "1"
+
+    val sortType = if (mode) CommentSearchSort.LIKES else CommentSearchSort.TIMESTAMP
+
+    val records = CommentsManager.advancedSearch(
+        AdvancedSearchParams(
+            users = listOf(userId),
+            page = page,
+            total = 10,
+            sort = sortType,
+            excludeHidden = true,
+        ),
+        applicationData
+    )
+
+    val total = 10
+    val offset = page * total
+
+    val pageString = "${records.count}:$offset:$total"
+
+    val commentString = records.comments.joinToString("|") { comment ->
+        val gjComment = GJComment.fromApiComment(comment, true, false)
+        val gjUser = GJUser.fromApiUser(comment.author)
+
+        val commentPart = encodeToGJFormat(gjComment, GJEncoderOptions(additionalEscapes = listOf("#", ":", "|")))
+        val userPart = encodeToGJFormat(gjUser, GJEncoderOptions(additionalEscapes = listOf("#", ":", "|"), overrideSeparator = "~"))
+
+        "$commentPart:$userPart"
+    }
+
+    return "$commentString#$pageString"
 }
 
 suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): String {
@@ -157,6 +219,12 @@ fun Application.configureComments(applicationData: ApplicationData) {
         post("/getGJComments19.php") {
             call.respondText(searchComments(call, applicationData))
         }
+        post("/getGJComments21.php") {
+            call.respondText(searchComments(call, applicationData))
+        }
+        post("/getGJCommentHistory.php") {
+            call.respondText(searchUserComments(call, applicationData))
+        }
         authenticate("base") {
             post("/uploadGJComment19.php") {
                 call.respondText(uploadComment(call, applicationData))
@@ -165,6 +233,9 @@ fun Application.configureComments(applicationData: ApplicationData) {
                 call.respondText(uploadComment(call, applicationData))
             }
             post("/deleteGJComment19.php") {
+                call.respondText(deleteComment(call, applicationData))
+            }
+            post("/deleteGJComment20.php") {
                 call.respondText(deleteComment(call, applicationData))
             }
         }

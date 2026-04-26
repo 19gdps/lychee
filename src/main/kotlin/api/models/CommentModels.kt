@@ -7,7 +7,7 @@ import kotlin.time.Instant
 data class ApiComment(
     val id: Long,
     val levelId: Int,
-    val author: ApiLevelUser,
+    val author: ApiUser,
     val body: String,
     val likes: Int,
     val hidden: Boolean,

@@ -2,7 +2,11 @@ package dev.xyze.lychee.gd
 
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import java.security.MessageDigest
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.io.encoding.Base64
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 fun <T> assertGJNonNull(value: T?) : T = value ?: throw InvalidGJRequestException()
 
@@ -35,4 +39,15 @@ fun xorCipher(i: String, key: GJXor): String {
     }
 
     return Base64.UrlSafe.encode(result)
+}
+
+fun formatDate(time: Instant, commaSeparator: Boolean = false): String {
+    val fmt = if (!commaSeparator)
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")
+            .withZone(ZoneId.of("UTC"))
+    else
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH,mm,ss")
+            .withZone(ZoneId.of("UTC"))
+
+    return fmt.format(time.toJavaInstant())
 }
