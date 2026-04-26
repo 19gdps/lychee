@@ -37,10 +37,11 @@ data class TokenAccountPair(
 )
 
 fun generateRandomGDPassword(): String {
-    val dictionary = ('a' .. 'z') + ('A' .. 'Z') + ('0' .. '9') + "-_ "
-    val length = 19
+    // space is allowed in passwords, but may be confusing when people are copying
+    val dictionary = ('a' .. 'z') + ('A' .. 'Z') + ('0' .. '9') + "-_"
+    val length = 18
     return buildString(length) {
-        repeat(19) {
+        repeat(length) {
             append(dictionary.random())
         }
     }
