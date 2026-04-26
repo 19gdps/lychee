@@ -206,6 +206,7 @@ object LevelsManager {
         val audioTrack: Int? = null,
         val customSong: Boolean = false,
         val completedLevels: List<Int>? = null,
+        val followed: List<Int>? = null,
 
         val noCreatorPoints: Boolean = false,
         val currentUser: Int? = null,
@@ -267,6 +268,12 @@ object LevelsManager {
             )
         }
 
+        if (!isCount || params.type == SearchLevelType.FOLLOWED) {
+            query.addJoin(
+                Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(
+                    Accounts.ACCOUNTS.USER_ID))
+        }
+
         query.addJoin(
             LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
             .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
@@ -286,6 +293,14 @@ object LevelsManager {
         // these are directly copied from GMDPrivateServer
         if (params.type == SearchLevelType.TRENDING) {
             query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(7)))
+        }
+
+        if (params.type == SearchLevelType.REPORTED) {
+            query.addConditions(Levels.LEVELS.LAST_REPORTED.isNotNull)
+        }
+
+        if (params.type == SearchLevelType.SENT) {
+            query.addConditions(Levels.LEVELS.LAST_SENT.isNotNull)
         }
 
         if (params.type == SearchLevelType.MAGIC) {
@@ -336,7 +351,7 @@ object LevelsManager {
                         handleUnlisted = true
                     }
                 }
-                SearchLevelType.MAP_PACK -> {
+                SearchLevelType.MAP_PACK, SearchLevelType.LIST -> {
                     val levels = params.query.split(',')
                         // matching the behavior of php's int to string by trimming whitespace and then stopping at first invalid
                         .takeLast(100)
@@ -364,6 +379,16 @@ object LevelsManager {
             }
 
             handleUnlisted = true
+        }
+
+        if (params.type == SearchLevelType.FOLLOWED) {
+            if (params.followed.isNullOrEmpty()) {
+                query.addConditions(DSL.falseCondition())
+            } else {
+                query.addConditions(
+                    Accounts.ACCOUNTS.ACCOUNT_ID.`in`(params.followed.takeLast(100))
+                )
+            }
         }
 
         if (!handleUnlisted) {
@@ -451,9 +476,6 @@ object LevelsManager {
             query.addJoin(
                 Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(
                     Songs.SONGS.SONG_ID))
-            query.addJoin(
-                Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(
-                    Accounts.ACCOUNTS.USER_ID))
             query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
 
             val total = params.count // gd is weird with this value, fix to 10 levels
@@ -471,6 +493,12 @@ object LevelsManager {
                 }
                 SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING -> {
                     query.addOrderBy(Levels.LEVELS.LIKES.desc())
+                }
+                SearchLevelType.REPORTED -> {
+                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc())
+                }
+                SearchLevelType.SENT -> {
+                    query.addOrderBy(Levels.LEVELS.LAST_SENT.desc())
                 }
                 else -> {}
             }

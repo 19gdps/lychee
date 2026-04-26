@@ -144,6 +144,9 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
             ?.removeSurrounding("(", ")")
             ?.split(',')
             ?.mapNotNull { it.toIntOrNull() },
+        followed = formParameters["followed"]
+            ?.split(',')
+            ?.mapNotNull { it.toIntOrNull() },
         currentUser = userInfo?.userId
     )
 

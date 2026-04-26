@@ -11,14 +11,6 @@
 - [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))
   - [ ] All 1.9 endpoints
   - [ ] save/backup endpoints
-  - [ ] friends
-  - [ ] profiles
-- [ ] Extra search types:
-  - [ ] FOLLOWED
-  - [ ] FRIENDS
-  - [ ] REPORTED
-  - [ ] LIST
-  - [ ] SENT
 - [ ] Captchas
 - [ ] Import from GMDPrivateServer install
   - ℹ️ quests, blocks, friendreqs, friendships
@@ -26,3 +18,5 @@
 
 ## Future Tasks
 - [ ] Improved authentication (2FA support)
+- [ ] Friends and profile options
+- [ ] Quests and chests

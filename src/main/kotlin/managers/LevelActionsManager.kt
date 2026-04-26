@@ -121,15 +121,18 @@ object LevelActionsManager {
 
         val inet = Inet.inet(ip)
 
-        application.dsl.transactionCoroutine { trx ->
-            trx.dsl().insertInto(
-                LevelActions.LEVEL_ACTIONS,
-                LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
-                LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
-                LevelActions.LEVEL_ACTIONS.USER_ID)
-                .values(levelId, 1, LevelActionTypes.REPORT, inet, userId)
-                .awaitSingle()
-        }
+        application.dsl.insertInto(
+            LevelActions.LEVEL_ACTIONS,
+            LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
+            LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
+            LevelActions.LEVEL_ACTIONS.USER_ID)
+            .values(levelId, 1, LevelActionTypes.REPORT, inet, userId)
+            .awaitSingle()
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.LAST_REPORTED, DSL.currentOffsetDateTime())
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
     }
 
     suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
@@ -187,6 +190,11 @@ object LevelActionsManager {
                 params.difficulty, params.demon, params.auto,
                 params.stars, params.rating, params.reason
             )
+            .awaitSingle()
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.LAST_SENT, DSL.currentOffsetDateTime())
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
         return true
