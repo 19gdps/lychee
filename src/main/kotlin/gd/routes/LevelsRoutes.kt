@@ -172,8 +172,10 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         val levelData = GJLevel.fromApiLevel(record, realGameVersion >= 20)
         levels.add(levelData)
 
-        if (record.song != null && !songs.contains(levelData.songId)) {
-            songs[levelData.songId] = GJSong.fromApiSong(record.song)
+        val levelRevision = record.revisions.first()
+
+        if (levelRevision.song != null && !songs.contains(levelData.songId)) {
+            songs[levelData.songId] = GJSong.fromApiSong(levelRevision.song)
         }
 
         if (!users.contains(levelData.authorId)) {
@@ -266,11 +268,13 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
         return levelData
     }
 
+    val levelRevision = baseLevel.revisions.first()
+
     // this hash is dumb
     val hash1 = genLevelSeed(level.levelData ?: "")
 
     val demonValue = if (level.demon) 1 else 0
-    val hash2Seed = "${level.authorId},${level.stars},$demonValue,${level.id},0,${level.featureScore},${baseLevel.password},0"
+    val hash2Seed = "${level.authorId},${level.stars},$demonValue,${level.id},0,${level.featureScore},${levelRevision.password},0"
     val hash2 = gjHashWithSalt(hash2Seed, GJSalt.LEVELS)
 
     return "$levelData#$hash1#$hash2"

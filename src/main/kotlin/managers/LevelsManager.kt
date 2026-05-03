@@ -2,12 +2,12 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiLevel
+import dev.xyze.lychee.api.models.ApiLevelData
 import dev.xyze.lychee.api.models.ApiLevelUser
 import dev.xyze.lychee.api.models.ApiMapPack
 import dev.xyze.lychee.api.models.ApiMapPacksResponse
 import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
 import dev.xyze.lychee.api.models.ApiSong
-import dev.xyze.lychee.api.models.LevelRevision
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.utils.WordFilter
@@ -271,7 +271,7 @@ object LevelsManager {
                 LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
                 LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
                 LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
-                LevelData.LEVEL_DATA.LENGTH,
+                LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
                 Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
                 Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
                 Songs.SONGS.DOWNLOAD,
@@ -522,8 +522,9 @@ object LevelsManager {
         return query
     }
 
-    private fun mapApiLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): ApiLevel {
-        val songTitle = if (levelData == null)
+    @OptIn(ExperimentalUuidApi::class)
+    private fun mapApiLevelDataRecord(record: Record, levelData: String? = null, showRecord: Boolean = false): ApiLevelData {
+        val songTitle = if (record.field(Songs.SONGS.TITLE) != null)
             record.get(Songs.SONGS.TITLE)
         else null
 
@@ -542,12 +543,35 @@ object LevelsManager {
                 download = record.get(Songs.SONGS.DOWNLOAD)!!
             ) else null
 
-        return ApiLevel(
-            id = record.get(Levels.LEVELS.LEVEL_ID)!!,
+        return ApiLevelData(
+            uuid = record.get(LevelData.LEVEL_DATA.DATA_ID)!!.toKotlinUuid(),
             name = record.get(LevelData.LEVEL_DATA.NAME)!!,
             description = record.get(LevelData.LEVEL_DATA.DESCRIPTION)!!,
-            levelData = levelData,
+            levelString = levelData,
             version = record.get(LevelData.LEVEL_DATA.VERSION)!!,
+            audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
+            gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
+            length = record.get(LevelData.LEVEL_DATA.LENGTH)!!,
+            replay = if (showRecord && record.field(LevelData.LEVEL_DATA.REPLAY) != null)
+                record.get(LevelData.LEVEL_DATA.REPLAY) else null,
+            password = record.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
+            createdAt = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.toInstant()?.toKotlinInstant(),
+            originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
+            twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
+            songId = record.get(LevelData.LEVEL_DATA.SONG_ID) ?: 0,
+            song = songInfo,
+            capacityString = if (record.field(LevelData.LEVEL_DATA.CAPACITY_STRING) != null)
+                record.get(LevelData.LEVEL_DATA.CAPACITY_STRING) else null,
+            objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
+        )
+
+    }
+
+    private fun mapApiLevelRecord(record: Record, levelData: String? = null, withRecord: Boolean = false): ApiLevel {
+        val revision = mapApiLevelDataRecord(record, levelData, withRecord)
+
+        return ApiLevel(
+            id = record.get(Levels.LEVELS.LEVEL_ID)!!,
             author = ApiLevelUser(
                 id = record.get(Levels.LEVELS.AUTHOR_ID)!!,
                 name = record.get(Users.USERS.NAME)!!,
@@ -555,24 +579,13 @@ object LevelsManager {
             ),
             difficulty = record.get(Levels.LEVELS.DIFFICULTY)!!,
             downloads = record.get(Levels.LEVELS.LIKES)!!,
-            audioTrack = record.get(LevelData.LEVEL_DATA.AUDIO_TRACK)!!,
-            gameVersion = record.get(LevelData.LEVEL_DATA.GAME_VERSION)!!,
             likes = record.get(Levels.LEVELS.LIKES)!!,
-            length = record.get(LevelData.LEVEL_DATA.LENGTH)!!,
             demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
             stars = record.get(Levels.LEVELS.STARS)!!,
             rating = record.get(Levels.LEVELS.RATING)!!,
             auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
-            replay = if (levelData != null && withRecord) record.get(LevelData.LEVEL_DATA.REPLAY) else null,
-            password = record.get(LevelData.LEVEL_DATA.PASSWORD) ?: 0,
             uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.toInstant()?.toKotlinInstant(),
-            updateDate = record.get(LevelData.LEVEL_DATA.CREATED_AT)?.toInstant()?.toKotlinInstant(),
-            originalId = record.get(LevelData.LEVEL_DATA.ORIGINAL)!!,
-            twoPlayer = record.get(LevelData.LEVEL_DATA.TWO_PLAYER)!!,
-            songId = record.get(LevelData.LEVEL_DATA.SONG_ID) ?: 0,
-            song = songInfo,
-            capacityString = if (levelData != null) record.get(LevelData.LEVEL_DATA.CAPACITY_STRING) else null,
-            objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
+            revisions = listOf(revision)
         )
     }
 
@@ -592,17 +605,19 @@ object LevelsManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun getLevelRevisions(levelId: Int, application: ApplicationData): List<LevelRevision> {
-        return application.dsl.select(LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ABANDONED_SINCE)
+    fun getLevelRevisions(levelId: Int, application: ApplicationData): List<ApiLevelData> {
+        return application.dsl.select(LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+            LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
+            LevelData.LEVEL_DATA.PASSWORD, LevelData.LEVEL_DATA.CREATED_AT,
+            LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
+            LevelData.LEVEL_DATA.OBJECT_COUNT,  LevelData.LEVEL_DATA.LENGTH,
+            LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.ABANDONED_SINCE, LevelData.LEVEL_DATA.CAPACITY_STRING
+        )
             .from(LevelData.LEVEL_DATA)
             .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId))
             .orderBy(LevelData.LEVEL_DATA.CREATED_AT.desc())
             .map { data ->
-                LevelRevision(
-                    data.get(LevelData.LEVEL_DATA.DATA_ID)!!.toKotlinUuid(),
-                    data.get(LevelData.LEVEL_DATA.CREATED_AT)!!.toInstant().toKotlinInstant(),
-                    data.get(LevelData.LEVEL_DATA.ABANDONED_SINCE)?.toInstant()?.toKotlinInstant(),
-                )
+                mapApiLevelDataRecord(data, null, true)
             }
     }
 
@@ -635,7 +650,7 @@ object LevelsManager {
             LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE,
             LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER,
             LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT,
-            LevelData.LEVEL_DATA.LENGTH,
+            LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
         )
             .from(
                 Levels.LEVELS.join(LevelData.LEVEL_DATA)

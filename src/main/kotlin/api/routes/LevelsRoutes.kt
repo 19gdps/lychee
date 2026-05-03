@@ -101,6 +101,12 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
             call.respond(SuccessResponse(LevelActionsManager.getMostReported(page, count, applicationData)))
         }
         authenticate("api", optional = true) {
+            get("/v2/levels/{id}") {
+                val levelId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                call.respond(SuccessResponse(LevelsManager.downloadLevel(levelId, false, applicationData)))
+            }
             get("/v2/levels") {
                 val account = call.principal<GJAccountPrincipal>()
                 val userId = if (account != null)

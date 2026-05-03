@@ -6,14 +6,6 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 @Serializable
-data class LevelRevision(
-    @OptIn(ExperimentalUuidApi::class)
-    val uuid: Uuid,
-    val createdAt: Instant,
-    val abandonedSince: Instant?
-)
-
-@Serializable
 data class PointShareUser(
     val name: String,
     val id: Int
@@ -35,33 +27,41 @@ data class ApiLevelUser(
 )
 
 @Serializable
+data class ApiLevelData(
+    @OptIn(ExperimentalUuidApi::class)
+    val uuid: Uuid,
+    val createdAt: Instant? = null,
+    val abandonedSince: Instant? = null,
+    val name: String,
+    val version: Int,
+    val description: String,
+    val levelString: String? = null,
+    val audioTrack: Int,
+    val gameVersion: Int,
+    val length: Int,
+    val replay: String? = null,
+    val password: Int,
+    val originalId: Int,
+    val twoPlayer: Boolean,
+    val songId: Int?,
+    val song: ApiSong? = null,
+    val capacityString: String?,
+    val objects: Int,
+)
+
+@Serializable
 data class ApiLevel(
     val id: Int,
-    val name: String,
-    val description: String,
-    val levelData: String? = null,
-    val version: Int,
     val author: ApiLevelUser,
     val difficulty: Int,
     val downloads: Int,
-    val audioTrack: Int,
-    val gameVersion: Int,
     val likes: Int,
-    val length: Int,
     val demon: Boolean,
     val stars: Int,
     val rating: Int,
     val auto: Boolean,
-    val replay: String? = null,
-    val password: Int,
     val uploadDate: Instant?,
-    val updateDate: Instant?,
-    val originalId: Int,
-    val twoPlayer: Boolean,
-    val songId: Int? = null,
-    val song: ApiSong? = null,
-    val capacityString: String? = null,
-    val objects: Int,
+    val revisions: List<ApiLevelData>,
 )
 
 @Serializable

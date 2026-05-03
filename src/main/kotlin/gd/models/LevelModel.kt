@@ -69,42 +69,44 @@ data class GJLevel(
 			val downloads = if (USE_ACHIEVEMENT_VALS) level.downloads + 300
 				else level.downloads
 
+			val levelData = level.revisions.first()
+
 			val password = if (forwardsCompat)
-				xorCipher(level.password.toString(), GJXor.PASSWORD)
+				xorCipher(levelData.password.toString(), GJXor.PASSWORD)
 			else
-				level.password.toString()
+				levelData.password.toString()
 
 			return GJLevel(
                 id = level.id,
-                name = level.name,
+                name = levelData.name,
                 description = if (forwardsCompat)
-					Base64.UrlSafe.encode(level.description.encodeToByteArray())
+					Base64.UrlSafe.encode(levelData.description.encodeToByteArray())
 				else
-					level.description,
-                levelData = level.levelData,
-                version = level.version,
+					levelData.description,
+                levelData = levelData.levelString,
+                version = levelData.version,
                 authorId = level.author.id,
                 difficultyCount = 10,
                 difficultySum = chosenDifficulty * 10,
                 downloads = downloads,
-                audioTrack = level.audioTrack,
-                gameVersion = level.gameVersion,
+                audioTrack = levelData.audioTrack,
+                gameVersion = levelData.gameVersion,
                 likes = likes,
-                length = level.length,
+                length = levelData.length,
                 demon = level.demon,
                 stars = level.stars,
                 featureScore = featureScore,
                 auto = level.auto,
-                replay = level.replay,
+                replay = levelData.replay,
                 password = password,
                 uploadDate = level.uploadDate?.let { formatDate(it, !forwardsCompat) },
-                updateDate = level.updateDate?.let { formatDate(it, !forwardsCompat) },
-                originalId = level.originalId,
-                twoPlayer = level.twoPlayer,
-                songId = level.songId ?: 0,
-                capacityString = level.capacityString,
+                updateDate = levelData.createdAt?.let { formatDate(it, !forwardsCompat) },
+                originalId = levelData.originalId,
+                twoPlayer = levelData.twoPlayer,
+                songId = levelData.songId ?: 0,
+                capacityString = levelData.capacityString,
                 epic = epic,
-                objects = level.objects
+                objects = levelData.objects
             )
 		}
 	}
