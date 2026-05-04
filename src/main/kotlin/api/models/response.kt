@@ -7,6 +7,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
+@Serializable
+data class Paginated<T>(
+    val items: List<T>,
+    val count: Int,
+)
+
 // yes this has to be sealed, or otherwise it breaks. i forgot
 @Serializable
 sealed class ApiError

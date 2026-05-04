@@ -45,7 +45,7 @@ data class ApiLevelData(
     val twoPlayer: Boolean,
     val songId: Int?,
     val song: ApiSong? = null,
-    val capacityString: String?,
+    val capacityString: String? = null,
     val objects: Int,
 )
 
@@ -60,20 +60,8 @@ data class ApiLevel(
     val stars: Int,
     val rating: Int,
     val auto: Boolean,
-    val uploadDate: Instant?,
+    val uploadDate: Instant? = null,
     val revisions: List<ApiLevelData>,
-)
-
-@Serializable
-data class ApiSearchLevelsResponse(
-    val levels: List<ApiLevel>,
-    val total: Int,
-)
-
-@Serializable
-data class ApiMapPacksResponse(
-    val packs: List<ApiMapPack>,
-    val count: Int,
 )
 
 @Serializable
@@ -103,19 +91,7 @@ data class ApiSend(
 )
 
 @Serializable
-data class ApiSendsResponse(
-    val sends: List<ApiSend>,
-    val count: Int,
-)
-
-@Serializable
 data class ApiReport(
     val level: Int,
     val reported: Int,
-)
-
-@Serializable
-data class ApiReportsResponse(
-    val sends: List<ApiReport>,
-    val count: Int,
 )

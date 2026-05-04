@@ -2,7 +2,7 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiSong
-import dev.xyze.lychee.api.models.ApiSongSearchResponse
+import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.utils.WordFilter
@@ -114,12 +114,12 @@ object SongsManager {
         return query
     }
 
-    suspend fun listSongs(query: String?, count: Int, page: Int, reuploadOnly: Boolean, application: ApplicationData): ApiSongSearchResponse {
+    suspend fun listSongs(query: String?, count: Int, page: Int, reuploadOnly: Boolean, application: ApplicationData): Paginated<ApiSong> {
         val total = buildSongSearchQuery(query, count, page, reuploadOnly, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (total == 0) {
-            return ApiSongSearchResponse(emptyList(), 0)
+            return Paginated(emptyList(), 0)
         }
 
         val data = buildSongSearchQuery(query, count, page, reuploadOnly, false, application)
@@ -136,7 +136,7 @@ object SongsManager {
                 )
             }
 
-        return ApiSongSearchResponse(data, total)
+        return Paginated(data, total)
     }
 
     suspend fun editSong(songId: Int, name: String?, author: String?, download: String?, application: ApplicationData): Triple<String, String, String> {

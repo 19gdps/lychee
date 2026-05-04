@@ -62,7 +62,7 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
     val pageString = "${records.count}:$offset:$count"
 
     if (gameVersion >= 21) {
-        val commentString = records.comments.joinToString("|") { comment ->
+        val commentString = records.items.joinToString("|") { comment ->
             val gjComment = GJComment.fromApiComment(comment, true, true)
             val gjUser = GJUser.fromApiUser(comment.author)
 
@@ -77,7 +77,7 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
         val comments = mutableListOf<GJComment>()
         val users = mutableMapOf<Int, Triple<Int, String, Int>>()
 
-        for (record in records.comments) {
+        for (record in records.items) {
             val comment = GJComment.fromApiComment(record, false, false)
 
             comments.add(comment)
@@ -134,7 +134,7 @@ suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationDa
 
     val pageString = "${records.count}:$offset:$total"
 
-    val commentString = records.comments.joinToString("|") { comment ->
+    val commentString = records.items.joinToString("|") { comment ->
         val gjComment = GJComment.fromApiComment(comment, true, false)
         val gjUser = GJUser.fromApiUser(comment.author)
 

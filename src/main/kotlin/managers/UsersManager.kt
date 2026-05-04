@@ -2,9 +2,9 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiBan
-import dev.xyze.lychee.api.models.ApiSearchUsersResponse
 import dev.xyze.lychee.api.models.ApiStatGain
 import dev.xyze.lychee.api.models.ApiUser
+import dev.xyze.lychee.api.models.Paginated
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
@@ -624,7 +624,7 @@ object UsersManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun searchUsers(query: String, page: Int, count: Int, application: ApplicationData): ApiSearchUsersResponse {
+    suspend fun searchUsers(query: String, page: Int, count: Int, application: ApplicationData): Paginated<ApiUser> {
         val possibleId = query.toIntOrNull()
 
         val data = application.dsl.select(
@@ -674,7 +674,7 @@ object UsersManager {
             .where(Users.USERS.NAME.startsWith(query))
             .awaitSingle().value1()
 
-        return ApiSearchUsersResponse(data, count)
+        return Paginated(data, count)
     }
 
     fun getUserGains(userId: Int, application: ApplicationData): List<ApiStatGain> {

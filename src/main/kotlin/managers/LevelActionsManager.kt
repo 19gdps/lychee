@@ -2,9 +2,8 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiReport
-import dev.xyze.lychee.api.models.ApiReportsResponse
 import dev.xyze.lychee.api.models.ApiSend
-import dev.xyze.lychee.api.models.ApiSendsResponse
+import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.utils.webhook.ActionType
 import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.LengthType
@@ -391,7 +390,7 @@ object LevelActionsManager {
         )
     }
 
-    suspend fun getSends(page: Int, count: Int, application: ApplicationData): ApiSendsResponse {
+    suspend fun getSends(page: Int, count: Int, application: ApplicationData): Paginated<ApiSend> {
         val data = application.dsl.select(
             LevelSends.LEVEL_SENDS.TIMESTAMP,
             LevelSends.LEVEL_SENDS.ACCOUNT_ID,
@@ -427,10 +426,10 @@ object LevelActionsManager {
             .from(LevelSends.LEVEL_SENDS)
             .awaitSingle().value1()
 
-        return ApiSendsResponse(data, count)
+        return Paginated(data, count)
     }
 
-    suspend fun getMostReported(page: Int, count: Int, application: ApplicationData): ApiReportsResponse {
+    suspend fun getMostReported(page: Int, count: Int, application: ApplicationData): Paginated<ApiReport> {
         val data = application.dsl.select(
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, DSL.count()
         ).from(LevelActions.LEVEL_ACTIONS)
@@ -448,6 +447,6 @@ object LevelActionsManager {
             .where(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.REPORT))
             .awaitSingle().value1()
 
-        return ApiReportsResponse(data, count)
+        return Paginated(data, count)
     }
 }

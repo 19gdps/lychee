@@ -37,7 +37,7 @@ data class LoginRequestData(val username: String, val password: String)
 data class RegisterRequestData(val username: String, val password: String, val email: String)
 
 @Serializable
-data class MeResponseData(val accountId: Int, val id: Int?, val name: String)
+data class MeResponseData(val accountId: Int, val id: Int?, val name: String, val user: ApiUser?)
 
 @Serializable
 data class CreateLegacyTokenBody(val password: String)
@@ -53,9 +53,6 @@ data class ChangeUsernameBody(val password: String, val username: String)
 
 @Serializable
 data class PromoteAccountBody(val permissionLevel: Int)
-
-@Serializable
-data class BeginResetResponse(val token: String)
 
 @Serializable
 data class BeginResetBody(val email: String, val verification: Boolean)
@@ -168,7 +165,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     put("message", "Session created!")
             })
         }
-        post("/v2/account/login") {
+        post("/v2/accounts/login") {
             val params = call.receive<LoginRequestData>()
 
             val clientIp = withContext(Dispatchers.IO) {
@@ -186,7 +183,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             call.respond(SuccessResponse(LoginResponseData(token)))
         }
 
-        post("/v2/account/register") {
+        post("/v2/accounts/register") {
             val params = call.receive<RegisterRequestData>()
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
@@ -215,7 +212,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             call.respond(HttpStatusCode.Created)
         }
 
-        post("/v2/account/begin-reset") {
+        post("/v2/accounts/begin-reset") {
             val params = call.receive<BeginResetBody>()
 
             if (!AccountsManager.checkResetTime(params.email, params.verification, applicationData)) {
@@ -235,24 +232,24 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
             val token = AccountsManager.beginReset(params.email, params.verification, applicationData)
             EmailManager.sendPasswordResetEmail(params.email, token, applicationData)
-            call.respond(SuccessResponse(BeginResetResponse(token)))
+            call.respond(HttpStatusCode.Created)
         }
 
-        post("/v2/account/check-reset") {
+        post("/v2/accounts/check-reset") {
             val params = call.receive<ContinueResetBody>()
 
             val accounts = AccountsManager.checkResetToken(params.token, false, applicationData)
             call.respond(SuccessResponse(accounts))
         }
 
-        post("/v2/account/finish-verification") {
+        post("/v2/accounts/finish-verification") {
             val params = call.receive<ContinueResetBody>()
 
             AccountsManager.verifyToken(params.token, applicationData)
             call.respond(HttpStatusCode.NoContent)
         }
 
-        post("/v2/account/finish-reset") {
+        post("/v2/accounts/finish-reset") {
             val params = call.receive<FinishResetBody>()
             val allowedAccounts = AccountsManager.checkResetToken(params.token, false, applicationData)
 
@@ -282,7 +279,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
         }
 
         authenticate("api") {
-            post("/v2/account/session") {
+            post("/v2/accounts/session") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -291,7 +288,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 call.respond(HttpStatusCode.Created)
             }
-            post("/v2/account/create-legacy-token") {
+            post("/v2/accounts/create-legacy-token") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -312,14 +309,14 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 call.respond(SuccessResponse(CreateLegacyTokenResponse(token)))
             }
 
-            get("/v2/account/devices") {
+            get("/v2/accounts/devices") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
                 call.respond(SuccessResponse(AuthManager.getDevices(account.accountId, applicationData)))
             }
 
-            delete("/v2/account/devices/{token}") {
+            delete("/v2/accounts/devices/{token}") {
                 val token = Uuid.parseOrNull(call.parameters["token"] ?: "")
                     ?: return@delete call.respond(FailureResponse(ApiInvalidRequestError()))
 
@@ -328,7 +325,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 call.respond(HttpStatusCode.NoContent)
             }
 
-            post("/v2/account/logout") {
+            post("/v2/accounts/logout") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -342,7 +339,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 call.respond(HttpStatusCode.NoContent)
             }
-            post("/v2/account/change-username") {
+            post("/v2/accounts/change-username") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -385,7 +382,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     applicationData
                 )
             }
-            post("/v2/account/change-password") {
+            post("/v2/accounts/change-password") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -422,7 +419,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 )
             }
 
-            get("/v2/account/me") {
+            get("/v2/accounts/me") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
@@ -430,13 +427,13 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 if (details.userId != null) {
                     val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
-                    call.respond(SuccessResponse(userData))
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData)))
                 } else {
-                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username)))
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null)))
                 }
             }
 
-            post("/v2/account/{id}/promote") {
+            post("/v2/accounts/{id}/promote") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 

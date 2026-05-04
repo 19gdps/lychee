@@ -18,11 +18,5 @@ data class ApiSong(
 )
 
 @Serializable
-data class ApiSongSearchResponse(
-    val songs: List<ApiSong>,
-    val count: Int,
-)
-
-@Serializable
 @SerialName("reupload_failed")
 data class ApiSongReuploadFailedError(val error: Int) : ApiError()

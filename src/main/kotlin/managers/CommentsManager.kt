@@ -2,8 +2,8 @@ package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiComment
-import dev.xyze.lychee.api.models.ApiCommentsSearchResponse
 import dev.xyze.lychee.api.models.ApiUser
+import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -268,18 +268,18 @@ object CommentsManager {
         return query
     }
 
-    suspend fun advancedSearch(params: AdvancedSearchParams, application: ApplicationData): ApiCommentsSearchResponse {
+    suspend fun advancedSearch(params: AdvancedSearchParams, application: ApplicationData): Paginated<ApiComment> {
         val totalCount = buildAdvancedSearchQuery(params, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
-            return ApiCommentsSearchResponse(emptyList(), 0)
+            return Paginated(emptyList(), 0)
         }
 
         val comments = buildAdvancedSearchQuery(params, false, application)
             .map(::mapRecord)
 
-        return ApiCommentsSearchResponse(comments, totalCount)
+        return Paginated(comments, totalCount)
     }
 
     suspend fun deleteInList(list: List<Long>, application: ApplicationData) {

@@ -168,7 +168,7 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
 
     var hashString = ""
 
-    for (record in searchResults.levels) {
+    for (record in searchResults.items) {
         val levelData = GJLevel.fromApiLevel(record, realGameVersion >= 20)
         levels.add(levelData)
 
@@ -202,7 +202,7 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
     val total = 10
     val offset = params.page * total
 
-    val pageString = "${searchResults.total}:$offset:$total"
+    val pageString = "${searchResults.count}:$offset:$total"
 
     if (realGameVersion >= 20) {
         val hash = gjHashWithSalt(hashString, GJSalt.LEVELS)
@@ -301,7 +301,7 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
 
     var hashString = ""
 
-    val packString = response.packs.joinToString("|") { pack ->
+    val packString = response.items.joinToString("|") { pack ->
         val gjPack = GJMapPack.fromApiPack(pack)
         val packId = pack.id.toString()
         hashString += "${packId.first()}${packId.last()}${gjPack.stars}${gjPack.coins}"
@@ -312,7 +312,7 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
     val total = 10
     val offset = page * total
 
-    val pageString = "${response.count}:$offset:${response.packs.size}"
+    val pageString = "${response.count}:$offset:${response.items.size}"
 
     if (gameVersion >= 20) {
         val hash = gjHashWithSalt(hashString, GJSalt.LEVELS)

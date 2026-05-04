@@ -41,12 +41,6 @@ data class ApiUser(
 )
 
 @Serializable
-data class ApiSearchUsersResponse(
-    val users: List<ApiUser>,
-    val count: Int,
-)
-
-@Serializable
 data class ApiStatGain(
     val stars: Int,
     val demons: Int,

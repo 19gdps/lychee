@@ -3,7 +3,6 @@ package dev.xyze.lychee.managers
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.AccountStats
 import dev.xyze.lychee.api.models.ApiAction
-import dev.xyze.lychee.api.models.ApiActionSearchResult
 import dev.xyze.lychee.api.models.ApiActionTopRow
 import dev.xyze.lychee.api.models.ApiStats
 import dev.xyze.lychee.api.models.ApiTask
@@ -11,6 +10,7 @@ import dev.xyze.lychee.api.models.CommentStats
 import dev.xyze.lychee.api.models.LeaderboardStats
 import dev.xyze.lychee.api.models.LevelRow
 import dev.xyze.lychee.api.models.LevelStats
+import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.api.models.ShortStatTypes
 import dev.xyze.lychee.utils.webhook.*
 import io.ktor.client.HttpClient
@@ -374,12 +374,12 @@ object ActionsManager {
         return query
     }
 
-    suspend fun listActions(count: Int, page: Int, types: List<ActionTypes>? = null, application: ApplicationData): ApiActionSearchResult {
+    suspend fun listActions(count: Int, page: Int, types: List<ActionTypes>? = null, application: ApplicationData): Paginated<ApiAction> {
         val totalCount = buildSearchQuery(count, page, types, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
-            return ApiActionSearchResult(emptyList(), 0)
+            return Paginated(emptyList(), 0)
         }
 
         val actions = buildSearchQuery(count, page, types, false, application).map { record ->
@@ -401,7 +401,7 @@ object ActionsManager {
             )
         }
 
-        return ApiActionSearchResult(actions, totalCount)
+        return Paginated(actions, totalCount)
     }
 
     fun getTopActions(application: ApplicationData): List<ApiActionTopRow> {

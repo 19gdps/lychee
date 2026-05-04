@@ -5,9 +5,8 @@ import dev.xyze.lychee.api.models.ApiLevel
 import dev.xyze.lychee.api.models.ApiLevelData
 import dev.xyze.lychee.api.models.ApiLevelUser
 import dev.xyze.lychee.api.models.ApiMapPack
-import dev.xyze.lychee.api.models.ApiMapPacksResponse
-import dev.xyze.lychee.api.models.ApiSearchLevelsResponse
 import dev.xyze.lychee.api.models.ApiSong
+import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJLevel
 import dev.xyze.lychee.utils.WordFilter
@@ -589,19 +588,19 @@ object LevelsManager {
         )
     }
 
-    suspend fun searchLevels(params: SearchLevelData, application: ApplicationData): ApiSearchLevelsResponse {
+    suspend fun searchLevels(params: SearchLevelData, application: ApplicationData): Paginated<ApiLevel> {
         val totalCount = buildSearchQuery(params, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
-            return ApiSearchLevelsResponse(emptyList(), 0)
+            return Paginated(emptyList(), 0)
         }
 
         val levels = buildSearchQuery(params, false, application).map {
             mapApiLevelRecord(it)
         }
 
-        return ApiSearchLevelsResponse(levels, totalCount)
+        return Paginated(levels, totalCount)
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -667,7 +666,7 @@ object LevelsManager {
         return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 
-    fun getAllMapPacks(application: ApplicationData): ApiMapPacksResponse {
+    fun getAllMapPacks(application: ApplicationData): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS).map {
             ApiMapPack(
                 id = it.packId!!,
@@ -682,13 +681,13 @@ object LevelsManager {
             )
         }
 
-        return ApiMapPacksResponse(
-            packs = packRecords,
+        return Paginated(
+            items = packRecords,
             count = packRecords.size
         )
     }
 
-    suspend fun getMapPacks(page: Int, application: ApplicationData): ApiMapPacksResponse {
+    suspend fun getMapPacks(page: Int, application: ApplicationData): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
                 .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
                 .offset(page * 10)
@@ -711,7 +710,7 @@ object LevelsManager {
             .from(MapPacks.MAP_PACKS)
             .awaitSingle().value1()
 
-        return ApiMapPacksResponse(packRecords, packCount)
+        return Paginated(packRecords, packCount)
     }
 
     suspend fun createMapPack(name: String, levels: List<Int>, stars: Int, coins: Int, difficulty: Int, textColor: Int, barColor: Int, application: ApplicationData): Int {

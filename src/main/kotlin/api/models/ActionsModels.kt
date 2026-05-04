@@ -75,12 +75,6 @@ data class ApiAction(
 )
 
 @Serializable
-data class ApiActionSearchResult(
-    val actions: List<ApiAction>,
-    val total: Int,
-)
-
-@Serializable
 data class ApiActionTopRow(
     val username: String,
     val id: Int,

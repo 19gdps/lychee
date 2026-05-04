@@ -14,9 +14,3 @@ data class ApiComment(
     val percent: Int,
     val created: Instant
 )
-
-@Serializable
-data class ApiCommentsSearchResponse(
-    val comments: List<ApiComment>,
-    val count: Int,
-)
