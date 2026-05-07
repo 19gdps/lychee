@@ -735,8 +735,10 @@ object UsersManager {
             .leftJoin(Bans.BANS)
             .on(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD).and(Bans.BANS.USER_ID.eq(Users.USERS.USER_ID)))
             .where(Users.USERS.STARS.greaterThan(maxStars)
-                .or(Users.USERS.DEMONS.greaterThan(maxDemons)
-                    .or(Users.USERS.COINS.greaterThan(maxCoins))))
+                .or(Users.USERS.DEMONS.greaterThan(maxDemons))
+                .or(Users.USERS.COINS.greaterThan(maxCoins))
+                .or(Users.USERS.STARS.lessThan(Users.USERS.DEMONS.times(10.0/MAX_STATS_TOLERANCE)))
+            )
             .and(Bans.BANS.TYPE.isNull)
             .map { it.value1()!! }
 
