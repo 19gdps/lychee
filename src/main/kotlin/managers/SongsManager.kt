@@ -22,12 +22,12 @@ import org.jooq.lychee.tables.Songs
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
 object SongsManager {
-    suspend fun getSongFallback(id: Int, application: ApplicationData): GJSong? {
-        val possible = fetchSong(id, application) ?: return null
-
+    suspend fun getSongFallback(id: Int, application: ApplicationData): ApiSong? {
         if (id in 5_000_000..<10000000) {
             return null
         }
+
+        val possible = fetchSong(id, application) ?: return null
 
         application.dsl.insertInto(Songs.SONGS,
             Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
@@ -43,12 +43,12 @@ object SongsManager {
         return possible
     }
 
-    suspend fun getSong(id: Int, application: ApplicationData): GJSong? {
+    suspend fun getSong(id: Int, application: ApplicationData): ApiSong? {
         val song = application.dsl.selectFrom(Songs.SONGS)
             .where(Songs.SONGS.SONG_ID.eq(id))
             .awaitFirstOrNull() ?: return getSongFallback(id, application)
 
-        return GJSong(
+        return ApiSong(
             id = song.songId,
             title = song.title,
             artistId = song.artistId,
@@ -63,7 +63,7 @@ object SongsManager {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun fetchSong(songId: Int, application: ApplicationData): GJSong? {
+    private suspend fun fetchSong(songId: Int, application: ApplicationData): ApiSong? {
         val response = application.webClient.submitForm(SONGS_URL, parameters {
             append("secret", "Wmfd2893gb7")
             append("songID", songId.toString())
@@ -71,14 +71,21 @@ object SongsManager {
             userAgent("")
         }
 
-        return if (response.status != HttpStatusCode.OK) {
-            null
-        } else {
-            val body: String = response.body()
+        if (response.status != HttpStatusCode.OK) {
+            return null
+        }
 
-            if (body.isEmpty() || body.startsWith('-')) null
-            else
-                decodeFromGJFormat<GJSong>(body)
+        val body: String = response.body()
+        if (body.isEmpty() || body.startsWith('-')) {
+            return null
+        }
+
+        return decodeFromGJFormat<GJSong>(body).run {
+            ApiSong(
+                id, title, artistId, artistName,
+                size, youtube, artistYoutube, artistApproved,
+                priority, download
+            )
         }
     }
 

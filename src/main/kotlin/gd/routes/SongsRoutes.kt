@@ -8,6 +8,7 @@ import io.ktor.server.response.*
 import dev.xyze.lychee.format.*
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.SongsManager
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -24,7 +25,10 @@ suspend fun getSongInfo(call: RoutingCall, applicationData: ApplicationData): St
     val songId = assertGJNonNull(formParameters["songID"]?.toIntOrNull())
     val song = SongsManager.getSong(songId, applicationData) ?: throw GJError(-1)
 
-    return encodeToGJFormat(song, GJEncoderOptions(overrideSeparator = "~|~"))
+    return encodeToGJFormat(
+        GJSong.fromApiSong(song),
+        GJEncoderOptions(overrideSeparator = "~|~")
+    )
 }
 
 fun Application.configureSongs(applicationData: ApplicationData) {

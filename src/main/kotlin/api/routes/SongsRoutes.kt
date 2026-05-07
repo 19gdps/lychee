@@ -53,6 +53,13 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                 )
             ))
         }
+        get("/v2/songs/{id}") {
+            val id = call.parameters["id"]?.toIntOrNull() ?: 0
+            val song = SongsManager.getSong(id, applicationData)
+                ?: return@get call.respond(HttpStatusCode.NotFound)
+
+            call.respond(SuccessResponse(song))
+        }
 
         authenticate("api") {
             post("/v2/songs/reupload") {
