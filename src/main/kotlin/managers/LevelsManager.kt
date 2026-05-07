@@ -574,7 +574,9 @@ object LevelsManager {
             author = ApiLevelUser(
                 id = record.get(Levels.LEVELS.AUTHOR_ID)!!,
                 name = record.get(Users.USERS.NAME)!!,
-                account = if (levelData == null) record.get(Accounts.ACCOUNTS.ACCOUNT_ID) else null,
+                account = if (record.field(Accounts.ACCOUNTS.ACCOUNT_ID) != null)
+                    record.get(Accounts.ACCOUNTS.ACCOUNT_ID)
+                else null,
             ),
             difficulty = record.get(Levels.LEVELS.DIFFICULTY)!!,
             downloads = record.get(Levels.LEVELS.DOWNLOADS)!!,
@@ -639,7 +641,7 @@ object LevelsManager {
         }
     }
 
-    suspend fun downloadLevel(id: Int, withRecord: Boolean, application: ApplicationData): ApiLevel? {
+    suspend fun downloadLevel(id: Int, withData: Boolean, withRecord: Boolean, application: ApplicationData): ApiLevel? {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
@@ -662,7 +664,9 @@ object LevelsManager {
                 .and(Levels.LEVELS.SOFT_DELETED.isNull))
             .awaitFirstOrNull() ?: return null
 
-        val levelData = getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!, application)
+        val levelData = if (withData)
+                getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!, application)
+            else null
         return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 

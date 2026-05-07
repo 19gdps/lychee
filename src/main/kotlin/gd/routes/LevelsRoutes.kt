@@ -99,7 +99,7 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         uploadIp = clientIp
     )
 
-    val levelString = assertGJNonNull(formParameters["levelString"])
+    val levelString = assertGJNonNull(formParameters["levelString"]).trimEnd('\u0000')
     if (levelString.isEmpty()) {
         throw InvalidGJRequestException()
     }
@@ -243,11 +243,11 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
     val userInfo = call.principal<GJUserPrincipal>()
 
     val id = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    val extras = formParameters["extras"] == "1"
+    val extras = formParameters["extras"] == "1" && (userInfo?.permissions ?: 0) >= 1
 
     val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
 
-    val baseLevel = LevelsManager.downloadLevel(id, extras, applicationData)
+    val baseLevel = LevelsManager.downloadLevel(id, true, extras, applicationData)
         ?: throw GJError(-1)
     val level = GJLevel.fromApiLevel(baseLevel, gameVersion > 20)
 
