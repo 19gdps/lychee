@@ -577,7 +577,7 @@ object LevelsManager {
                 account = if (levelData == null) record.get(Accounts.ACCOUNTS.ACCOUNT_ID) else null,
             ),
             difficulty = record.get(Levels.LEVELS.DIFFICULTY)!!,
-            downloads = record.get(Levels.LEVELS.LIKES)!!,
+            downloads = record.get(Levels.LEVELS.DOWNLOADS)!!,
             likes = record.get(Levels.LEVELS.LIKES)!!,
             demon = record.get(Levels.LEVELS.DIFFICULTY_DEMON)!!,
             stars = record.get(Levels.LEVELS.STARS)!!,
