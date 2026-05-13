@@ -333,7 +333,7 @@ object LevelsManager {
                     val possibleId = params.query.toIntOrNull()
                     if (possibleId != null) {
                         query.addConditions(
-                            LevelData.LEVEL_DATA.NAME.startsWith(params.query)
+                            LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query)
                             .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
                         // show unlisted iff the id matches
@@ -352,7 +352,7 @@ object LevelsManager {
 
                         handleUnlisted = true
                     } else {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWith(params.query))
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
                     }
                 }
                 SearchLevelType.USER_LEVELS -> {

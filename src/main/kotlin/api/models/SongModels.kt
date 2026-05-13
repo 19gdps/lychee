@@ -15,7 +15,7 @@ data class ApiSong(
     val artistApproved: Boolean? = null,
     val priority: Int? = null,
     val download: String,
-    val ingameSongSource: Int = 0,
+    val ingameSongSource: Int,
 )
 
 @Serializable

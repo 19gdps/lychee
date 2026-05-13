@@ -90,13 +90,13 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
         }
         get("/v2/levels/sends") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
-            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
 
             call.respond(SuccessResponse(LevelActionsManager.getSends(page, count, applicationData)))
         }
         get("/v2/levels/most-reported") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
-            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
 
             call.respond(SuccessResponse(LevelActionsManager.getMostReported(page, count, applicationData)))
         }

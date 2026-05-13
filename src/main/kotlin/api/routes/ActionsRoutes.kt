@@ -59,7 +59,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
         }
 
         get("/v2/stats") {
-            call.respond(ActionsManager.getFullStats(applicationData))
+            call.respond(SuccessResponse(ActionsManager.getFullStats(applicationData)))
         }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)

@@ -644,7 +644,7 @@ object UsersManager {
             Accounts.ACCOUNTS.PERMISSION_LEVEL,
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
-            .where(Users.USERS.NAME.startsWith(query).or(Users.USERS.USER_ID.eq(possibleId)))
+            .where(Users.USERS.NAME.startsWithIgnoreCase(query).or(Users.USERS.USER_ID.eq(possibleId)))
             .orderBy(length(Users.USERS.NAME).asc(), Users.USERS.STARS.desc())
             .limit(count)
             .offset(page * count)
@@ -671,7 +671,7 @@ object UsersManager {
 
         val count = application.dsl.selectCount()
             .from(Users.USERS)
-            .where(Users.USERS.NAME.startsWith(query))
+            .where(Users.USERS.NAME.startsWithIgnoreCase(query))
             .awaitSingle().value1()
 
         return Paginated(data, count)
