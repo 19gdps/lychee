@@ -537,10 +537,14 @@ def map_song(song, is_reupload, system_acc):
     else:
         reupload_time = datetime.datetime.now(datetime.timezone.utc)
 
+    song_source = 0
+    if song["ID"] >= 10000000:
+        song_source = 1
+
     songs.append((
         song["ID"], song["name"], song["authorID"],
         song["authorName"], song["size"], download_link,
-        reupload_time,
+        reupload_time, song_source
     ))
 
     if is_reupload:
@@ -554,7 +558,7 @@ def copy_song_data(pconn: psycopg.Connection, songs, reupload_songs):
             with curr.copy("""COPY songs (
                 song_id, title, artist_id,
                 artist_name, size, download,
-                timestamp
+                timestamp, ingame_song_source
             ) FROM STDIN""") as copy:
                 for row in songs:
                     copy.write_row(row)

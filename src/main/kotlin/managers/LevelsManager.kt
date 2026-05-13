@@ -274,7 +274,7 @@ object LevelsManager {
                 LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
                 Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
                 Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
-                Songs.SONGS.DOWNLOAD,
+                Songs.SONGS.DOWNLOAD, Songs.SONGS.INGAME_SONG_SOURCE,
                 Accounts.ACCOUNTS.ACCOUNT_ID,
                 Users.USERS.NAME
             )
@@ -540,7 +540,8 @@ object LevelsManager {
                 artistYoutube = record.get(Songs.SONGS.ARTIST_YOUTUBE),
                 artistApproved = true,
                 priority = 0,
-                download = record.get(Songs.SONGS.DOWNLOAD)!!
+                download = record.get(Songs.SONGS.DOWNLOAD)!!,
+                ingameSongSource = record.get(Songs.SONGS.INGAME_SONG_SOURCE)!!,
             ) else null
 
         return ApiLevelData(

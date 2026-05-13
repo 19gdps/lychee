@@ -14,7 +14,8 @@ data class ApiSong(
     val artistYoutube: String? = null,
     val artistApproved: Boolean? = null,
     val priority: Int? = null,
-    val download: String
+    val download: String,
+    val ingameSongSource: Int = 0,
 )
 
 @Serializable

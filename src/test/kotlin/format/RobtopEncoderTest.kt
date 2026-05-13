@@ -64,8 +64,9 @@ internal class RobtopEncoderTest {
             youtube = "",
             artistYoutube = null,
             artistApproved = null,
-            priority = null
+            priority = null,
+            ingameSongSource = 2
         ))
-        assertEquals(decoded, "1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3")
+        assertEquals(decoded, "1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3~|~11~|~2")
     }
 }

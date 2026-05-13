@@ -42,7 +42,7 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
     routing {
         get("/v2/songs") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
-            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
             val query = call.queryParameters["query"]
             val reupload = call.queryParameters["reupload"].toBoolean()
 

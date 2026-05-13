@@ -32,11 +32,11 @@ object SongsManager {
         application.dsl.insertInto(Songs.SONGS,
             Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
             Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
-            Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE)
+            Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE, Songs.SONGS.INGAME_SONG_SOURCE)
             .values(
                 possible.id, possible.title, possible.youtube,
                 possible.size.toBigDecimal(), possible.download, possible.artistId,
-                possible.artistName, possible.artistYoutube
+                possible.artistName, possible.artistYoutube, possible.ingameSongSource,
             )
             .awaitSingle()
 
@@ -59,6 +59,7 @@ object SongsManager {
             artistApproved = true,
             priority = 0,
             download = song.download,
+            ingameSongSource = song.ingameSongSource ?: 0,
         )
     }
 
@@ -84,7 +85,7 @@ object SongsManager {
             ApiSong(
                 id, title, artistId, artistName,
                 size, youtube, artistYoutube, artistApproved,
-                priority, download
+                priority, download, ingameSongSource
             )
         }
     }
@@ -99,7 +100,7 @@ object SongsManager {
             query.addSelect(
                 Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
                 Songs.SONGS.SIZE, Songs.SONGS.DOWNLOAD, Songs.SONGS.ARTIST_ID,
-                Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE
+                Songs.SONGS.ARTIST_NAME, Songs.SONGS.ARTIST_YOUTUBE, Songs.SONGS.INGAME_SONG_SOURCE
             )
         }
 
@@ -140,6 +141,7 @@ object SongsManager {
                     youtube = record.get(Songs.SONGS.VIDEO),
                     artistYoutube = record.get(Songs.SONGS.ARTIST_YOUTUBE),
                     download = record.get(Songs.SONGS.DOWNLOAD)!!,
+                    ingameSongSource = record.get(Songs.SONGS.INGAME_SONG_SOURCE)!!,
                 )
             }
 

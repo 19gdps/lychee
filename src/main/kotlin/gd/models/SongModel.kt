@@ -36,7 +36,9 @@ data class GJSong(
 	val priority: Int?,
 
 	@Serializable(with = UrlEncodedString::class)
-	val download: String
+	val download: String,
+
+	val ingameSongSource: Int,
 ) {
 	companion object {
 		fun fromApiSong(song: ApiSong): GJSong {
@@ -50,7 +52,8 @@ data class GJSong(
                 artistYoutube = song.artistYoutube,
                 artistApproved = song.artistApproved,
                 priority = song.priority,
-                download = song.download
+                download = song.download,
+				ingameSongSource = song.ingameSongSource,
             )
 		}
 	}

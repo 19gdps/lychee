@@ -9,7 +9,8 @@ CREATE TABLE songs (
     artist_id INTEGER NOT NULL,
     artist_name TEXT NOT NULL,
     artist_youtube TEXT,
-    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    timestamp TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ingame_song_source INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE users (

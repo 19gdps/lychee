@@ -32,7 +32,7 @@ internal class RobtopDecoderTest {
     @Test
     @ExperimentalSerializationApi
     fun testSongDecode() {
-        val decoded = decodeFromGJFormat<GJSong>("1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3~|~16~|~~|~7~|~~|~11~|~0~|~12~|~~|~13~|~~|~14~|~0")
+        val decoded = decodeFromGJFormat<GJSong>("1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3~|~16~|~~|~7~|~~|~11~|~2~|~12~|~~|~13~|~~|~14~|~0")
         assertEquals(decoded, GJSong(
             id = 1,
             title = "Chilled 1",
@@ -43,7 +43,8 @@ internal class RobtopDecoderTest {
             youtube = "",
             artistYoutube = null,
             artistApproved = null,
-            priority = null
+            priority = null,
+            ingameSongSource = 2
         ))
     }
 }
