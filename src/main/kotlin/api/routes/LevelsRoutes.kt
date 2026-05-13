@@ -126,6 +126,15 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val epic = call.queryParameters["epic"].toBoolean()
                 val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
 
+                val star = call.queryParameters["star"].toBoolean()
+                val unrated = call.queryParameters["no_stars"].toBoolean()
+                val twoPlayer = call.queryParameters["two_player"].toBoolean()
+                val original = call.request.queryParameters["original"].toBoolean()
+                val featured = call.request.queryParameters["featured"].toBoolean()
+
+                val audioTrack = call.request.queryParameters["audio_track"]?.toIntOrNull()
+                val customSong = call.request.queryParameters["custom_song"].toBoolean()
+
                 val diffs = call.queryParameters.getAll("diff")?.mapNotNull { it.toIntOrNull() }
                 val lens = call.queryParameters.getAll("length")?.mapNotNull { it.toIntOrNull() }
 
@@ -138,15 +147,15 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                         page = page,
                         total = 10,
                         uncompleted = false,
-                        featured = false,
+                        featured = featured,
                         epic = epic,
-                        original = false,
-                        twoPlayer = false,
+                        original = original,
+                        twoPlayer = twoPlayer,
                         gameVersion = 19,
-                        noStar = false,
-                        star = false,
-                        audioTrack = null,
-                        customSong = false,
+                        noStar = unrated,
+                        star = star,
+                        audioTrack = audioTrack,
+                        customSong = customSong,
                         completedLevels = null,
                         noCreatorPoints = noPoints,
                         currentUser = userId,

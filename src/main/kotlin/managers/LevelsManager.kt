@@ -48,6 +48,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import kotlin.math.max
 import kotlin.text.toIntOrNull
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
@@ -514,7 +515,7 @@ object LevelsManager {
                 else -> {}
             }
 
-            query.addOffset(offset)
+            query.addOffset(max(offset, 0))
             query.addLimit(total)
         }
 
@@ -651,13 +652,17 @@ object LevelsManager {
             LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE,
             LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER,
             LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT,
-            LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
+            LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID
         )
             .from(
                 Levels.LEVELS.join(LevelData.LEVEL_DATA)
                 .on(
                     LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
                     .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                    .join(Users.USERS)
+                    .on(Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID))
+                    .leftJoin(Accounts.ACCOUNTS)
+                    .on(Accounts.ACCOUNTS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID))
             )
             .where(
                 Levels.LEVELS.LEVEL_ID.eq(id)
