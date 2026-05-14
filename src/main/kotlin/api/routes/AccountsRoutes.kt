@@ -55,10 +55,14 @@ data class ChangeUsernameBody(val password: String, val username: String)
 data class PromoteAccountBody(val permissionLevel: Int)
 
 @Serializable
-data class BeginResetBody(val email: String, val verification: Boolean)
+data class BeginResetBody(val email: String, val verification: Boolean, val challenge: String)
 
 @Serializable
 data class ContinueResetBody(val token: String)
+
+@Serializable
+data class FinishVerificationBody(val token: String, val challenge: String)
+
 
 @Serializable
 data class FinishResetBody(val token: String, val accountId: Int, val password: String)
@@ -230,6 +234,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 }
             }
 
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset", applicationData)) {
+                return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+            }
+
             val token = AccountsManager.beginReset(params.email, params.verification, applicationData)
             EmailManager.sendPasswordResetEmail(params.email, token, applicationData)
             call.respond(HttpStatusCode.Created)
@@ -243,7 +252,12 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
         }
 
         post("/v2/accounts/finish-verification") {
-            val params = call.receive<ContinueResetBody>()
+            val params = call.receive<FinishVerificationBody>()
+
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset-finish", applicationData)) {
+                return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+            }
 
             AccountsManager.verifyToken(params.token, applicationData)
             call.respond(HttpStatusCode.NoContent)
@@ -267,6 +281,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
             AccountsManager.clearResetToken(actingId, applicationData)
 
+            /*
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
             ActionsManager.insertAccountEdit(
                 ActionsManager.ActionsUserIdentifier(ip = clientIp),
@@ -276,6 +291,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 ),
                 applicationData
             )
+            */
         }
 
         authenticate("api") {
@@ -405,6 +421,8 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 AuthManager.changeAccountPassword(account.accountId, params.newPassword, applicationData)
                 AuthManager.removeAllDevices(account.accountId, applicationData)
+
+                /*
                 ActionsManager.insertAccountEdit(
                     ActionsManager.ActionsUserIdentifier(
                         accountId = account.accountId,
@@ -417,6 +435,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ),
                     applicationData
                 )
+                */
             }
 
             get("/v2/accounts/me") {

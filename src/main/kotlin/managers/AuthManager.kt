@@ -4,8 +4,22 @@ import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiDevice
 import dev.xyze.lychee.gd.GJSalt
 import dev.xyze.lychee.gd.gjHashWithSalt
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Url
+import io.ktor.http.isSuccess
+import io.ktor.http.parameters
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.AuthAttempts
@@ -13,6 +27,7 @@ import org.jooq.lychee.tables.Sessions
 import org.jooq.lychee.tables.Tokens
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
+import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.keygen.KeyGenerators
@@ -374,5 +389,64 @@ object AuthManager {
             .where(AuthAttempts.AUTH_ATTEMPTS.USERNAME.eq(username))
             .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.ge(targetTime))
             .awaitSingle()
+    }
+
+    // we don't want the per domain ratelimit here, but only here
+    private val webClient = HttpClient(CIO) {
+        install(HttpRequestRetry)
+        install(HttpTimeout)
+    }
+
+    private val logger = LoggerFactory.getLogger(AuthManager::class.java)
+
+    @OptIn(ExperimentalUuidApi::class)
+    suspend fun validateCaptcha(response: String, remoteIp: InetAddress?, expectedAction: String?, application: ApplicationData): Boolean {
+        val secretKey = application.generalConfig.turnstileSecret
+                ?: return true
+
+        val idempotencyKey = Uuid.random()
+
+        val response = webClient.submitForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", parameters {
+            append("secret", secretKey)
+            append("response", response)
+
+            if (remoteIp != null) {
+                append("remoteip", remoteIp.hostAddress)
+            }
+            append("idempotency_key", idempotencyKey.toString())
+        })
+
+        if (!response.status.isSuccess()) {
+            logger.warn("Failed to make request to Cloudflare: {}", response)
+            return false
+        }
+
+        val responseJson = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        if (responseJson["success"]?.jsonPrimitive?.booleanOrNull == false) {
+            val errorCodes = responseJson["error-codes"]?.jsonArray
+                ?.map { it.jsonPrimitive.content }
+
+            val badErrorCodes = listOf(
+                "missing-input-secret",
+                "invalid-input-secret",
+                "missing-input-response",
+                "bad-request",
+                "internal-error"
+            )
+
+            if (errorCodes != null && errorCodes.any { badErrorCodes.contains(it) }) {
+                logger.warn("Received bad unsuccessful response from Cloudflare: {}", response)
+            }
+
+            return false
+        }
+
+        val expUrl = Url(application.generalConfig.toolsPageUrl)
+        val responseHostname = responseJson["hostname"]?.jsonPrimitive?.content
+        if (responseHostname != expUrl.host) {
+            return false
+        }
+
+        return responseJson["action"]?.jsonPrimitive?.content == expectedAction
     }
 }

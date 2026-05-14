@@ -60,6 +60,7 @@ data class GeneralConfig(
     val accountVerification: Boolean,
     val unregisteredSubmissions: Boolean,
     val gameVersion: String? = null,
+    val turnstileSecret: String? = null,
 )
 
 fun parseGeneralConfig(config: ApplicationConfig) = config.run {
@@ -68,6 +69,7 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
         propertyOrNull("account_verification")?.getString() == "true",
         propertyOrNull("unregisteredSubmissions")?.getString() == "true",
         propertyOrNull("game_version")?.getString(),
+        propertyOrNull("turnstile_secret")?.getString(),
     )
 }
 
