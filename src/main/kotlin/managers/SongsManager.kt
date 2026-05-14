@@ -207,6 +207,10 @@ object SongsManager {
             return -2
         }
 
+        if (url.host.contains("discordapp.com")) {
+            return -2
+        }
+
         val songExists = application.dsl.select(
             DSL.exists(DSL.selectOne().from(Songs.SONGS)
                 .where(Songs.SONGS.DOWNLOAD.eq(url.toString()))

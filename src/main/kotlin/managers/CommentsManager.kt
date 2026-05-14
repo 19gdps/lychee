@@ -269,9 +269,9 @@ object CommentsManager {
             }
 
             if (params.ascending) {
-                query.addOrderBy(sortBy.asc())
+                query.addOrderBy(sortBy.asc(), Comments.COMMENTS.COMMENT_ID.asc())
             } else {
-                query.addOrderBy(sortBy.desc())
+                query.addOrderBy(sortBy.desc(), Comments.COMMENTS.COMMENT_ID.desc())
             }
         }
 

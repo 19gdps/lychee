@@ -677,19 +677,21 @@ object LevelsManager {
     }
 
     fun getAllMapPacks(application: ApplicationData): Paginated<ApiMapPack> {
-        val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS).map {
-            ApiMapPack(
-                id = it.packId!!,
-                name = it.name,
-                levels = it.levels
-                    .split(",").mapNotNull { it.trim().toIntOrNull() },
-                stars = it.stars,
-                coins = it.coins,
-                difficulty = it.difficulty,
-                textColor = it.textColor,
-                barColor = it.barColor,
-            )
-        }
+        val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
+            .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
+            .map {
+                ApiMapPack(
+                    id = it.packId!!,
+                    name = it.name,
+                    levels = it.levels
+                        .split(",").mapNotNull { it.trim().toIntOrNull() },
+                    stars = it.stars,
+                    coins = it.coins,
+                    difficulty = it.difficulty,
+                    textColor = it.textColor,
+                    barColor = it.barColor,
+                )
+            }
 
         return Paginated(
             items = packRecords,

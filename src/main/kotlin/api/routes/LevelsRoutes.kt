@@ -110,7 +110,10 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val account = call.principal<GJAccountPrincipal>()
                 val withRecord = download && (account?.permissions ?: 0) >= 1
 
-                call.respond(SuccessResponse(LevelsManager.downloadLevel(levelId, download, withRecord, applicationData)))
+                val level = LevelsManager.downloadLevel(levelId, download, withRecord, applicationData)
+                    ?: return@get call.respond(HttpStatusCode.NotFound)
+
+                call.respond(SuccessResponse(level))
             }
             get("/v2/levels") {
                 val account = call.principal<GJAccountPrincipal>()
