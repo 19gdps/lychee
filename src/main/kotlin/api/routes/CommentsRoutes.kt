@@ -31,9 +31,10 @@ fun Application.configureApiComments(applicationData: ApplicationData) {
     routing {
         get("/v2/comments") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
-            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+            val count = (call.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
             val levels = call.queryParameters.getAll("level")?.mapNotNull { it.toIntOrNull() }
             val users = call.queryParameters.getAll("user")?.mapNotNull { it.toIntOrNull() }
+            val excludeUsers = call.queryParameters.getAll("exclude_user")?.mapNotNull { it.toIntOrNull() }
             val requires = call.queryParameters.getAll("include")
             val excludes = call.queryParameters.getAll("exclude")
 
@@ -49,6 +50,7 @@ fun Application.configureApiComments(applicationData: ApplicationData) {
                         require = requires ?: emptyList(),
                         requireNot = excludes ?: emptyList(),
                         users = users ?: emptyList(),
+                        excludeUsers = excludeUsers ?: emptyList(),
                         levels = levels ?: emptyList(),
                         total = count,
                         page = page,

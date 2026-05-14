@@ -20,6 +20,7 @@ import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
+import kotlin.math.max
 import kotlin.time.toKotlinInstant
 
 object CommentsManager {
@@ -179,6 +180,7 @@ object CommentsManager {
         val require: List<String> = emptyList(),
         val requireNot: List<String> = emptyList(),
         val users: List<Int> = emptyList(),
+        val excludeUsers: List<Int> = emptyList(),
         val levels: List<Int> = emptyList(),
         val excludeHidden: Boolean = false,
         val total: Int = 10,
@@ -223,6 +225,14 @@ object CommentsManager {
             }
         }
 
+        if (params.excludeUsers.isNotEmpty()) {
+            if (params.users.size == 1) {
+                query.addConditions(Comments.COMMENTS.AUTHOR_ID.notEqual(params.excludeUsers.first()))
+            } else {
+                query.addConditions(Comments.COMMENTS.AUTHOR_ID.notIn(params.excludeUsers))
+            }
+        }
+
         if (params.levels.isNotEmpty()) {
             if (params.levels.size == 1) {
                 query.addConditions(Comments.COMMENTS.LEVEL_ID.eq(params.levels.first()))
@@ -247,7 +257,7 @@ object CommentsManager {
 
         if (!count) {
             query.addLimit(params.total)
-            query.addOffset(params.total * params.page)
+            query.addOffset(max(params.total * params.page, 0))
 
             val sortBy = when (params.sort) {
                 CommentSearchSort.TIMESTAMP -> Comments.COMMENTS.TIMESTAMP
