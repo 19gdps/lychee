@@ -1,6 +1,7 @@
 package dev.xyze.lychee
 
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
@@ -9,7 +10,6 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
-import io.ktor.server.routing.*
 
 fun isApiPath(call: ApplicationCall): Boolean {
     val path = call.request.path()
@@ -23,6 +23,14 @@ suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
 
 fun Application.configureRouting() {
     install(StatusPages) {
+        status(HttpStatusCode.Unauthorized) {
+            if (isApiPath(call)) {
+                call.respond(FailureResponse(ApiUnauthorizedError()))
+            } else {
+                call.respondText("-1")
+            }
+        }
+
         exception<BadRequestException> { call, _ ->
             if (isApiPath(call)) {
                 call.respond(FailureResponse(ApiInvalidRequestError()))
