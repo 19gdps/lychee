@@ -37,7 +37,10 @@ data class LoginRequestData(val username: String, val password: String)
 data class RegisterRequestData(val username: String, val password: String, val email: String)
 
 @Serializable
-data class MeResponseData(val accountId: Int, val id: Int?, val name: String, val user: ApiUser?)
+data class MeResponseData(val accountId: Int, val id: Int?, val name: String, val user: ApiUser?, val permissionLevel: Int)
+
+@Serializable
+data class ExtraAccountInfo(val devices: List<ApiDevice>, val hasLegacyToken: Boolean, val hasSession: Boolean)
 
 @Serializable
 data class CreateLegacyTokenBody(val password: String)
@@ -326,6 +329,19 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 call.respond(SuccessResponse(CreateLegacyTokenResponse(token)))
             }
 
+            get("/v2/accounts/extra-info") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val hasLegacyToken = AuthManager.checkGJP2Token(account.accountId, applicationData)
+                val devices = AuthManager.getDevices(account.accountId, applicationData)
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                val hasSession = AuthManager.checkSession(account.accountId, clientIp, applicationData) != null
+
+                call.respond(SuccessResponse(ExtraAccountInfo(devices, hasLegacyToken, hasSession)))
+            }
+
             get("/v2/accounts/devices") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -450,9 +466,9 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 if (details.userId != null) {
                     val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
-                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData)))
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData, details.permissionLevel)))
                 } else {
-                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null)))
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null, details.permissionLevel)))
                 }
             }
 

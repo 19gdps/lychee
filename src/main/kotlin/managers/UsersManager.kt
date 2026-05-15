@@ -550,7 +550,7 @@ object UsersManager {
         val userStars = user.getValue(Users.USERS.STARS)!!
         val userStatsUpdated = user.getValue(Users.USERS.STATS_UPDATED)!!
 
-        val rank = if (!withRank && this.checkLeaderboardBanned(userId, application)) {
+        val rank = if (!withRank || this.checkLeaderboardBanned(userId, application)) {
             0
         } else {
             application.dsl.selectCount()

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.jooq.impl.DSL
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.AuthAttempts
@@ -299,14 +300,18 @@ object AuthManager {
         return application.dsl.select(
             Tokens.TOKENS.TOKEN_ID, Tokens.TOKENS.ORIGIN_IP,
             Tokens.TOKENS.CREATION, Tokens.TOKENS.ORIGIN_DEVICE
-        ).from(Tokens.TOKENS).where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId)).map {
-            ApiDevice(
-                id = it.get(Tokens.TOKENS.TOKEN_ID)!!.toKotlinUuid(),
-                originIp = it.get(Tokens.TOKENS.ORIGIN_IP)!!.address().hostAddress,
-                created = it.get(Tokens.TOKENS.CREATION)!!.toInstant().toKotlinInstant(),
-                device = it.get(Tokens.TOKENS.ORIGIN_DEVICE)
-            )
-        }
+        )
+            .from(Tokens.TOKENS)
+            .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
+            .orderBy(Tokens.TOKENS.CREATION.desc())
+            .map {
+                ApiDevice(
+                    id = it.get(Tokens.TOKENS.TOKEN_ID)!!.toKotlinUuid(),
+                    originIp = it.get(Tokens.TOKENS.ORIGIN_IP)!!.address().hostAddress,
+                    created = it.get(Tokens.TOKENS.CREATION)!!.toInstant().toKotlinInstant(),
+                    device = it.get(Tokens.TOKENS.ORIGIN_DEVICE)
+                )
+            }
     }
 
     suspend fun checkSession(accountId: Int, ip: InetAddress, application: ApplicationData): AccountPair? {
@@ -360,6 +365,15 @@ object AuthManager {
             .awaitSingle()
 
         return newPassword
+    }
+
+    suspend fun checkGJP2Token(accountId: Int, application: ApplicationData): Boolean {
+        return application.dsl.select(DSL.exists(DSL.selectOne()
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .and(Accounts.ACCOUNTS.LEGACY_GJP2.isNotNull)
+            .and(Accounts.ACCOUNTS.LEGACY_TOKEN.isNotNull)
+        )).awaitSingle().value1()
     }
 
     suspend fun removeAllDevices(accountId: Int, application: ApplicationData) {
