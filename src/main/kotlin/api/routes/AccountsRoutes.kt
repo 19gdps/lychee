@@ -274,7 +274,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
             val actingId = allowedAccounts.find {
                 it.id == params.accountId
-            }?.id ?: return@post call.respond(HttpStatusCode.Unauthorized)
+            }?.id ?: return@post call.respond(FailureResponse(ApiUnauthorizedError()))
 
             AuthManager.changeAccountPassword(actingId, params.password, applicationData)
             AuthManager.removeAllDevices(actingId, applicationData)
@@ -292,6 +292,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 applicationData
             )
             */
+            call.respond(HttpStatusCode.NoContent)
         }
 
         authenticate("api") {
@@ -397,6 +398,8 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ),
                     applicationData
                 )
+
+                call.respond(HttpStatusCode.NoContent)
             }
             post("/v2/accounts/change-password") {
                 val account = call.principal<GJAccountPrincipal>()
@@ -436,6 +439,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     applicationData
                 )
                 */
+                call.respond(HttpStatusCode.NoContent)
             }
 
             get("/v2/accounts/me") {
@@ -511,6 +515,8 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ),
                     application = applicationData
                 )
+
+                call.respond(HttpStatusCode.NoContent)
             }
         }
     }

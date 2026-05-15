@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Accounts
@@ -25,15 +26,24 @@ object AccountsManager {
 
     @Serializable
     enum class RegistrationResult(val gjError: Int) {
+        @SerialName("success")
         SUCCESS(1),
 
+        @SerialName("generic")
         GENERIC(-1),
+        @SerialName("username_taken")
         USERNAME_TAKEN(-2),
+        @SerialName("email_taken")
         EMAIL_TAKEN(-3),
+        @SerialName("username_too_long")
         USERNAME_TOO_LONG(-4),
+        @SerialName("invalid_password")
         INVALID_PASSWORD(-5),
+        @SerialName("invalid_email")
         INVALID_EMAIL(-6),
+        @SerialName("password_too_short")
         PASSWORD_TOO_SHORT(-8),
+        @SerialName("username_too_short")
         USERNAME_TOO_SHORT(-9),
     }
 

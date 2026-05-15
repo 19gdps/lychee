@@ -50,7 +50,7 @@ object EmailManager {
     }
 
     suspend fun sendPasswordResetEmail(to: String, token: String, application: ApplicationData) {
-        val resetUrl = application.generalConfig.toolsPageUrl + "/tools/account/reset-password?k=$token"
+        val resetUrl = application.generalConfig.toolsPageUrl + "/account/continue-reset?k=$token"
 
         this.sendMailGeneric(
             "1.9 GDPS Password Reset",
@@ -67,7 +67,7 @@ object EmailManager {
     }
 
     suspend fun sendAccountVerificationEmail(to: String, token: String, application: ApplicationData) {
-        val resetUrl = application.generalConfig.toolsPageUrl + "/tools/account/verify-account?k=$token"
+        val resetUrl = application.generalConfig.toolsPageUrl + "/account/verify-account?k=$token"
 
         this.sendMailGeneric(
             "1.9 GDPS Account Verification",
