@@ -59,7 +59,6 @@ data class GeneralConfig(
     val toolsPageUrl: String,
     val accountVerification: Boolean,
     val unregisteredSubmissions: Boolean,
-    val gameVersion: String? = null,
     val turnstileSecret: String? = null,
 )
 
@@ -68,8 +67,23 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
         property("tools_page_base").getString(),
         propertyOrNull("account_verification")?.getString() == "true",
         propertyOrNull("unregisteredSubmissions")?.getString() == "true",
-        propertyOrNull("game_version")?.getString(),
         propertyOrNull("turnstile_secret")?.getString(),
+    )
+}
+
+data class UpdateConfig(
+    val gameVersion: String? = null,
+    val windowsDownload: String? = null,
+    val windowsPortableDownload: String? = null,
+    val androidDownload: String? = null,
+)
+
+fun parseUpdateConfig(config: ApplicationConfig?) = config?.run {
+    UpdateConfig(
+        propertyOrNull("game_version")?.getString(),
+        propertyOrNull("windows_download")?.getString(),
+        propertyOrNull("windows_portable_download")?.getString(),
+        propertyOrNull("android_download")?.getString(),
     )
 }
 
@@ -96,6 +110,7 @@ class ApplicationData(
     val webhookConfig: WebhookConfig = WebhookConfig(),
     val emailConfig: EmailConfig? = null,
     val generalConfig: GeneralConfig,
+    val updateConfig: UpdateConfig? = null,
     val saveDirectory: Path,
     val levelsDirectory: Path,
 ) {
@@ -141,6 +156,13 @@ class ApplicationData(
             }
         ),
         parseGeneralConfig(config.config("general")),
+        parseUpdateConfig(
+            try {
+                config.config("update")
+            } catch (_: ApplicationConfigurationException) {
+                null
+            }
+        ),
         saveDirectory,
         levelsDirectory,
     )

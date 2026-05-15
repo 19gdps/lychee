@@ -37,5 +37,10 @@ general:
     tools_page_base: ${GENERAL_TOOLS_PAGE_BASE}
     account_verification: ${?GENERAL_ACCOUNT_VERIFICATION}
     unregistered_submissions: ${?GENERAL_UNREGISTERED_SUBMISSIONS}
-    game_version: ${?GENERAL_GAME_VERSION}
     turnstile_secret: ${?GENERAL_TURNSTILE_SECRET}
+
+update:
+    game_version: ${?UPDATE_GAME_VERSION}
+    windows_download: ${?UPDATE_WINDOWS_DOWNLOAD}
+    windows_portable_download: ${?UPDATE_WINDOWS_PORTABLE_DOWNLOAD}
+    android_download: ${?UPDATE_ANDROID_DOWNLOAD}

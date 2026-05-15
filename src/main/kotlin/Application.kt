@@ -1,5 +1,6 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.api.models.SuccessResponse
 import io.ktor.server.application.*
 import java.nio.file.Paths
 import kotlin.io.path.createDirectories
@@ -20,6 +21,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 fun main(args: Array<String>) {
     EngineMain.main(args)
@@ -101,9 +103,19 @@ fun Application.module() {
     routing {
         get("/checkUpdate.php") {
             call.respond(buildJsonObject {
-                put("version", applicationData.generalConfig.gameVersion)
+                put("version", applicationData.updateConfig?.gameVersion)
                 put("download_url", applicationData.generalConfig.toolsPageUrl + "/download")
             })
+        }
+        get("/v2/latest-update") {
+            call.respond(SuccessResponse(buildJsonObject {
+                put("version", applicationData.updateConfig?.gameVersion)
+                putJsonObject("links") {
+                    put("windows", applicationData.updateConfig?.windowsDownload)
+                    put("windows_portable", applicationData.updateConfig?.windowsPortableDownload)
+                    put("android", applicationData.updateConfig?.androidDownload)
+                }
+            }))
         }
     }
 
