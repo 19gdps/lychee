@@ -70,6 +70,9 @@ data class FinishVerificationBody(val token: String, val challenge: String)
 @Serializable
 data class FinishResetBody(val token: String, val accountId: Int, val password: String)
 
+@Serializable
+data class ManualVerificationBody(val reset: Boolean)
+
 @OptIn(ExperimentalUuidApi::class)
 fun Application.configureApiAccounts(applicationData: ApplicationData) {
     routing {
@@ -132,6 +135,10 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     put("success", false)
                     put("error", "Too many recent login attempts")
                 })
+                is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(buildJsonObject {
+                    put("success", false)
+                    put("error", "Account disabled")
+                })
                 else -> return@post call.respond(buildJsonObject {
                     put("success", false)
                     put("error", "Incorrect credentials")
@@ -183,6 +190,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             val accountId = when (accountData) {
                 is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
                 is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(FailureResponse(ApiActivationRequiredError()))
                 else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
             }
 
@@ -213,7 +221,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val token = AccountsManager.beginReset(params.email, true, applicationData)
                 EmailManager.sendAccountVerificationEmail(params.email, token, applicationData)
             } else {
-                AccountsManager.verifyAccount(accountId, applicationData)
+                AccountsManager.verifyAccount(accountId, true, applicationData)
             }
 
             call.respond(HttpStatusCode.Created)
@@ -281,6 +289,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
             AuthManager.changeAccountPassword(actingId, params.password, applicationData)
             AuthManager.removeAllDevices(actingId, applicationData)
+            AuthManager.clearAuthAttempts(actingId, applicationData)
 
             AccountsManager.clearResetToken(actingId, applicationData)
 
@@ -440,6 +449,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 AuthManager.changeAccountPassword(account.accountId, params.newPassword, applicationData)
                 AuthManager.removeAllDevices(account.accountId, applicationData)
+                AuthManager.clearAuthAttempts(account.accountId, applicationData)
 
                 /*
                 ActionsManager.insertAccountEdit(
@@ -458,11 +468,16 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 call.respond(HttpStatusCode.NoContent)
             }
 
-            get("/v2/accounts/me") {
-                val account = call.principal<GJAccountPrincipal>()
-                    ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+            get("/v2/accounts/{id}") {
+                val accountId = if (call.parameters["id"] == "me") {
+                    call.principal<GJAccountPrincipal>()?.accountId
+                        ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                } else {
+                    call.parameters["id"]?.toIntOrNull()
+                        ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+                }
 
-                val details = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+                val details = AccountsManager.getAccountDetails(accountId, applicationData)!!
 
                 if (details.userId != null) {
                     val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
@@ -470,6 +485,27 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 } else {
                     call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null, details.permissionLevel)))
                 }
+            }
+
+            post("/v2/accounts/{id}/verify") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions <= 2) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val targetAccountId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val params = call.receive<ManualVerificationBody>()
+
+                AccountsManager.verifyAccount(targetAccountId, !params.reset, applicationData)
+                if (params.reset) {
+                    AuthManager.removeAllDevices(targetAccountId, applicationData)
+                }
+
+                call.respond(HttpStatusCode.NoContent)
             }
 
             post("/v2/accounts/{id}/promote") {

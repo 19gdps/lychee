@@ -41,7 +41,7 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
         val token = AccountsManager.beginReset(email, true, applicationData)
         EmailManager.sendAccountVerificationEmail(email, token, applicationData)
     } else {
-        AccountsManager.verifyAccount(accountId, applicationData)
+        AccountsManager.verifyAccount(accountId, true, applicationData)
     }
 
     return 1

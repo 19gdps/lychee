@@ -390,7 +390,9 @@ object AuthManager {
             .setNull(Accounts.ACCOUNTS.LEGACY_GJP2)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
+    }
 
+    suspend fun clearAuthAttempts(accountId: Int, application: ApplicationData) {
         // kinda hacky, we want the user to be able to log in after this point
         val targetTime = OffsetDateTime.now().minusHours(1)
         val username = application.dsl.select(Accounts.ACCOUNTS.NAME)

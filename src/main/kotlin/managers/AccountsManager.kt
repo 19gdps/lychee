@@ -365,11 +365,11 @@ object AccountsManager {
             .awaitSingle()
     }
 
-    suspend fun verifyAccount(accountId: Int, application: ApplicationData) {
+    suspend fun verifyAccount(accountId: Int, verified: Boolean = true, application: ApplicationData) {
         application.dsl.update(Accounts.ACCOUNTS)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)
-            .set(Accounts.ACCOUNTS.ACTIVATED, true)
+            .set(Accounts.ACCOUNTS.ACTIVATED, verified)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
