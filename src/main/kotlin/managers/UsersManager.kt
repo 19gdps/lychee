@@ -701,6 +701,7 @@ object UsersManager {
             Bans.BANS.TYPE, Bans.BANS.CREATED, Bans.BANS.REASON
         ).from(Bans.BANS)
             .where(Bans.BANS.USER_ID.eq(userId))
+            .orderBy(Bans.BANS.CREATED.desc())
             .map {
                 ApiBan(
                     type = it.get(Bans.BANS.TYPE)!!.literal,
