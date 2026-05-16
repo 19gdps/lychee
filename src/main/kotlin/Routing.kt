@@ -1,7 +1,7 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
-import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
@@ -25,7 +25,7 @@ fun Application.configureRouting() {
     install(StatusPages) {
         status(HttpStatusCode.Unauthorized) {
             if (isApiPath(call)) {
-                call.respond(FailureResponse(ApiUnauthorizedError()))
+                call.respond(FailureResponse(ApiInvalidCredentialsError()))
             } else {
                 call.respondText("-1")
             }

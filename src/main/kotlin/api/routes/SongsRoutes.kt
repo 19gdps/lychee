@@ -3,9 +3,10 @@ package dev.xyze.lychee.api.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
-import dev.xyze.lychee.api.models.ApiSongReuploadFailedError
+import dev.xyze.lychee.api.models.ApiReuploadFailedError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
+import dev.xyze.lychee.api.models.ReuploadErrorCode
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.SongsManager
@@ -82,7 +83,14 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
 
                     call.respond(SuccessResponse(songId))
                 } else {
-                    call.respond(FailureResponse(ApiSongReuploadFailedError(songId)))
+                    val errorCode = when (songId) {
+                        -4 -> ReuploadErrorCode.FETCH_FAILED
+                        -3 -> ReuploadErrorCode.REUPLOAD_EXISTS
+                        -2 -> ReuploadErrorCode.INVALID_DATA
+                        else -> ReuploadErrorCode.GENERIC
+                    }
+
+                    call.respond(FailureResponse(ApiReuploadFailedError(errorCode)))
                 }
             }
 

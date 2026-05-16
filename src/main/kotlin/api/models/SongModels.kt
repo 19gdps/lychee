@@ -19,5 +19,23 @@ data class ApiSong(
 )
 
 @Serializable
+enum class ReuploadErrorCode {
+    @SerialName("generic")
+    GENERIC,
+
+    @SerialName("fetch_failed")
+    FETCH_FAILED,
+
+    @SerialName("reupload_exists")
+    REUPLOAD_EXISTS,
+
+    @SerialName("invalid_data")
+    INVALID_DATA,
+
+    @SerialName("level_too_recent")
+    LEVEL_TOO_RECENT,
+}
+
+@Serializable
 @SerialName("reupload_failed")
-data class ApiSongReuploadFailedError(val error: Int) : ApiError()
+data class ApiReuploadFailedError(val error: ReuploadErrorCode) : ApiError()

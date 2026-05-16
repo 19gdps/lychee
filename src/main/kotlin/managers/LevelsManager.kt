@@ -1066,21 +1066,21 @@ object LevelsManager {
         val gjLevel = decodeFromGJFormat<GJLevel>(levelData)
 
         if (gjLevel.gameVersion > 19) {
-            return null
+            return -1
         }
 
         val description = Base64.UrlSafe.decode(gjLevel.description.toByteArray())
             .decodeToString()
 
         if (gjLevel.levelData.isNullOrEmpty()) {
-            return null
+            return -2
         }
 
         val levelPath = storeLevelData(gjLevel.levelData, application)
 
         return uploadLevel(
             info = UploadLevelData(
-                name = WordFilter.filterAndCheck(gjLevel.name) ?: return null,
+                name = WordFilter.filterAndCheck(gjLevel.name) ?: return -2,
                 description = WordFilter.filter(description),
                 version = gjLevel.version,
                 length = gjLevel.length,
@@ -1099,7 +1099,8 @@ object LevelsManager {
             accountId = system.accountId,
             authorId = system.userId,
             dataFilename = levelPath,
-            application = application
+            application = application,
+            reupload = true,
         )
     }
 

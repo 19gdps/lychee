@@ -23,7 +23,7 @@ internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo
 
 object SongsManager {
     suspend fun getSongFallback(id: Int, application: ApplicationData): ApiSong? {
-        if (id in 5_000_000..<10000000) {
+        if (id in 5_000_000..<10_000_000 || id >= 20_000_000 || id <= 0) {
             return null
         }
 
@@ -250,6 +250,6 @@ object SongsManager {
             )
             .awaitSingle()
 
-        return songId ?: -5
+        return songId ?: -1
     }
 }

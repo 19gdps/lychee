@@ -60,6 +60,10 @@ class ApiInvalidRequestError : ApiError()
 class ApiInvalidCredentialsError : ApiError()
 
 @Serializable
+@SerialName("activation_required")
+class ApiActivationRequiredError : ApiError()
+
+@Serializable
 @SerialName("unauthorized")
 class ApiUnauthorizedError : ApiError()
 

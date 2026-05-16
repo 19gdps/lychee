@@ -3,9 +3,11 @@ package dev.xyze.lychee.api.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
-import dev.xyze.lychee.api.models.ApiSongReuploadFailedError
+import dev.xyze.lychee.api.models.ApiRatelimitedError
+import dev.xyze.lychee.api.models.ApiReuploadFailedError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
+import dev.xyze.lychee.api.models.ReuploadErrorCode
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.ActionsManager
@@ -66,19 +68,31 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val params = call.receive<ReuploadLevelData>()
 
                 // no reason to be uploading a 2.0+ level to a 1.9 server
-                if (params.baseUrl.contains("www.boomlings.com") && params.levelId > 11021648) {
-                    return@post call.respond(FailureResponse(ApiSongReuploadFailedError(-2)))
+                if (params.baseUrl.contains("www.boomlings.com") && params.levelId >= 12_000_000) {
+                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
                 }
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp, applicationData)
-                    ?: return@post call.respond(FailureResponse(ApiSongReuploadFailedError(-1)))
+                val userIdentifier = ActionsManager.ActionsUserIdentifier(
+                    accountId = account.accountId,
+                    ip = clientIp
+                )
 
-                ActionsManager.insertLevelReupload(
-                    ActionsManager.ActionsUserIdentifier(
-                        accountId = account.accountId,
-                        ip = clientIp
-                    ), levelId, params.levelId,
+                if (ActionsManager.checkLevelReupload(userIdentifier, applicationData) >= 5) {
+                    return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                }
+
+                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp, applicationData)
+                    ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.FETCH_FAILED)))
+
+                if (levelId == -1) {
+                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
+                } else if (levelId == -2) {
+                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                }
+
+                ActionsManager.insertLevelReupload(userIdentifier,
+                    levelId, params.levelId,
                     applicationData
                 )
 

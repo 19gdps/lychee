@@ -348,6 +348,21 @@ object ActionsManager {
         )
     }
 
+    suspend fun checkLevelReupload(user: ActionsUserIdentifier, application: ApplicationData): Int {
+        val inet = Inet.inet(user.ip)
+        val targetTime = OffsetDateTime.now().minusHours(24)
+
+        return application.dsl.selectCount()
+            .from(Actions.ACTIONS)
+            .where(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_REUPLOAD))
+            .and(Actions.ACTIONS.BY_ACCOUNT.eq(user.accountId)
+                    .or(Actions.ACTIONS.IP.eq(inet))
+            )
+            .and(Actions.ACTIONS.TIMESTAMP.greaterThan(targetTime))
+            .awaitSingle()
+            .value1()
+    }
+
     private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Actions.ACTIONS)
