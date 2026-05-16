@@ -352,7 +352,7 @@ object LevelActionsManager {
 
         val audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK) ?: 0
         val song = if (audioTrack != 0) {
-            getMainSongInfo(audioTrack)
+            getMainSongInfo(audioTrack+1)
         } else {
             RateWebhookSong(
                 levelRecord.get(Songs.SONGS.TITLE) ?: "Unknown Song",

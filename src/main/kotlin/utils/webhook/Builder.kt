@@ -196,78 +196,82 @@ fun getMainSongInfo(audioTrack: Int): RateWebhookSong = when (audioTrack) {
         "Step"
     )
     4 -> RateWebhookSong(
-        "Base after Base",
+        "Dry Out",
         "DJVI"
     )
     5 -> RateWebhookSong(
-        "Cant Let Go",
+        "Base after Base",
         "DJVI"
     )
     6 -> RateWebhookSong(
+        "Cant Let Go",
+        "DJVI"
+    )
+    7 -> RateWebhookSong(
         "Jumper",
         "Waterflame"
     )
-    7 -> RateWebhookSong(
+    8 -> RateWebhookSong(
         "Time Machine",
         "Waterflame"
     )
-    8 -> RateWebhookSong(
+    9 -> RateWebhookSong(
         "Cycles",
         "DJVI"
     )
-    9 -> RateWebhookSong(
+    10 -> RateWebhookSong(
         "xStep",
         "DJVI"
     )
-    10 -> RateWebhookSong(
+    11 -> RateWebhookSong(
         "Clutterfunk",
         "Waterflame"
     )
-    11 -> RateWebhookSong(
+    12 -> RateWebhookSong(
         "Theory of Everything",
         "DJ-Nate"
     )
-    12 -> RateWebhookSong(
+    13 -> RateWebhookSong(
         "Electroman Adventures",
         "Waterflame"
     )
-    13 -> RateWebhookSong(
+    14 -> RateWebhookSong(
         "Clubstep",
         "DJ-Nate"
     )
-    14 -> RateWebhookSong(
+    15 -> RateWebhookSong(
         "Electrodynamix",
         "DJ-Nate"
     )
-    15 -> RateWebhookSong(
+    16 -> RateWebhookSong(
         "Hexagon Force",
         "Waterflame"
     )
-    16 -> RateWebhookSong(
+    17 -> RateWebhookSong(
         "Blast Processing",
         "Waterflame"
     )
-    17 -> RateWebhookSong(
+    18 -> RateWebhookSong(
         "Theory of Everything 2",
         "DJ-Nate"
     )
-    18 -> RateWebhookSong(
+    19 -> RateWebhookSong(
         "Thumper",
         "Waterflame"
     )
-    19 -> RateWebhookSong(
+    20 -> RateWebhookSong(
         "Clutterfunk 2",
         "Waterflame"
     )
-    20 -> RateWebhookSong(
+    21 -> RateWebhookSong(
         "Aura",
         "Creo"
     )
-    21 -> RateWebhookSong(
+    22 -> RateWebhookSong(
         "Jack Russel",
         "Bossfight"
     )
-    22 -> RateWebhookSong(
+    23 -> RateWebhookSong(
         "Streetwise",
         "Waterflame"
     )
