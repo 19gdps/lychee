@@ -422,6 +422,7 @@ object LevelActionsManager {
         ).from(LevelSends.LEVEL_SENDS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(LevelSends.LEVEL_SENDS.ACCOUNT_ID))
+            .orderBy(LevelSends.LEVEL_SENDS.TIMESTAMP.desc())
             .limit(count)
             .offset(page * count)
             .map {
