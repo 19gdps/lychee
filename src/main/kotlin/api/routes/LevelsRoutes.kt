@@ -231,6 +231,8 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                     accountId = account.accountId,
                     ip = clientIp
                 ), packId, original, params, applicationData)
+
+                call.respond(HttpStatusCode.NoContent)
             }
         }
         authenticate("cron") {
