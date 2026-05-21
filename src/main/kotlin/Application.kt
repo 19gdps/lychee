@@ -13,6 +13,7 @@ import io.ktor.server.netty.EngineMain
 
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.managers.CronManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
@@ -22,23 +23,33 @@ import io.ktor.server.routing.routing
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Duration.Companion.minutes
 
 fun main(args: Array<String>) {
     EngineMain.main(args)
 }
 
-val TASK_OFFSET_PERIOD = 4.hours
-val TASK_WAIT_PERIOD = 24.hours
+val TASK_TICK = 1.hours
+val TASK_JITTER = 30.minutes
 
 suspend fun runTasks(applicationData: ApplicationData) {
+    CronManager.init(applicationData)
+
+    CronManager.registerTask("auto_ban", 12.hours, applicationData) {
+        UsersManager.checkIllegalStats(applicationData)
+    }
+
+    CronManager.registerTask("clear_old_levels", 24.hours, applicationData) {
+        LevelsManager.clearOldDeletedLevels(applicationData)
+    }
+
     while (true) {
-        val delayOffset = Random.nextLong(-TASK_OFFSET_PERIOD.inWholeSeconds, TASK_OFFSET_PERIOD.inWholeSeconds)
-        val fullDelay = TASK_WAIT_PERIOD + delayOffset.seconds
+        val delayOffset = Random.nextLong(-TASK_JITTER.inWholeSeconds, TASK_JITTER.inWholeSeconds)
+        val fullDelay = TASK_TICK + delayOffset.seconds
 
         delay(fullDelay)
 
-        LevelsManager.clearOldDeletedLevels(applicationData)
-        UsersManager.checkIllegalStats(applicationData)
+        CronManager.tick(applicationData)
     }
 }
 

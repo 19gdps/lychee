@@ -1,18 +1,24 @@
 package dev.xyze.lychee.api.routes
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiUnauthorizedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.ShortStatTypes
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.ActionsManager
+import dev.xyze.lychee.managers.CronManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respond
+import io.ktor.server.routing.application
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.launch
 import org.jooq.lychee.enums.ActionTypes
 import kotlin.time.measureTimedValue
 
@@ -47,14 +53,27 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
 
                 call.respond(SuccessResponse(actions))
             }
-            get("/v2/tasks") {
+            get("/v2/cron") {
                 val account = call.principal<GJAccountPrincipal>()!!
 
                 if (account.permissions < 2) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(ActionsManager.getTasks(applicationData)))
+                call.respond(SuccessResponse(CronManager.getTasks(applicationData)))
+            }
+        }
+
+        authenticate("cron") {
+            post("/v2/cron/{name}") {
+                val taskName = call.parameters["name"]
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                application.launch {
+                    CronManager.performTask(taskName, applicationData)
+                }
+
+                call.respond(HttpStatusCode.Accepted)
             }
         }
 

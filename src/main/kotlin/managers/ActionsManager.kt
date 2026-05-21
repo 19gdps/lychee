@@ -5,7 +5,6 @@ import dev.xyze.lychee.api.models.AccountStats
 import dev.xyze.lychee.api.models.ApiAction
 import dev.xyze.lychee.api.models.ApiActionTopRow
 import dev.xyze.lychee.api.models.ApiStats
-import dev.xyze.lychee.api.models.ApiTask
 import dev.xyze.lychee.api.models.CommentStats
 import dev.xyze.lychee.api.models.LeaderboardStats
 import dev.xyze.lychee.api.models.LevelRow
@@ -48,7 +47,6 @@ import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Songs
-import org.jooq.lychee.tables.Tasks
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.math.BigDecimal
@@ -440,29 +438,6 @@ object ActionsManager {
                     permissions = it.value3()!!,
                     allActions = it.value5(),
                     rateActions = it.value4()
-                )
-            }
-    }
-
-    suspend fun updateTaskTime(name: String, application: ApplicationData) {
-        val now = OffsetDateTime.now()
-        application.dsl.insertInto(Tasks.TASKS,
-            Tasks.TASKS.NAME, Tasks.TASKS.LAST_EXECUTED)
-            .values(name, now)
-            .onConflict()
-            .doUpdate()
-            .set(Tasks.TASKS.LAST_EXECUTED, now)
-            .awaitSingle()
-    }
-
-    fun getTasks(application: ApplicationData): List<ApiTask> {
-        return application.dsl.selectFrom(Tasks.TASKS)
-            .orderBy(Tasks.TASKS.NAME.desc())
-            .map {
-                ApiTask(
-                    name = it.name,
-                    lastExecuted = it.lastExecuted?.toInstant()?.toKotlinInstant(),
-                    nextExecution = it.nextExecution?.toInstant()?.toKotlinInstant(),
                 )
             }
     }

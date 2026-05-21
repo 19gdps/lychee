@@ -756,8 +756,6 @@ object UsersManager {
                 .awaitSingle()
         }
 
-        ActionsManager.updateTaskTime("auto_ban", application)
-
         return toBan
     }
 

@@ -19,13 +19,11 @@ import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
-import io.ktor.server.routing.application
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
@@ -191,15 +189,6 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 )
 
                 call.respond(HttpStatusCode.NoContent)
-            }
-        }
-        authenticate("cron") {
-            post("/v2/cron/auto-ban") {
-                application.launch {
-                    UsersManager.checkIllegalStats(database)
-                }
-
-                call.respond(HttpStatusCode.Accepted)
             }
         }
     }

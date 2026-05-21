@@ -855,8 +855,6 @@ object LevelsManager {
                 DSL.selectOne().from(LevelData.LEVEL_DATA)
                 .where(LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)))
                 .awaitSingle()
-
-        ActionsManager.updateTaskTime("clear_old_levels", application)
     }
 
     data class LevelRating(
