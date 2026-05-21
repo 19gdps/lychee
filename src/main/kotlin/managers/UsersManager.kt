@@ -351,16 +351,18 @@ object UsersManager {
 
     suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
+            .`as`("STARS_GAIN")
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
             .`as`("DEMONS_GAIN")
         val coinsSumField = sum(UserStatGains.USER_STAT_GAINS.COINS)
             .`as`("COINS_GAIN")
 
+        // the named fields aren't accessible by this point
         val orderField = when (sort) {
-            TopStatType.STARS -> sumField
-            TopStatType.DEMONS -> demonsSumField
-            TopStatType.SECRET_COINS -> coinsSumField
-            else -> sumField
+            TopStatType.STARS -> sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
+            TopStatType.DEMONS -> sum(UserStatGains.USER_STAT_GAINS.DEMONS)
+            TopStatType.SECRET_COINS -> sum(UserStatGains.USER_STAT_GAINS.COINS)
+            else -> sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
         }
 
         val rankField = rowNumber()
