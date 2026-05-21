@@ -42,6 +42,7 @@ import org.jooq.postgres.extensions.types.Inet
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.net.InetAddress
+import java.security.MessageDigest
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.io.encoding.Base64
@@ -69,7 +70,7 @@ object LevelsManager {
         val replayString: String, val capacityString: String?, val uploadIp: InetAddress,
     )
 
-    suspend fun createLevelData(dsl: DSLContext, info: UploadLevelData, levelId: Int, dataFilename: String): UUID? {
+    suspend fun createLevelData(dsl: DSLContext, info: UploadLevelData, levelId: Int, dataFilename: String, levelHash: String): UUID? {
         dsl.update(LevelData.LEVEL_DATA)
             .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, DSL.currentOffsetDateTime())
             .where(
@@ -100,6 +101,7 @@ object LevelsManager {
         accountId: Int?,
         authorId: Int,
         dataFilename: String,
+        levelHash: String,
         reupload: Boolean = false,
         application: ApplicationData
     ): Int = application.dsl.transactionCoroutine { trx ->
@@ -121,7 +123,7 @@ object LevelsManager {
             val levelId = possibleLevel.value1()!!
             val oldDataId = possibleLevel.value2()!!
 
-            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename)!!
+            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename, levelHash)!!
 
             ActionsManager.insertLevelUpdate(
                 trx.dsl(),
@@ -136,12 +138,13 @@ object LevelsManager {
         } else {
             val levelId = trx.dsl().insertInto(
                 Levels.LEVELS,
-                Levels.LEVELS.AUTHOR_ID
-            ).values(authorId)
+                Levels.LEVELS.AUTHOR_ID,
+                Levels.LEVELS.REUPLOAD
+            ).values(authorId, reupload)
                 .returning(Levels.LEVELS.LEVEL_ID)
                 .awaitSingle().levelId!!
 
-            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename)!!
+            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename, levelHash)!!
 
             ActionsManager.insertLevelUpload(
                 trx.dsl(),
@@ -1076,6 +1079,10 @@ object LevelsManager {
             return -2
         }
 
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(gjLevel.levelData.toByteArray())
+            .toHexString()
+
         val levelPath = storeLevelData(gjLevel.levelData, application)
 
         return uploadLevel(
@@ -1100,6 +1107,7 @@ object LevelsManager {
             authorId = system.userId,
             dataFilename = levelPath,
             application = application,
+            levelHash = hash,
             reupload = true,
         )
     }

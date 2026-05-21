@@ -26,6 +26,7 @@ import org.jooq.lychee.tables.Songs
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
+import java.time.OffsetDateTime
 import kotlin.time.toKotlinInstant
 
 object LevelActionsManager {
@@ -66,9 +67,25 @@ object LevelActionsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, application: ApplicationData) {
+    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, registered: Boolean, application: ApplicationData) {
         if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE, application)) {
             return
+        }
+
+        if (!registered) {
+            val timeCheck = OffsetDateTime.now().minusHours(1)
+            val timeCount = application.dsl.selectCount()
+                .from(LevelActions.LEVEL_ACTIONS)
+                .leftJoin(Accounts.ACCOUNTS)
+                    .on(LevelActions.LEVEL_ACTIONS.USER_ID.eq(Accounts.ACCOUNTS.USER_ID))
+                .where(LevelActions.LEVEL_ACTIONS.TIMESTAMP.ge(timeCheck))
+                .and(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.LIKE))
+                .and(Accounts.ACCOUNTS.USER_ID.isNull)
+                .awaitSingle().value1()
+
+            if (timeCount > 5) {
+                return
+            }
         }
 
         val inet = Inet.inet(ip)

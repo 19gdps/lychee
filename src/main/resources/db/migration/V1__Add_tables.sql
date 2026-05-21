@@ -137,6 +137,7 @@ CREATE TABLE levels (
     disable_points BOOLEAN NOT NULL DEFAULT FALSE,
     soft_deleted TIMESTAMP WITH TIME ZONE,
 
+    reupload BOOLEAN NOT NULL DEFAULT FALSE,
     last_sent TIMESTAMP WITH TIME ZONE,
     last_reported TIMESTAMP WITH TIME ZONE,
 
@@ -152,6 +153,7 @@ CREATE TABLE level_data (
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     data_filename TEXT NOT NULL,
+    data_hash TEXT,
     version INTEGER NOT NULL DEFAULT 1,
     replay TEXT,
     password INTEGER NOT NULL DEFAULT 0,
@@ -190,7 +192,7 @@ CREATE TABLE level_actions (
     level_action_id uuid DEFAULT uuidv7() PRIMARY KEY NOT NULL,
     level_id INTEGER NOT NULL REFERENCES levels(level_id) ON DELETE CASCADE,
     ip INET,
-    user_id INTEGER REFERENCES users(user_id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
     type level_action_types NOT NULL,
     value INTEGER,
 

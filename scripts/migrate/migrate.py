@@ -692,7 +692,7 @@ def map_level(level, system_acc):
         level["starStars"], upload_date,
         rate_date, level_rating, level["userID"],
         level["unlisted"], level["giveNoCP"],
-        given_points
+        given_points, bool(level["originalReup"])
     ))
 
     level_data.append((
@@ -701,7 +701,7 @@ def map_level(level, system_acc):
         level["audioTrack"], level["auto"], level["password"],
         level["original"], level["twoPlayer"], level["songID"],
         level["objects"], level["extraString"], level_filename,
-        level["levelInfo"], update_date
+        level["levelInfo"], update_date, level["levelStringHash"]
     ))
 
     actions.append((None, level["userID"], 'level_upload', level["levelID"], None, update_date))
@@ -722,7 +722,7 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 stars, upload_date,
                 rate_date, rating, author_id,
                 unlisted, disable_points,
-                given_points
+                given_points, reupload
             ) FROM STDIN""") as copy:
                 for row in levels:
                     if row[0] > max_id:
@@ -736,7 +736,7 @@ def copy_level_data(pconn: psycopg.Connection, levels, actions, level_data):
                 audio_track, auto, password,
                 original, two_player, song_id,
                 object_count, capacity_string, data_filename,
-                replay, created_at
+                replay, created_at, data_hash
             ) FROM STDIN""") as copy:
                 for row in level_data:
                     copy.write_row(row)
@@ -866,48 +866,48 @@ def map_action_like(like):
     if like["type"] == 2:
         value = bool(like["isLike"])
 
-        return (like["itemID"], like["unencodedIp"], like["uploadDate"], value)
+        return (like["itemID"], like["userID"], like["unencodedIp"], like["uploadDate"], value)
     else:
         if like["isLike"]:
             value = 1
         else:
             value = -1
 
-        return (like["itemID"], like["unencodedIp"], like["uploadDate"], value, 'like')
+        return (like["itemID"], like["userID"], like["unencodedIp"], like["uploadDate"], value, 'like')
 
 def map_action_download(download):
-    return (download["levelID"], download["unencodedIp"], download["uploadDate"], None, 'download')
+    return (download["levelID"], None, download["unencodedIp"], download["uploadDate"], None, 'download')
 
 def map_action_report(report):
     timestamp = datetime.datetime.now(datetime.timezone.utc)
-    return (report["levelID"], report["unencodedIp"], timestamp, None, 'report')
+    return (report["levelID"], None, report["unencodedIp"], timestamp, None, 'report')
 
 def map_level_action(action):
     timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
     net = action["value2"].split(",")[0] # someone had an ip that was incompatible with psql inet
 
     if action["type"] == 4:
-        return (int(action["value"]), net, timestamp, False) # we don't know
+        return (int(action["value"]), None, net, timestamp, False) # we don't know
     else:
         action_type = 'like'
         value = 0
         if action["type"] == 7:
             action_type = "download"
             value = 1
-        return (int(action["value"]), net, timestamp, value, action_type)
+        return (int(action["value"]), None, net, timestamp, value, action_type)
 
 def copy_action_data(pconn: psycopg.Connection, level_actions, comment_actions):
     with pconn.transaction():
         with pconn.cursor() as curr:
             with curr.copy("""COPY level_actions (
-                level_id, ip, timestamp,
+                level_id, user_id, ip, timestamp,
                 value, type
             ) FROM STDIN""") as copy:
                 for row in level_actions:
                     copy.write_row(row)
 
             with curr.copy("""COPY comment_actions (
-                comment_id, ip,
+                comment_id, user_id, ip,
                 timestamp, is_like
             ) FROM STDIN""") as copy:
                 for row in comment_actions:
@@ -1039,14 +1039,22 @@ def translate_sends(pconn: psycopg.Connection, mconn: mysql.connector.MySQLConne
         mysql_cursor.execute("SELECT levelID FROM levels")
         levels_list = {row["levelID"] for row in mysql_cursor}
 
-        mysql_cursor.execute("SELECT * FROM suggest")
+        sent_levels = {}
+
+        mysql_cursor.execute("SELECT * FROM suggest ORDER BY timestamp ASC")
         for suggest in mysql_cursor:
             if not suggest["suggestLevelId"] in levels_list:
                 skipped_sends += 1
                 continue
 
+            sent_levels[suggest["suggestLevelId"]] = datetime.datetime.fromtimestamp(suggest["timestamp"], datetime.timezone.utc)
+
             sends.append(map_suggest(suggest))
             translated_sends += 1
+
+    with pconn.transaction():
+        with pconn.cursor() as curr:
+            curr.executemany("UPDATE levels SET last_sent=%s WHERE level_id=%s", [(v, k) for k, v in sent_levels.items()])
 
     print(f"copying {translated_sends} sends (skipped {skipped_sends} orphaned sends)")
     copy_suggest_data(pconn, sends)

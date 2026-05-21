@@ -31,6 +31,7 @@ import kotlin.math.min
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
+import java.security.MessageDigest
 
 suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): Int {
     // udid=%s&accountID=%i&userName=%s&levelID=%i&levelName=%s&levelDesc=%s
@@ -104,9 +105,13 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         throw InvalidGJRequestException()
     }
 
+    val levelHash = MessageDigest.getInstance("SHA-256")
+        .digest(levelString.toByteArray())
+        .toHexString()
+
     val levelPath = LevelsManager.storeLevelData(levelString, applicationData)
 
-    return LevelsManager.uploadLevel(info, account, user, levelPath, false, applicationData)
+    return LevelsManager.uploadLevel(info, account, user, levelPath, levelHash, false, applicationData)
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -340,7 +345,7 @@ suspend fun likeItem(call: RoutingCall, applicationData: ApplicationData) {
     val type = assertGJNonNull(formParameters["type"]?.toIntOrNull())
 
     when (type) {
-        1 -> LevelActionsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, applicationData)
+        1 -> LevelActionsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, userInfo?.accountId != null, applicationData)
         2 -> CommentsManager.likeComment(itemId, liked, clientIp, userInfo?.userId, applicationData)
         else -> throw InvalidGJRequestException()
     }
