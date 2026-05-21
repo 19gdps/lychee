@@ -4,6 +4,8 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 @Serializable
 data class ApiUser(
@@ -52,6 +54,8 @@ data class ApiUser(
 
 @Serializable
 data class ApiStatGain(
+    @OptIn(ExperimentalUuidApi::class)
+    val id: Uuid,
     val stars: Int,
     val demons: Int,
     val coins: Int,

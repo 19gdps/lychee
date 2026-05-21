@@ -29,6 +29,8 @@ import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.PointShares
 import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.toKotlinUuid
 
 const val MAX_STATS_TOLERANCE = 1.1
 
@@ -679,8 +681,10 @@ object UsersManager {
         return Paginated(data, count)
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     fun getUserGains(userId: Int, application: ApplicationData): List<ApiStatGain> {
         return application.dsl.select(
+            UserStatGains.USER_STAT_GAINS.STAT_GAIN_ID,
             UserStatGains.USER_STAT_GAINS.STARS, UserStatGains.USER_STAT_GAINS.DEMONS,
             UserStatGains.USER_STAT_GAINS.COINS, UserStatGains.USER_STAT_GAINS.STARS_MAX,
             UserStatGains.USER_STAT_GAINS.TIMESTAMP
@@ -689,6 +693,7 @@ object UsersManager {
             .orderBy(UserStatGains.USER_STAT_GAINS.TIMESTAMP.desc())
             .map {
                 ApiStatGain(
+                    id = it.get(UserStatGains.USER_STAT_GAINS.STAT_GAIN_ID)!!.toKotlinUuid(),
                     stars = it.get(UserStatGains.USER_STAT_GAINS.STARS)!!,
                     demons = it.get(UserStatGains.USER_STAT_GAINS.DEMONS)!!,
                     coins = it.get(UserStatGains.USER_STAT_GAINS.COINS)!!,

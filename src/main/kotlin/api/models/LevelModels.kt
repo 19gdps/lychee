@@ -78,8 +78,10 @@ data class ApiMapPack(
 
 @Serializable
 data class ApiSend(
+    @OptIn(ExperimentalUuidApi::class)
+    val id: Uuid,
     val time: Instant,
-    val byAccount: Int,
+    val byUserId: Int,
     val byUsername: String,
     val level: Int,
     val difficulty: Int,

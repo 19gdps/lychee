@@ -28,6 +28,8 @@ import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import kotlin.time.toKotlinInstant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.toKotlinUuid
 
 object LevelActionsManager {
     private suspend fun hasActionForType(
@@ -407,8 +409,10 @@ object LevelActionsManager {
         )
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     suspend fun getSends(page: Int, count: Int, application: ApplicationData): Paginated<ApiSend> {
         val data = application.dsl.select(
+            LevelSends.LEVEL_SENDS.SEND_ID,
             LevelSends.LEVEL_SENDS.TIMESTAMP,
             LevelSends.LEVEL_SENDS.ACCOUNT_ID,
             LevelSends.LEVEL_SENDS.LEVEL_ID,
@@ -418,18 +422,22 @@ object LevelActionsManager {
             LevelSends.LEVEL_SENDS.STARS,
             LevelSends.LEVEL_SENDS.RATING,
             LevelSends.LEVEL_SENDS.REASON,
-            Accounts.ACCOUNTS.NAME
+            Users.USERS.USER_ID,
+            Users.USERS.NAME,
         ).from(LevelSends.LEVEL_SENDS)
             .join(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(LevelSends.LEVEL_SENDS.ACCOUNT_ID))
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .orderBy(LevelSends.LEVEL_SENDS.TIMESTAMP.desc())
             .limit(count)
             .offset(page * count)
             .map {
                 ApiSend(
+                    id = it.get(LevelSends.LEVEL_SENDS.SEND_ID)!!.toKotlinUuid(),
                     time = it.get(LevelSends.LEVEL_SENDS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
-                    byAccount = it.get(LevelSends.LEVEL_SENDS.ACCOUNT_ID)!!,
-                    byUsername = it.get(Accounts.ACCOUNTS.NAME)!!,
+                    byUserId = it.get(Users.USERS.USER_ID)!!,
+                    byUsername = it.get(Users.USERS.NAME)!!,
                     level = it.get(LevelSends.LEVEL_SENDS.LEVEL_ID)!!,
                     difficulty = it.get(LevelSends.LEVEL_SENDS.DIFFICULTY)!!,
                     demon = it.get(LevelSends.LEVEL_SENDS.DEMON)!!,
