@@ -522,12 +522,19 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val params = call.receive<PromoteAccountBody>()
 
-                if (targetDetails.permissionLevel >= account.permissions) {
-                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                if (targetAccountId == account.accountId) {
+                    return@post call.respond(FailureResponse(ApiActivationRequiredError()))
                 }
 
-                if (params.permissionLevel >= account.permissions && account.permissions <= 2) {
-                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                // owners can do what they want
+                if (account.permissions <= 2) {
+                    if (targetDetails.permissionLevel >= account.permissions) {
+                        return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                    }
+
+                    if (params.permissionLevel >= account.permissions) {
+                        return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                    }
                 }
 
                 AccountsManager.promoteAccount(targetAccountId, params.permissionLevel, applicationData)
