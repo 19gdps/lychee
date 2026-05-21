@@ -25,6 +25,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -54,6 +55,8 @@ import java.net.InetAddress
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.time.toKotlinInstant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.toKotlinUuid
 
 object ActionsManager {
     private val client = HttpClient(CIO)
@@ -135,6 +138,7 @@ object ActionsManager {
         val stars: Int? = null,
         val difficulty: String? = null,
         val rating: Int? = null,
+        @SerialName("disable_host_points")
         val disableHostPoints: Boolean? = null,
     )
 
@@ -175,6 +179,7 @@ object ActionsManager {
         val author: Int? = null,
         val name: String? = null,
         val password: Int? = null,
+        @SerialName("song_id")
         val songId: Int? = null,
         val description: String? = null,
     )
@@ -290,7 +295,9 @@ object ActionsManager {
         val stars: Int? = null,
         val coins: Int? = null,
         val difficulty: Int? = null,
+        @SerialName("text_color")
         val textColor: Int? = null,
+        @SerialName("bar_color")
         val barColor: Int? = null,
     )
 
@@ -317,6 +324,7 @@ object ActionsManager {
     data class AccountEditData(
         val username: String? = null,
         val password: Boolean = false,
+        @SerialName("permission_level")
         val permissionLevel: Int? = null,
     )
 
@@ -341,7 +349,7 @@ object ActionsManager {
             put("level_id", baseLevel)
         }
 
-        this.insertActionGeneric(application.dsl, user, ActionTypes.SONG_REUPLOAD,
+        this.insertActionGeneric(application.dsl, user, ActionTypes.LEVEL_REUPLOAD,
             uploadedLevel, data
         )
     }
@@ -367,6 +375,7 @@ object ActionsManager {
 
         if (!count) {
             query.addSelect(
+                Actions.ACTIONS.ACTION_ID, Actions.ACTIONS.ON_ID,
                 Actions.ACTIONS.TYPE, Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER,
                 Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2, Actions.ACTIONS.TIMESTAMP
             )
@@ -387,6 +396,7 @@ object ActionsManager {
         return query
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     suspend fun listActions(count: Int, page: Int, types: List<ActionTypes>? = null, application: ApplicationData): Paginated<ApiAction> {
         val totalCount = buildSearchQuery(count, page, types, true, application)
             .awaitSingle().get(0, Int::class.java)
@@ -405,6 +415,8 @@ object ActionsManager {
             }
 
             ApiAction(
+                id = record.get(Actions.ACTIONS.ACTION_ID)!!.toKotlinUuid(),
+                onId = record.get(Actions.ACTIONS.ON_ID),
                 type = record.get(Actions.ACTIONS.TYPE)!!.literal,
                 accountId = record.get(Actions.ACTIONS.BY_ACCOUNT),
                 userId = record.get(Actions.ACTIONS.BY_USER),

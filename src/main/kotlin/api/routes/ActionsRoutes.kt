@@ -20,6 +20,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import org.jooq.lychee.enums.ActionTypes
+import kotlin.math.max
 import kotlin.time.measureTimedValue
 
 
@@ -47,7 +48,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     ActionTypes.entries.find { it.literal.equals(t, true) }
                 }
                 val count = (call.queryParameters["count"]?.toIntOrNull() ?: 100).coerceIn(1, 250)
-                val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
+                val page = max(call.queryParameters["page"]?.toIntOrNull() ?: 0, 0)
 
                 val actions = ActionsManager.listActions(count, page, types, applicationData)
 

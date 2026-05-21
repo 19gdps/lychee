@@ -707,7 +707,7 @@ def map_level(level, system_acc):
     actions.append((None, level["userID"], 'level_upload', level["levelID"], None, update_date))
 
     if level["originalReup"]:
-        actions.append((system_acc, None, 'level_reupload', level["levelID"], level["originalReup"], upload_date))
+        actions.append((system_acc, None, 'level_reupload', level["levelID"], Jsonb({"level_id": level["originalReup"]}), upload_date))
 
     return levels, actions, level_data
 
@@ -1229,6 +1229,7 @@ def map_mod_action(action):
             action_type = "level_rate"
         case 6:
             on_id = action["value3"]
+            value_dict = {"reason": None}
             action_type = "level_delete"
         case 7:
             on_id = action["value3"]
@@ -1256,7 +1257,7 @@ def map_mod_action(action):
                 }
         case 12:
             on_id = action["value3"]
-            value_dict = action["value"] == "1"
+            value_dict = {"unlisted": action["value"] == "1"}
             action_type = "level_publicity"
         case 13:
             on_id = action["value3"]
@@ -1264,8 +1265,8 @@ def map_mod_action(action):
             action_type = "level_edit"
         case 14:
             on_id = action["value3"]
-            value_dict = {"give_points": action["value"] == "1"}
-            action_type = "level_edit"
+            value_dict = {"disable_host_points": action["value"] != "1"}
+            action_type = "level_rate"
         case 16:
             on_id = action["value3"]
             value_dict = {"song_id": int(action["value"])}

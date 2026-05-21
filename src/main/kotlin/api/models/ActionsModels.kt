@@ -3,6 +3,8 @@ package dev.xyze.lychee.api.models
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Instant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 @Serializable
 data class LevelRow(val total: Int, val unrated: Int, val rated: Int, val featured: Int, val epic: Int)
@@ -66,6 +68,9 @@ data class ApiStats(
 
 @Serializable
 data class ApiAction(
+    @OptIn(ExperimentalUuidApi::class)
+    val id: Uuid,
+    val onId: Int? = null,
     val type: String,
     val accountId: Int?,
     val userId: Int?,
