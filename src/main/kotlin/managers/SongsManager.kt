@@ -152,6 +152,7 @@ object SongsManager {
         val originalDetails = application.dsl.select(
             Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME, Songs.SONGS.DOWNLOAD
         )
+            .from(Songs.SONGS)
             .where(Songs.SONGS.SONG_ID.eq(songId))
             .awaitSingle()
 
@@ -163,6 +164,7 @@ object SongsManager {
             .set(Songs.SONGS.TITLE, name ?: originalTitle)
             .set(Songs.SONGS.ARTIST_NAME, author ?: originalAuthor)
             .set(Songs.SONGS.DOWNLOAD, download ?: originalDownload)
+            .where(Songs.SONGS.SONG_ID.eq(songId))
             .awaitSingle()
 
         return Triple(originalTitle, originalAuthor, originalDownload)
