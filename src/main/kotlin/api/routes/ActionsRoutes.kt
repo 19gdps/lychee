@@ -50,7 +50,20 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                 val count = (call.queryParameters["count"]?.toIntOrNull() ?: 100).coerceIn(1, 250)
                 val page = max(call.queryParameters["page"]?.toIntOrNull() ?: 0, 0)
 
-                val actions = ActionsManager.listActions(count, page, types, applicationData)
+                val byAccount = call.queryParameters["by_account"]?.toIntOrNull()
+                val byUser = call.queryParameters["by_user"]?.toIntOrNull()
+                val onId = call.queryParameters["on_id"]?.toIntOrNull()
+
+                val params = ActionsManager.ActionsSearchParams(
+                    limit = count,
+                    page = page,
+                    types = types,
+                    byAccount = byAccount,
+                    byUser = byUser,
+                    onId = onId,
+                )
+
+                val actions = ActionsManager.listActions(params, applicationData)
 
                 call.respond(SuccessResponse(actions))
             }

@@ -1175,7 +1175,7 @@ def map_delete_action(action):
     type => 'level_delete'
     """
     timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
-    return (None, action["value2"], timestamp, 'level_delete', action["value"], None, None)
+    return (None, action["value2"], timestamp, 'level_delete', action["value"], Jsonb({"reason": None}), None)
 
 def map_mod_action(action):
     """
@@ -1278,7 +1278,11 @@ def map_mod_action(action):
             raise Exception(f"unknown action {action}")
 
     timestamp = datetime.datetime.fromtimestamp(action["timestamp"], datetime.timezone.utc)
-    return (action["account"], None, timestamp, action_type, on_id, Jsonb(value_dict), None)
+    json_value = None
+    if value_dict:
+        json_value = Jsonb(value_dict)
+
+    return (action["account"], None, timestamp, action_type, on_id, json_value, None)
 
 def copy_mod_action(pconn: psycopg.Connection, actions):
     with pconn.transaction():

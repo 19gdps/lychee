@@ -369,7 +369,17 @@ object ActionsManager {
             .value1()
     }
 
-    private fun buildSearchQuery(limit: Int, page: Int, types: List<ActionTypes>? = null, count: Boolean, application: ApplicationData): SelectQuery<Record> {
+    data class ActionsSearchParams(
+        val limit: Int,
+        val page: Int,
+        val types: List<ActionTypes>? = null,
+
+        val onId: Int? = null,
+        val byUser: Int? = null,
+        val byAccount: Int? = null,
+    )
+
+    private fun buildSearchQuery(params: ActionsSearchParams, count: Boolean, application: ApplicationData): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Actions.ACTIONS)
 
@@ -383,13 +393,26 @@ object ActionsManager {
             query.addSelect(count())
         }
 
-        if (!types.isNullOrEmpty()) {
-            query.addConditions(Actions.ACTIONS.TYPE.`in`(types))
+        if (!params.types.isNullOrEmpty()) {
+            query.addConditions(Actions.ACTIONS.TYPE.`in`(params.types))
+        }
+
+        if (params.onId != null) {
+            query.addConditions(Actions.ACTIONS.ON_ID.eq(params.onId))
+        }
+
+        if (params.byUser != null && params.byAccount != null) {
+            query.addConditions(Actions.ACTIONS.BY_USER.eq(params.byUser)
+                .or(Actions.ACTIONS.BY_ACCOUNT.eq(params.byAccount)))
+        } else if (params.byUser != null) {
+            query.addConditions(Actions.ACTIONS.BY_USER.eq(params.byUser))
+        } else if (params.byAccount != null) {
+            query.addConditions(Actions.ACTIONS.BY_ACCOUNT.eq(params.byAccount))
         }
 
         if (!count) {
-            query.addLimit(limit)
-            query.addOffset(limit * page)
+            query.addLimit(params.limit)
+            query.addOffset(params.limit * params.page)
             query.addOrderBy(Actions.ACTIONS.TIMESTAMP.desc())
         }
 
@@ -397,15 +420,15 @@ object ActionsManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun listActions(count: Int, page: Int, types: List<ActionTypes>? = null, application: ApplicationData): Paginated<ApiAction> {
-        val totalCount = buildSearchQuery(count, page, types, true, application)
+    suspend fun listActions(params: ActionsSearchParams, application: ApplicationData): Paginated<ApiAction> {
+        val totalCount = buildSearchQuery(params, true, application)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
             return Paginated(emptyList(), 0)
         }
 
-        val actions = buildSearchQuery(count, page, types, false, application).map { record ->
+        val actions = buildSearchQuery(params, false, application).map { record ->
             val value1 = record.get(Actions.ACTIONS.VALUE1)?.let {
                 Json.parseToJsonElement(it.toString())
             }
