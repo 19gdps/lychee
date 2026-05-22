@@ -18,6 +18,7 @@ import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.buildJsonObject
@@ -127,6 +128,12 @@ fun Application.module() {
                     put("android", applicationData.updateConfig?.androidDownload)
                 }
             }))
+        }
+        get("/tools/{path...}") {
+            val path = call.parameters.getAll("path")
+                ?.joinToString("/") ?: ""
+
+            call.respondRedirect("${applicationData.generalConfig.toolsPageUrl}/legacy-redirect/$path", true)
         }
     }
 
