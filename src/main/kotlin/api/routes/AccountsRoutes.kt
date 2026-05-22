@@ -467,26 +467,6 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 */
                 call.respond(HttpStatusCode.NoContent)
             }
-
-            get("/v2/accounts/{id}") {
-                val accountId = if (call.parameters["id"] == "me") {
-                    call.principal<GJAccountPrincipal>()?.accountId
-                        ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
-                } else {
-                    call.parameters["id"]?.toIntOrNull()
-                        ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
-                }
-
-                val details = AccountsManager.getAccountDetails(accountId, applicationData)!!
-
-                if (details.userId != null) {
-                    val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
-                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData, details.permissionLevel)))
-                } else {
-                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null, details.permissionLevel)))
-                }
-            }
-
             post("/v2/accounts/{id}/verify") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -576,6 +556,26 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 )
 
                 call.respond(HttpStatusCode.NoContent)
+            }
+        }
+        authenticate("api", optional = true) {
+            get("/v2/accounts/{id}") {
+                val accountId = if (call.parameters["id"] == "me") {
+                    call.principal<GJAccountPrincipal>()?.accountId
+                        ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                } else {
+                    call.parameters["id"]?.toIntOrNull()
+                        ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+                }
+
+                val details = AccountsManager.getAccountDetails(accountId, applicationData)!!
+
+                if (details.userId != null) {
+                    val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData, details.permissionLevel)))
+                } else {
+                    call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null, details.permissionLevel)))
+                }
             }
         }
     }
