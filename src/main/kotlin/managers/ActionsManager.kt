@@ -32,6 +32,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.Record
@@ -377,6 +378,9 @@ object ActionsManager {
         val onId: Int? = null,
         val byUser: Int? = null,
         val byAccount: Int? = null,
+        val byIp: InetAddress? = null,
+
+        val allowIp: Boolean? = false
     )
 
     private fun buildSearchQuery(params: ActionsSearchParams, count: Boolean, application: ApplicationData): SelectQuery<Record> {
@@ -389,6 +393,10 @@ object ActionsManager {
                 Actions.ACTIONS.TYPE, Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER,
                 Actions.ACTIONS.VALUE1, Actions.ACTIONS.VALUE2, Actions.ACTIONS.TIMESTAMP
             )
+
+            if (params.allowIp == true) {
+                query.addSelect(Actions.ACTIONS.IP)
+            }
         } else {
             query.addSelect(count())
         }
@@ -401,13 +409,22 @@ object ActionsManager {
             query.addConditions(Actions.ACTIONS.ON_ID.eq(params.onId))
         }
 
-        if (params.byUser != null && params.byAccount != null) {
-            query.addConditions(Actions.ACTIONS.BY_USER.eq(params.byUser)
-                .or(Actions.ACTIONS.BY_ACCOUNT.eq(params.byAccount)))
-        } else if (params.byUser != null) {
-            query.addConditions(Actions.ACTIONS.BY_USER.eq(params.byUser))
-        } else if (params.byAccount != null) {
-            query.addConditions(Actions.ACTIONS.BY_ACCOUNT.eq(params.byAccount))
+        var byFilter: Condition = falseCondition()
+        if (params.byUser != null) {
+            byFilter = byFilter.or(Actions.ACTIONS.BY_USER.eq(params.byUser))
+        }
+
+        if (params.byAccount != null) {
+            byFilter = byFilter.or(Actions.ACTIONS.BY_ACCOUNT.eq(params.byAccount))
+        }
+
+        if (params.byIp != null) {
+            val inet = Inet.inet(params.byIp)
+            byFilter = byFilter.or(Actions.ACTIONS.IP.eq(inet))
+        }
+
+        if (params.byUser != null || params.byAccount != null || params.byIp != null) {
+            query.addConditions(byFilter)
         }
 
         if (!count) {
@@ -439,6 +456,9 @@ object ActionsManager {
 
             ApiAction(
                 id = record.get(Actions.ACTIONS.ACTION_ID)!!.toKotlinUuid(),
+                ip = if (params.allowIp == true)
+                    record.get(Actions.ACTIONS.IP)?.address()?.hostAddress
+                else null,
                 onId = record.get(Actions.ACTIONS.ON_ID),
                 type = record.get(Actions.ACTIONS.TYPE)!!.literal,
                 accountId = record.get(Actions.ACTIONS.BY_ACCOUNT),

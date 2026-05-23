@@ -75,6 +75,7 @@ data class ApiAction(
     val accountId: Int?,
     val userId: Int?,
     val timestamp: Instant,
+    val ip: String? = null,
     val value1: JsonElement? = null,
     val value2: JsonElement? = null,
 )

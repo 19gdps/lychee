@@ -20,6 +20,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import org.jooq.lychee.enums.ActionTypes
+import java.net.InetAddress
+import java.net.UnknownHostException
 import kotlin.math.max
 import kotlin.time.measureTimedValue
 
@@ -30,7 +32,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
             get("/v2/actions/top") {
                 val account = call.principal<GJAccountPrincipal>()!!
 
-                if (account.permissions < 2) {
+                if (account.permissions < 1) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
@@ -40,7 +42,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
             get("/v2/actions") {
                 val account = call.principal<GJAccountPrincipal>()!!
 
-                if (account.permissions < 2) {
+                if (account.permissions < 1) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
@@ -52,6 +54,15 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
 
                 val byAccount = call.queryParameters["by_account"]?.toIntOrNull()
                 val byUser = call.queryParameters["by_user"]?.toIntOrNull()
+                val byIp = if (account.permissions < 3) null
+                    else call.queryParameters["by_ip"]?.run {
+                    try {
+                        InetAddress.getByName(this)
+                    } catch (_: UnknownHostException) {
+                        null
+                    }
+                }
+
                 val onId = call.queryParameters["on_id"]?.toIntOrNull()
 
                 val params = ActionsManager.ActionsSearchParams(
@@ -61,6 +72,8 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     byAccount = byAccount,
                     byUser = byUser,
                     onId = onId,
+                    byIp = byIp,
+                    allowIp = account.permissions >= 3,
                 )
 
                 val actions = ActionsManager.listActions(params, applicationData)
