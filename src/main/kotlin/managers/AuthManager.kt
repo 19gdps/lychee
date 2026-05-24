@@ -222,15 +222,15 @@ object AuthManager {
             return null
         }
 
-        val accountId = userData.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)!!
+        val accountId = userData.get(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         if (shouldUpgrade) {
             changeAccountPassword(accountId, password, application)
         }
 
         return AccountPair(
             accountId,
-            userData.getValue(Accounts.ACCOUNTS.USER_ID),
-            userData.getValue(Accounts.ACCOUNTS.USER_ID)!!
+            userData.get(Accounts.ACCOUNTS.USER_ID),
+            userData.get(Accounts.ACCOUNTS.PERMISSION_LEVEL)!!
         )
     }
 
