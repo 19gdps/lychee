@@ -1,5 +1,7 @@
 package dev.xyze.lychee
 
+import ch.qos.logback.classic.LoggerContext
+import ch.qos.logback.classic.Level
 import dev.xyze.lychee.api.models.SuccessResponse
 import io.ktor.server.application.*
 import java.nio.file.Paths
@@ -24,6 +26,7 @@ import io.ktor.server.routing.routing
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.slf4j.LoggerFactory
 import kotlin.time.Duration.Companion.minutes
 
 fun main(args: Array<String>) {
@@ -81,6 +84,13 @@ fun registerCommands() {
 fun Application.module() {
     // we use awt for rate image gen, no need to display a window
     System.setProperty("java.awt.headless", "true")
+
+    // enable sql logging when in development (otherwise it spams logs a lot)
+    if (this.developmentMode) {
+        (LoggerFactory.getILoggerFactory() as LoggerContext)
+            .getLogger("org.jooq")
+            .level = Level.DEBUG
+    }
 
     val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
     val saveDir = Paths.get("").toAbsolutePath().resolve("data/saves")

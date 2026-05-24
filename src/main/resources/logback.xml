@@ -10,6 +10,5 @@
     <logger name="org.eclipse.jetty" level="INFO"/>
     <logger name="io.netty" level="INFO"/>
 
-    <logger name="org.jooq" level="DEBUG" />
-    <logger name="org.jooq.Constants" level="WARNING" />
+    <logger name="org.jooq.Constants" level="WARN" />
 </configuration>

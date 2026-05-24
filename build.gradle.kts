@@ -1,6 +1,7 @@
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.flywaydb.core.Flyway
 import org.jooq.meta.jaxb.MatcherTransformType
+import org.testcontainers.DockerClientFactory
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -10,7 +11,7 @@ plugins {
 }
 
 group = "dev.xyze.lychee"
-version = "0.0.1"
+version = "1.0.0-alpha.1"
 
 tasks.test {
     useJUnitPlatform()
@@ -47,7 +48,7 @@ tasks.register("tc-stop") {
         val imageName = System.getProperty("testcontainer.imageName")
 
         println("Stopping testcontainer $containerId - $imageName")
-        org.testcontainers.DockerClientFactory
+        DockerClientFactory
             .instance()
             .client()
             .killContainerCmd(containerId)
@@ -124,6 +125,13 @@ application {
 
     val isDevelopment: Boolean = project.ext.has("development")
     applicationDefaultJvmArgs = listOf("-Dio.ktor.development=$isDevelopment")
+}
+
+tasks.shadowJar {
+    mergeServiceFiles {
+        include("META-INF/services/org.flywaydb.core.extensibility.Plugin")
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
 }
 
 repositories {
