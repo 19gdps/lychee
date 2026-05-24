@@ -704,7 +704,7 @@ def map_level(level, system_acc):
         level["levelInfo"], update_date, level["levelStringHash"]
     ))
 
-    actions.append((None, level["userID"], 'level_upload', level["levelID"], None, update_date))
+    actions.append((None, level["userID"], 'level_upload', level["levelID"], None, upload_date))
 
     if level["originalReup"]:
         actions.append((system_acc, None, 'level_reupload', level["levelID"], Jsonb({"level_id": level["originalReup"]}), upload_date))
