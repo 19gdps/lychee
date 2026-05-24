@@ -13,7 +13,10 @@ fun Application.configureAuthentication(
     applicationDataInst: ApplicationData,
     cronToken: String? = null,
 ) {
-    install(XForwardedHeaders)
+    install(XForwardedHeaders) {
+        useLastProxy()
+    }
+
     install(DoubleReceive)
     install(Authentication) {
         gjauth("base") {
