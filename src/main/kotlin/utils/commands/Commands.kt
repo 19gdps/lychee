@@ -191,7 +191,7 @@ class DeleteCommand : BaseCommand() {
     ): Boolean {
         // block deleting rated levels
         val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
-        if (rating.stars >= 0) {
+        if (rating.stars > 0) {
             return false
         }
 
