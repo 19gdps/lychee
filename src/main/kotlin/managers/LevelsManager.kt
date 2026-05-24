@@ -332,32 +332,7 @@ object LevelsManager {
         var handleUnlisted = false
         if (params.query.isNotEmpty()) {
             when (params.type) {
-                SearchLevelType.SEARCH_STRING -> {
-                    val possibleId = params.query.toIntOrNull()
-                    if (possibleId != null) {
-                        query.addConditions(
-                            LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query)
-                            .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
 
-                        // show unlisted iff the id matches
-                        if (params.currentUser != null) {
-                            query.addConditions(
-                                Levels.LEVELS.UNLISTED.eq(false)
-                                .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
-                                .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-                            )
-                        } else {
-                            query.addConditions(
-                                Levels.LEVELS.UNLISTED.eq(false)
-                                .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
-                            )
-                        }
-
-                        handleUnlisted = true
-                    } else {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
-                    }
-                }
                 SearchLevelType.USER_LEVELS -> {
                     val userId = params.query.toIntOrNull() ?: 0
                     query.addConditions(Levels.LEVELS.AUTHOR_ID.equal(userId))
@@ -379,7 +354,33 @@ object LevelsManager {
                         Levels.LEVELS.LEVEL_ID.`in`(levels)
                     )
                 }
-                else -> {}
+                // potentially diverges from gd servers (allowing non search_string to search)
+                else -> {
+                    val possibleId = params.query.toIntOrNull()
+                    if (possibleId != null) {
+                        query.addConditions(
+                            LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query)
+                                .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
+
+                        // show unlisted iff the id matches
+                        if (params.currentUser != null) {
+                            query.addConditions(
+                                Levels.LEVELS.UNLISTED.eq(false)
+                                    .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
+                                    .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+                            )
+                        } else {
+                            query.addConditions(
+                                Levels.LEVELS.UNLISTED.eq(false)
+                                    .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
+                            )
+                        }
+
+                        handleUnlisted = true
+                    } else {
+                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
+                    }
+                }
             }
         }
 
