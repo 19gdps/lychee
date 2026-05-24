@@ -109,6 +109,7 @@ fun createRateWebhook(
     actionBy: RateWebhookActionBy,
     reason: String? = null,
     emotes: EmotesDefinition? = null,
+    toolsUrl: String? = null,
 ): ComponentsMessage {
     val lengthName = when (level.length) {
         LengthType.TINY -> "Tiny"
@@ -141,6 +142,8 @@ fun createRateWebhook(
 
     val reasonText = if (reason != null) "_\"${escapeMarkdown(reason)}\"_" else "_No reason provided._"
 
+    val id = if (toolsUrl == null) level.id else "[${level.id}](${toolsUrl}/levels/${level.id})"
+
     val container = ContainerComponent(
         components = listOf(
             TextDisplayComponent("## $actionEmoji Level $actionTitle$actionSuffix\n${reasonText}"),
@@ -150,7 +153,7 @@ fun createRateWebhook(
                     TextDisplayComponent(
                         content = """
                                 **__${escapeMarkdown(level.name)}__ by ${escapeMarkdown(level.author)}**
-                                **Level ID:** ${level.id}
+                                **Level ID:** $id
 
                                 ${emotes?.download ?: "⬇️"} `${formatInt(level.downloads)}`
                                 ${emotes?.like ?: "👍"} `${formatInt(level.likes)}`

@@ -760,7 +760,15 @@ object ActionsManager {
         }
 
         val payload = Json.encodeToString(
-            createRateWebhook(action, level, song, actionBy, reason, application.webhookConfig.emotes)
+            createRateWebhook(
+                action,
+                level,
+                song,
+                actionBy,
+                reason,
+                application.webhookConfig.emotes,
+                application.generalConfig.toolsPageUrl,
+            )
         )
 
         val response = client.post(url) {
