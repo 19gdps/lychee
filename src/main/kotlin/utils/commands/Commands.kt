@@ -126,7 +126,7 @@ class RateCommand : BaseCommand() {
             userInfo.levelId,
             ActionsManager.LevelRateData(
                 stars,
-                difficultyType.name,
+                difficultyType.name.lowercase(),
                 rating
             ),
             applicationData
