@@ -17,6 +17,8 @@ import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlin.collections.joinToString
+import kotlin.math.max
 import kotlin.text.toIntOrNull
 import kotlin.math.min
 
@@ -153,6 +155,28 @@ suspend fun getUserInfo(call: RoutingCall, application: ApplicationData): String
     return encodeToGJFormat(GJUser.fromApiUser(userInfo))
 }
 
+@OptIn(ExperimentalSerializationApi::class)
+suspend fun searchUsers(call: RoutingCall, application: ApplicationData): String {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val page = max(assertGJNonNull(formParameters["page"]?.toIntOrNull()), 0)
+    val total = 10
+    val query = assertGJNonNull(formParameters["str"])
+    val offset = page * total
+
+    val users = UsersManager.searchUsers(query, page, total, application)
+    val userString = users.items.joinToString("|") { user ->
+        encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+    }
+    val pageString = "${users.count}:$offset:$total"
+
+    return "$userString#$pageString"
+}
+
 fun Application.configureUsers(application: ApplicationData) {
     routing {
         authenticate("base") {
@@ -183,6 +207,9 @@ fun Application.configureUsers(application: ApplicationData) {
         }
         post("/getGJAccountComments20.php") {
             call.respondText("#0:0:10")
+        }
+        post("/getGJUsers20.php") {
+            call.respondText(searchUsers(call, application))
         }
     }
 }
