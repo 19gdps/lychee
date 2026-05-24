@@ -302,7 +302,7 @@ object LevelsManager {
         }
 
         if (params.original) {
-            query.addConditions(LevelData.LEVEL_DATA.ORIGINAL.notEqual(0))
+            query.addConditions(LevelData.LEVEL_DATA.ORIGINAL.equal(0))
         }
 
         // these are directly copied from GMDPrivateServer
