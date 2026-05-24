@@ -1,10 +1,10 @@
 ktor:
-    development: false
+    development: "$KTOR_DEVELOPMENT:false"
     application:
         modules:
             - dev.xyze.lychee.ApplicationKt.module
     deployment:
-        port: 8080
+        port: "$KTOR_PORT:8080"
 
 database:
     url: ${DB_URL}
@@ -12,7 +12,7 @@ database:
     password: ${DB_PASS}
 
 cron:
-    internal_schedule: ${?CRON_INTERNAL_SCHEDULE}
+    internal_schedule: "$CRON_INTERNAL_SCHEDULE:true"
     endpoint_token: ${?CRON_ENDPOINT_TOKEN}
 
 webhook:
@@ -35,8 +35,8 @@ email:
 general:
     # URL should not end with /
     tools_page_base: ${GENERAL_TOOLS_PAGE_BASE}
-    account_verification: ${?GENERAL_ACCOUNT_VERIFICATION}
-    unregistered_submissions: ${?GENERAL_UNREGISTERED_SUBMISSIONS}
+    account_verification: "$GENERAL_ACCOUNT_VERIFICATION:false"
+    unregistered_submissions: "$GENERAL_UNREGISTERED_SUBMISSIONS:false"
     turnstile_secret: ${?GENERAL_TURNSTILE_SECRET}
 
 update:
