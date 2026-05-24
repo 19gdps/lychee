@@ -499,7 +499,7 @@ object LevelsManager {
 
             when (params.type) {
                 SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
-                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc(), Levels.LEVELS.UPLOAD_DATE.desc())
+                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc().nullsLast(), Levels.LEVELS.UPLOAD_DATE.desc())
                 }
                 SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC -> {
                     query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc())
