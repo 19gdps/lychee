@@ -115,8 +115,6 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
         else -> UsersManager.TopStatType.STARS
     }
 
-    val isGDPS = GDPSUserAgent.parse(call.request.userAgent()) != null
-
     val users = when (type) {
         "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count, application)
         "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count, application)
@@ -125,13 +123,13 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
         else -> throw InvalidGJRequestException()
     }
 
-    return if (isGDPS) {
+    return if (gameVersion >= 20) {
         users.joinToString("|") { user ->
-            encodeToGJFormat(GJUserLegacy.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+            encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
         }
     } else {
         users.joinToString("|") { user ->
-            encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
+            encodeToGJFormat(GJUserLegacy.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
         }
     }
 }
