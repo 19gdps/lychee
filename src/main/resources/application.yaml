@@ -38,6 +38,7 @@ general:
     account_verification: "$GENERAL_ACCOUNT_VERIFICATION:false"
     unregistered_submissions: "$GENERAL_UNREGISTERED_SUBMISSIONS:false"
     turnstile_secret: ${?GENERAL_TURNSTILE_SECRET}
+    content_url: ${?GENERAL_CONTENT_URL}
 
 update:
     game_version: ${?UPDATE_GAME_VERSION}

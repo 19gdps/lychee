@@ -36,5 +36,9 @@ fun Application.configureSongs(applicationData: ApplicationData) {
         post("/getGJSongInfo.php") {
             call.respondText(getSongInfo(call, applicationData))
         }
+        post("/getCustomContentURL.php") {
+            val contentUrl = assertGJNonNull(applicationData.generalConfig.contentUrl)
+            call.respondText(contentUrl)
+        }
     }
 }
