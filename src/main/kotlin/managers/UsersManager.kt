@@ -675,7 +675,7 @@ object UsersManager {
 
         val count = application.dsl.selectCount()
             .from(Users.USERS)
-            .where(Users.USERS.NAME.startsWithIgnoreCase(query))
+            .where(Users.USERS.NAME.startsWithIgnoreCase(query).or(Users.USERS.USER_ID.eq(possibleId)))
             .awaitSingle().value1()
 
         return Paginated(data, count)
