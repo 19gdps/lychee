@@ -28,7 +28,7 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
         throw GJError(-1)
     }
 
-    val filteredUsername = WordFilter.filter(userName)
+    val filteredUsername = WordFilter.filterAndCheck(userName) ?: throw GJError(-2)
 
     val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, password, email, applicationData)
     if (detailsCheck != RegistrationResult.SUCCESS) {
@@ -78,7 +78,7 @@ suspend fun loginAccount(
     }
 
     val userName = assertGJNonNull(formParameters["userName"])
-    val udid = assertGJNonNull(formParameters["udid"])
+    val udid = formParameters["udid"]
 
     // we want to do the rest of validation first
     val hasLoginInfo = formParameters.contains("password") || formParameters.contains("gjp2")
@@ -86,7 +86,10 @@ suspend fun loginAccount(
         throw InvalidGJRequestException()
     }
 
-    val baseAccount = UsersManager.getUser(udid, userName, application)!!
+    // block the wine udid (old 1.9 bug)
+    val deviceUser = if (udid.isNullOrEmpty() || udid == "S15210001000") null
+        else UsersManager.getUser(udid, userName, application)!!
+
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
@@ -106,22 +109,36 @@ suspend fun loginAccount(
         else -> throw GJError(-11)
     }
 
-    if (baseAccount.accountId != null && accountId != baseAccount.accountId) {
+    if (userId != null && deviceUser == null) {
+        return "$accountId,$userId"
+    }
+
+    // there should never be a case in which getUser returns a linked account, as those users have their device id cleared
+    if (deviceUser?.accountId != null && accountId != deviceUser.accountId) {
+        call.application.log.warn("loginAccount: getUser returned a user with an already linked account")
         throw GJError(-10)
     }
 
-    if (userId == null) {
-        AccountsManager.updateAccountUser(accountId, baseAccount.userId, application)
-        UsersManager.clearUserDevice(baseAccount.userId, application)
-        return "$accountId,${baseAccount.userId}"
+    if (deviceUser == null) {
+        // create a new user and assign
+        val newUser = UsersManager.createUser(null, userName, application)
+        AccountsManager.updateAccountUser(accountId, newUser.userId, application)
+
+        return "$accountId,${newUser.userId}"
     }
 
-    if (baseAccount.userId != userId) {
-        UsersManager.mergeUser(baseAccount.userId, userId, application)
+    if (userId == null) {
+        AccountsManager.updateAccountUser(accountId, deviceUser.userId, application)
+        UsersManager.clearUserDevice(deviceUser.userId, application)
+        return "$accountId,${deviceUser.userId}"
+    }
+
+    if (deviceUser.userId != userId) {
+        UsersManager.mergeUser(deviceUser.userId, userId, application)
     }
 
     // update user's name to reflect account name, if they don't match
-    if (baseAccount.userName != userName) {
+    if (deviceUser.userName != userName) {
         UsersManager.updateUsername(userId, userName, application)
     }
 

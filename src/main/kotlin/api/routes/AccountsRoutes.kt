@@ -207,7 +207,8 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 return@post
             }
 
-            val filteredUsername = WordFilter.filter(params.username)
+            val filteredUsername = WordFilter.filterAndCheck(params.username)
+                ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.USERNAME_TAKEN)))
 
             val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email, applicationData)
             if (detailsCheck != RegistrationResult.SUCCESS) {

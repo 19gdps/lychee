@@ -62,7 +62,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
             if (udid.isNullOrBlank()) {
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
-                val filteredName = if (userName != null) WordFilter.filter(userName) else null
+                val filteredName = if (userName != null) WordFilter.filterAndCheck(userName) else null
                 val result = UsersManager.getUser(udid, filteredName, applicationData)
                 if (result != null && result.accountId == null) { // block registered users from unregistered auth
                     // update username if name received in post is different

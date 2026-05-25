@@ -41,6 +41,16 @@ object UsersManager {
         val userName: String,
     )
 
+    suspend fun createUser(deviceId: String?, username: String, application: ApplicationData): UserPair {
+        val userId = application.dsl
+            .insertInto(Users.USERS, Users.USERS.DEVICE_ID, Users.USERS.NAME)
+            .values(deviceId, username)
+            .returning(Users.USERS.USER_ID)
+            .awaitSingle().userId!!
+
+        return UserPair(userId, null, username)
+    }
+
     suspend fun getUser(deviceId: String, username: String?, application: ApplicationData): UserPair? {
         val user = application.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
@@ -50,13 +60,7 @@ object UsersManager {
             .awaitFirstOrNull()
 
         if (user == null && username != null) {
-            val userId = application.dsl
-                .insertInto(Users.USERS, Users.USERS.DEVICE_ID, Users.USERS.NAME)
-                .values(deviceId, username)
-                .returning(Users.USERS.USER_ID)
-                .awaitSingle().userId ?: return null
-
-            return UserPair(userId, null, username)
+            return this.createUser(deviceId, username, application)
         }
 
         // user doesn't exist and no username provided, so we didn't create a user
@@ -446,6 +450,34 @@ object UsersManager {
 
     suspend fun mergeUser(oldUserId: Int, newId: Int, application: ApplicationData) {
         application.dsl.transactionCoroutine { trx ->
+            val oldUserBans = trx.dsl().select(Bans.BANS.TYPE)
+                .from(Bans.BANS)
+                .where(Bans.BANS.USER_ID.eq(oldUserId))
+                .mapNotNull { it.value1() }
+
+            val newUserBans = trx.dsl().select(Bans.BANS.TYPE)
+                .from(Bans.BANS)
+                .where(Bans.BANS.USER_ID.eq(newId))
+                .mapNotNull { it.value1() }
+
+            val neededBans = oldUserBans.filterNot { newUserBans.contains(it) }
+
+            trx.dsl().update(Bans.BANS)
+                .set(Bans.BANS.USER_ID, newId)
+                .where(Bans.BANS.USER_ID.eq(oldUserId))
+                .and(Bans.BANS.TYPE.`in`(neededBans))
+                .execute()
+
+            trx.dsl().update(Chests.CHESTS)
+                .set(Chests.CHESTS.USER_ID, newId)
+                .where(Chests.CHESTS.USER_ID.eq(oldUserId))
+                .execute()
+
+            trx.dsl().update(PointShares.POINT_SHARES)
+                .set(PointShares.POINT_SHARES.USER_ID, newId)
+                .where(PointShares.POINT_SHARES.USER_ID.eq(oldUserId))
+                .execute()
+
             trx.dsl().update(UserStatGains.USER_STAT_GAINS)
                 .set(UserStatGains.USER_STAT_GAINS.USER_ID, newId)
                 .where(UserStatGains.USER_STAT_GAINS.USER_ID.eq(oldUserId))
@@ -471,24 +503,9 @@ object UsersManager {
                 .where(CommentActions.COMMENT_ACTIONS.USER_ID.eq(oldUserId))
                 .execute()
 
-            trx.dsl().update(Chests.CHESTS)
-                .set(Chests.CHESTS.USER_ID, newId)
-                .where(Chests.CHESTS.USER_ID.eq(oldUserId))
-                .execute()
-
             trx.dsl().update(Actions.ACTIONS)
                 .set(Actions.ACTIONS.BY_USER, newId)
                 .where(Actions.ACTIONS.BY_USER.eq(oldUserId))
-                .execute()
-
-            trx.dsl().update(Bans.BANS)
-                .set(Bans.BANS.USER_ID, newId)
-                .where(Bans.BANS.USER_ID.eq(oldUserId))
-                .execute()
-
-            trx.dsl().update(PointShares.POINT_SHARES)
-                .set(PointShares.POINT_SHARES.USER_ID, newId)
-                .where(PointShares.POINT_SHARES.USER_ID.eq(oldUserId))
                 .execute()
 
             // at this point, all ties should be removed
