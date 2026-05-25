@@ -224,6 +224,7 @@ object LevelsManager {
         val followed: List<Int>? = null,
 
         val noCreatorPoints: Boolean = false,
+        val noReupload: Boolean = false,
         val currentUser: Int? = null,
         val count: Int = 10,
     )
@@ -310,6 +311,13 @@ object LevelsManager {
             query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(7)))
         }
 
+        if (params.type == SearchLevelType.MAGIC) {
+            query.addConditions(
+                LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(9999),
+                Levels.LEVELS.STARS.eq(0)
+            )
+        }
+
         if (params.type == SearchLevelType.REPORTED) {
             query.addConditions(Levels.LEVELS.LAST_REPORTED.isNotNull)
         }
@@ -318,21 +326,17 @@ object LevelsManager {
             query.addConditions(Levels.LEVELS.LAST_SENT.isNotNull)
         }
 
-        if (params.type == SearchLevelType.MAGIC) {
-            query.addConditions(
-                LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(9999),
-                Levels.LEVELS.STARS.eq(0)
-            )
-        }
-
         if (params.noCreatorPoints) {
             query.addConditions(Levels.LEVELS.DISABLE_POINTS.eq(true))
+        }
+
+        if (params.noReupload) {
+            query.addConditions(Levels.LEVELS.REUPLOAD.eq(false))
         }
 
         var handleUnlisted = false
         if (params.query.isNotEmpty()) {
             when (params.type) {
-
                 SearchLevelType.USER_LEVELS -> {
                     val userId = params.query.toIntOrNull() ?: 0
                     query.addConditions(Levels.LEVELS.AUTHOR_ID.equal(userId))

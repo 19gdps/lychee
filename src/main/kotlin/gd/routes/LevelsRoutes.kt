@@ -162,6 +162,7 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         followed = formParameters["followed"]
             ?.split(',')
             ?.mapNotNull { it.toIntOrNull() },
+        noReupload = formParameters["noReupload"] == "1",
         currentUser = userInfo?.userId
     )
 

@@ -146,6 +146,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val twoPlayer = call.queryParameters["two_player"].toBoolean()
                 val original = call.request.queryParameters["original"].toBoolean()
                 val featured = call.request.queryParameters["featured"].toBoolean()
+                val noReupload = call.request.queryParameters["no_reupload"].toBoolean()
 
                 val audioTrack = call.request.queryParameters["audio_track"]?.toIntOrNull()
                 val customSong = call.request.queryParameters["custom_song"].toBoolean()
@@ -174,6 +175,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                         completedLevels = null,
                         noCreatorPoints = noPoints,
                         currentUser = userId,
+                        noReupload = noReupload,
                         count = count,
                     ),
                     applicationData
