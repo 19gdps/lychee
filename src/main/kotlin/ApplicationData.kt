@@ -172,7 +172,7 @@ class ApplicationData(
     /**
      * Copies the current ApplicationData instance, but with a transaction attached to it.
      */
-    suspend fun <T> withTransaction(block: (ApplicationData) -> T) = dsl.transactionCoroutine { config ->
+    suspend fun <T> withTransaction(block: suspend (ApplicationData) -> T) = dsl.transactionCoroutine { config ->
         val updData = ApplicationData(
             dsl = config.dsl(),
             webhookConfig = webhookConfig,
