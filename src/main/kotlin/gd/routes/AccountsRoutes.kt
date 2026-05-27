@@ -300,6 +300,10 @@ suspend fun backupAccountNew(call: RoutingCall, applicationData: ApplicationData
 
 fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String {
     val userInfo = call.principal<GJUserPrincipal>()!!
+    if (userInfo.permissions <= 0) {
+        throw GJError(-1)
+    }
+
     return min(userInfo.permissions, 2).toString()
 }
 
