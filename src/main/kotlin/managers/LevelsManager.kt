@@ -835,6 +835,25 @@ object LevelsManager {
         LevelPointsManager.updateLevelPoints(levelId, application)
     }
 
+    suspend fun markLevelDeletedBulk(ids: List<Int>, application: ApplicationData) {
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.SOFT_DELETED, DSL.currentOffsetDateTime())
+            .where(Levels.LEVELS.LEVEL_ID.`in`(ids))
+            .awaitSingle()
+
+        // 99% of the time we are not bulk deleting a rated level, or even deleting a rated level in the first place
+        // level points update is still an individual job (for now) so this avoids the slow recalculation
+        val changedPoints = application.dsl.select(Levels.LEVELS.LEVEL_ID)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.`in`(ids))
+            .and(Levels.LEVELS.GIVEN_POINTS.greaterThan(0))
+            .mapNotNull { it.value1() }
+
+        for (levelId in changedPoints) {
+            LevelPointsManager.updateLevelPoints(levelId, application)
+        }
+    }
+
     suspend fun clearOldDeletedLevels(application: ApplicationData) {
         // delete old versions (abandoned at least 30 days ago)
         val oldData = application.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.DATA_FILENAME)
@@ -1045,6 +1064,15 @@ object LevelsManager {
             demons = levelsData.value2() + MAIN_LEVEL_DEMONS,
             secretCoins = coinsTotal + MAIN_LEVEL_COINS,
         )
+    }
+
+    suspend fun getAllRatedLevels(application: ApplicationData): List<Pair<Int, Int>> {
+        return application.dsl.select(Levels.LEVELS.LEVEL_ID, Levels.LEVELS.STARS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.STARS.greaterThan(0))
+            .map {
+                Pair(it.value1()!!, it.value2()!!)
+            }
     }
 
     @OptIn(ExperimentalSerializationApi::class)

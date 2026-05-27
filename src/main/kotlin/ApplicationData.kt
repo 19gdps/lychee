@@ -61,6 +61,7 @@ data class GeneralConfig(
     val unregisteredSubmissions: Boolean,
     val turnstileSecret: String? = null,
     val contentUrl: String? = null,
+    val serverUrl: String? = null,
 )
 
 fun parseGeneralConfig(config: ApplicationConfig) = config.run {
@@ -70,6 +71,7 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
         propertyOrNull("unregisteredSubmissions")?.getString() == "true",
         propertyOrNull("turnstile_secret")?.getString(),
         propertyOrNull("content_url")?.getString(),
+        propertyOrNull("server_url")?.getString(),
     )
 }
 

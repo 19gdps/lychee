@@ -1,13 +1,17 @@
 package dev.xyze.lychee.gd.routes
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.format.GJEncoderOptions
+import dev.xyze.lychee.format.encodeToGJFormat
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
+import dev.xyze.lychee.gd.models.GJMapPack
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AccountsManager.RegistrationResult
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.EmailManager
+import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
 import io.ktor.server.application.*
@@ -20,7 +24,11 @@ import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
+import java.util.zip.Deflater
+import kotlin.io.encoding.Base64
 import kotlin.math.min
 
 suspend fun registerAccountInner(userName: String, password: String, email: String, ip: InetAddress, applicationData: ApplicationData): Int {
@@ -170,7 +178,7 @@ suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): 
     }
 
     val saveData = assertGJNonNull(formParameters["saveData"])
-    val saveMaxSize = 2 shl 25
+    val saveMaxSize = 2 shl 25 // 64 MiB
     if (saveData.length > saveMaxSize) {
         throw GJError(-1)
     }
@@ -208,7 +216,89 @@ suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): St
         ?: throw GJError(-1)
 }
 
-suspend fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String {
+fun compressString(s: String): String {
+    val deflater = Deflater()
+    deflater.setInput(s.toByteArray())
+    deflater.finish()
+
+    val compressedBytes = ByteArrayOutputStream().use { outputStream ->
+        val buffer = ByteArray(1024)
+        while (!deflater.finished()) {
+            val count = deflater.deflate(buffer)
+            outputStream.write(buffer, 0, count)
+        }
+        outputStream.toByteArray()
+    }
+
+    deflater.end()
+    return Base64.UrlSafe.encode(compressedBytes)
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+suspend fun syncAccountNew(call: RoutingCall, applicationData: ApplicationData): String {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfv3899gc9") {
+        throw InvalidGJRequestException()
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()!!
+    if (userInfo.accountId == null) {
+        throw GJError(-5)
+    }
+
+    val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 19
+    val binaryVersion = formParameters["binaryVersion"]?.toIntOrNull() ?: 34
+
+    val saveData = AccountsManager.getSaveData(userInfo.accountId, applicationData)
+        ?: throw GJError(-1)
+
+    // for some reason the "random string" appears to always be valid base64 data?
+    val randomString = "NkYqMmtOZTM4aDJEYiFK"
+
+    val verifyData = LevelsManager.getAllMapPacks(applicationData)
+    val packString = verifyData.items.joinToString("|") {
+        encodeToGJFormat(
+            GJMapPack.fromApiPack(it),
+            GJEncoderOptions(additionalEscapes = listOf("|", "#"))
+        )
+    }
+
+    val finalPackString = randomString + compressString(packString) + randomString
+
+    val levelsData = LevelsManager.getAllRatedLevels(applicationData)
+    val levelsString = levelsData.joinToString(",") {
+        "${it.first},${it.second}"
+    }
+    val finalLevelsString = randomString + compressString(levelsString) + randomString
+
+    return "$saveData;$gameVersion;$binaryVersion;$finalLevelsString;$finalPackString"
+}
+
+suspend fun backupAccountNew(call: RoutingCall, applicationData: ApplicationData): String {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfv3899gc9") {
+        throw InvalidGJRequestException()
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()!!
+    if (userInfo.accountId == null) {
+        throw GJError(-5)
+    }
+
+    val saveData = assertGJNonNull(formParameters["saveData"])
+    val saveMaxSize = 2 shl 25 // 64 MiB
+    if (saveData.length > saveMaxSize) {
+        throw GJError(-1)
+    }
+
+    AccountsManager.backupSaveData(userInfo.accountId, saveData, applicationData)
+
+    return "1"
+}
+
+fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String {
     val userInfo = call.principal<GJUserPrincipal>()!!
     return min(userInfo.permissions, 2).toString()
 }
@@ -228,9 +318,19 @@ fun Application.configureAccounts(application: ApplicationData) {
             call.respondText(registerAccount(call, application))
         }
 
+        post("/getAccountURL.php") {
+            call.respondText(assertGJNonNull(application.generalConfig.serverUrl))
+        }
+
         authenticate("base") {
             post("/requestUserAccess.php") {
                 call.respondText(checkModStatus(call, application))
+            }
+            post("/database/accounts/syncGJAccountNew.php") {
+                call.respondText(syncAccountNew(call, application))
+            }
+            post("/database/accounts/backupGJAccountNew.php") {
+                call.respondText(backupAccountNew(call, application))
             }
         }
     }

@@ -1,10 +1,7 @@
 # TODO List
 
-## Feature Parity
-- [ ] Limited 2.2 Support (based on current [1.9 GDPS](https://github.com/qimiko/1.9-GDPS/))
-  - [ ] save/backup endpoints
-
 ## Future Tasks
+- [ ] Bulk level deletion
 - [ ] Improved authentication (2FA support)
 - [ ] Friends and profile options
 - [ ] Quests and chests
