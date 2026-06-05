@@ -86,7 +86,7 @@ object ActionsManager {
         ).awaitSingle()
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelUpdate(user: ActionsUserIdentifier, levelId: Int, oldId: UUID, newId: UUID?) {
         val actionsDataPre = buildJsonObject {
             put("data_id", oldId.toString())
@@ -99,7 +99,7 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.LEVEL_UPDATE, levelId, actionsDataPre, actionsDataPost)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelUpload(user: ActionsUserIdentifier, levelId: Int, dataId: UUID) {
         val actionsData = buildJsonObject {
             put("data_id", dataId.toString())
@@ -108,12 +108,12 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.LEVEL_UPLOAD, levelId, actionsData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertCommentDelete(user: ActionsUserIdentifier, commentId: Long) {
         this.insertActionGeneric(user,ActionTypes.COMMENT_DELETE, commentId.toInt())
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelDelete(user: ActionsUserIdentifier, levelId: Int, reason: String? = null) {
         val actionsData = buildJsonObject {
             put("reason", reason)
@@ -131,14 +131,14 @@ object ActionsManager {
         val disableHostPoints: Boolean? = null,
     )
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelRate(user: ActionsUserIdentifier, levelId: Int, data: LevelRateData) {
         val actionsData = Json.encodeToJsonElement(data)
 
         this.insertActionGeneric(user, ActionTypes.LEVEL_RATE, levelId, actionsData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelSharePoints(user: ActionsUserIdentifier, levelId: Int, targetUser: Int) {
         val actionsData = buildJsonObject {
             put("target", targetUser)
@@ -147,7 +147,7 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.SHARE_POINTS, levelId, actionsData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelClearSharePoints(user: ActionsUserIdentifier, levelId: Int) {
         this.insertActionGeneric(user, ActionTypes.CLEAR_SHARED_POINTS, levelId)
     }
@@ -162,7 +162,7 @@ object ActionsManager {
         val description: String? = null,
     )
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelEdit(user: ActionsUserIdentifier, levelId: Int, dataPre: LevelEditData, dataPost: LevelEditData) {
         this.insertActionGeneric(
             user,
@@ -173,7 +173,7 @@ object ActionsManager {
         )
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelChangeAccount(user: ActionsUserIdentifier, levelId: Int, targetUser: Int, originalUser: Int) {
         val actionsPreData = LevelEditData(author = originalUser)
         val actionsPostData = LevelEditData(author = targetUser)
@@ -181,7 +181,7 @@ object ActionsManager {
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelRename(user: ActionsUserIdentifier, levelId: Int, originalName: String, newName: String) {
         val actionsPreData = LevelEditData(name = originalName)
         val actionsPostData = LevelEditData(name = newName)
@@ -189,7 +189,7 @@ object ActionsManager {
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelPasswordChange(user: ActionsUserIdentifier, levelId: Int, originalPass: Int, newPass: Int) {
         val actionsPreData = LevelEditData(password = originalPass)
         val actionsPostData = LevelEditData(password = newPass)
@@ -197,7 +197,7 @@ object ActionsManager {
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelSongChange(user: ActionsUserIdentifier, levelId: Int, originalSong: Int, newSong: Int) {
         val actionsPreData = LevelEditData(songId = originalSong)
         val actionsPostData = LevelEditData(songId = newSong)
@@ -205,7 +205,7 @@ object ActionsManager {
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelDescriptionChange(user: ActionsUserIdentifier, levelId: Int, original: String, new: String) {
         val actionsPreData = LevelEditData(description = original)
         val actionsPostData = LevelEditData(description = new)
@@ -213,7 +213,7 @@ object ActionsManager {
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelPublicityChange(user: ActionsUserIdentifier, levelId: Int, unlisted: Boolean) {
         val actionsPreData = buildJsonObject {
             put("unlisted", unlisted)
@@ -222,7 +222,7 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.LEVEL_PUBLICITY, levelId, actionsPreData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertUserBan(user: ActionsUserIdentifier, userId: Int, type: String) {
         val actionsData = buildJsonObject {
             put("type", type)
@@ -231,7 +231,7 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.CREATE_BAN, userId, actionsData)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertUserBanRemoval(user: ActionsUserIdentifier, userId: Int, type: String) {
         val actionsData = buildJsonObject {
             put("type", type)
@@ -247,7 +247,7 @@ object ActionsManager {
         val download: String? = null,
     )
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertSongEdit(user: ActionsUserIdentifier, songId: Int, dataPre: SongEditData, dataPost: SongEditData) {
         this.insertActionGeneric(
             user,
@@ -258,7 +258,7 @@ object ActionsManager {
         )
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertPackCreate(user: ActionsUserIdentifier, packId: Int) {
         this.insertActionGeneric(user, ActionTypes.PACK_CREATE, packId)
     }
@@ -276,7 +276,7 @@ object ActionsManager {
         val barColor: Int? = null,
     )
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertPackEdit(user: ActionsUserIdentifier, packId: Int, dataPre: MapPackEditData, dataPost: MapPackEditData) {
         this.insertActionGeneric(
             user,
@@ -287,7 +287,7 @@ object ActionsManager {
         )
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertBulkCommentManage(user: ActionsUserIdentifier, ids: List<Long>, type: String) {
         val jsonData = buildJsonObject {
             put("ids", Json.encodeToJsonElement(ids))
@@ -305,12 +305,12 @@ object ActionsManager {
         val permissionLevel: Int? = null,
     )
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertAccountEdit(user: ActionsUserIdentifier, targetAccountId: Int, data: AccountEditData) {
         this.insertActionGeneric(user, ActionTypes.ACCOUNT_EDIT, targetAccountId, Json.encodeToJsonElement(data))
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertSongReupload(user: ActionsUserIdentifier, songId: Int, url: String) {
         val data = buildJsonObject {
             put("url", url)
@@ -319,7 +319,7 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.SONG_REUPLOAD, songId, data)
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: Int) {
         val data = buildJsonObject {
             put("level_id", baseLevel)
@@ -411,7 +411,7 @@ object ActionsManager {
         return query
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     @OptIn(ExperimentalUuidApi::class)
     suspend fun listActions(params: ActionsSearchParams): Paginated<ApiAction> {
         val totalCount = buildSearchQuery(params, true)
@@ -678,7 +678,7 @@ object ActionsManager {
         return r
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun getFullStats(): ApiStats {
         return ApiStats(
             level = this.getLevelStats(),

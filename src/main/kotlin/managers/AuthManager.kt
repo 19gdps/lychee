@@ -104,7 +104,7 @@ object AuthManager {
             .awaitSingle().value1() ?: true
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun checkLoginLimited(ip: InetAddress, userName: String, password: String): AccountLoginResult {
         if (this.recentAttemptCount(ip, userName) >= 5) {
             return AccountLoginResult.Limited

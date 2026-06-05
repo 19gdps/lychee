@@ -84,7 +84,7 @@ object AccountsManager {
         return registeredId
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun checkAccountDetails(username: String, password: String, email: String): RegistrationResult {
         val passCheck = checkPassword(password)
         if (passCheck != RegistrationResult.SUCCESS) {
@@ -228,7 +228,7 @@ object AccountsManager {
         return filename
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun backupSaveData(accountId: Int, saveData: String) {
         val currentBackup = this.getBackupFilename(accountId)
         val newFilename = this.saveDataToFile(saveData)

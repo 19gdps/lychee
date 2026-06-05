@@ -28,7 +28,7 @@ data class CommentBulkDeleteBody(
     val type: String? = "delete",
 )
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureApiComments() {
     routing {
         authenticate("api", optional = true) {

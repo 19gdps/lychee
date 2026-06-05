@@ -25,7 +25,7 @@ import java.net.InetAddress
 import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun searchComments(call: RoutingCall): String {
     // levelID={}&page={}&userID={}&total={}&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
@@ -104,7 +104,7 @@ suspend fun searchComments(call: RoutingCall): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun searchUserComments(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
@@ -200,7 +200,7 @@ suspend fun uploadComment(call: RoutingCall): String {
     return response.toString()
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun deleteComment(call: RoutingCall): String {
     // udid={}&accountID={}&commentID={}&levelID={}&secret=Wmfd2893gb7
 

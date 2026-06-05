@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureApiUsers() {
     routing {
         get("/v2/users") {

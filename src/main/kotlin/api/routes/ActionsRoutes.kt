@@ -25,7 +25,7 @@ import java.net.UnknownHostException
 import kotlin.math.max
 import kotlin.time.measureTimedValue
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureApiActions() {
     routing {
         authenticate("api") {

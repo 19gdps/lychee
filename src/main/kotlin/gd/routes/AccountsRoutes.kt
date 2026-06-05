@@ -56,7 +56,7 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
     return 1
 }
 
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun registerAccount(call: RoutingCall): String {
     // userName=%s&password=%s&email=%s&secret=%s
     val formParameters = call.receiveParameters()
@@ -76,7 +76,7 @@ suspend fun registerAccount(call: RoutingCall): String {
     return registerAccountInner(userName, password, email, clientIp).toString()
 }
 
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun loginAccount(call: RoutingCall): String {
     // udid=%s&userName=%s&password=%s&secret=
     val formParameters = call.receiveParameters()
@@ -153,7 +153,7 @@ suspend fun loginAccount(call: RoutingCall): String {
     return "$accountId,$userId"
 }
 
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun backupAccount(call: RoutingCall): String {
     // userName=%s&password=%s&saveData=%s&secret=%s
     // gamemanager;cclocallevels
@@ -189,7 +189,7 @@ suspend fun backupAccount(call: RoutingCall): String {
     return "1"
 }
 
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun syncAccount(call: RoutingCall): String {
     // userName=%s&password=%s&secret=%s
     // gamemanager;cclocallevels
@@ -237,7 +237,7 @@ fun compressString(s: String): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun syncAccountNew(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
@@ -278,7 +278,7 @@ suspend fun syncAccountNew(call: RoutingCall): String {
     return "$saveData;$gameVersion;$binaryVersion;$finalLevelsString;$finalPackString"
 }
 
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun backupAccountNew(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 

@@ -116,7 +116,7 @@ suspend fun uploadLevel(call: RoutingCall): Int {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun searchLevels(call: RoutingCall): String {
     // type=%i&str=%s&diff=%s&len=%s&page=%i&total=%i&uncompleted=%i&featured=%i&original=%i&twoPlayer=%i&gameVersion=%i&secret=
     // optional params:
@@ -236,7 +236,7 @@ private fun genLevelSeed(levelString: String): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun downloadLevel(call: RoutingCall): String {
     // levelID=%i&inc=%i&extras=%i&secret=%s
     val formParameters = call.receiveParameters()
@@ -290,7 +290,7 @@ suspend fun downloadLevel(call: RoutingCall): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun listMapPacks(call: RoutingCall): String {
     // page=%i&gameVersion=19&binaryVersion=25&secret=Wmfd2893gb7
     // page=0&gameVersion=19&isVerify=1&secret=Wmfd2893gb7
@@ -332,7 +332,7 @@ suspend fun listMapPacks(call: RoutingCall): String {
     }
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun likeItem(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
@@ -357,7 +357,7 @@ suspend fun likeItem(call: RoutingCall) {
     }
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun reportLevel(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
@@ -376,7 +376,7 @@ suspend fun reportLevel(call: RoutingCall) {
     LevelActionsManager.addLevelReport(itemId, clientIp, userInfo?.userId)
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun rateLevel(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
@@ -396,7 +396,7 @@ suspend fun rateLevel(call: RoutingCall) {
     LevelActionsManager.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId)
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun rateLevelStars(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
@@ -416,7 +416,7 @@ suspend fun rateLevelStars(call: RoutingCall) {
     LevelActionsManager.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId)
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun deleteLevel(call: RoutingCall): String {
     // udid={}&accountID={}&levelID={}&secret=Wmfv2898gc9
 

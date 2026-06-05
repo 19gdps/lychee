@@ -43,7 +43,7 @@ data class CreateMapPackBody(
 @Serializable
 data class ReuploadLevelData(val baseUrl: String, val levelId: Int)
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureApiLevels() {
     routing {
         authenticate("api") {

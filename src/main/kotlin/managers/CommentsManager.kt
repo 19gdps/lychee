@@ -286,7 +286,7 @@ object CommentsManager {
         return query
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun advancedSearch(params: AdvancedSearchParams): Paginated<ApiComment> {
         val totalCount = buildAdvancedSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)

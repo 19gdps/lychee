@@ -211,7 +211,7 @@ class DeleteCommand : BaseCommand() {
     }
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun updateLevelRating(userInfo: CommandUserInfo, targetRating: Int) {
     LevelsManager.updateLevelRating(userInfo.levelId, targetRating)
     ActionsManager.insertLevelRate(
@@ -493,7 +493,7 @@ class RenameCommand : BaseCommand() {
     }
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun changeLevelPassword(userInfo: CommandUserInfo, password: Int) {
     val oldPassword = LevelsManager.changeLevelPassword(userInfo.levelId, password)
     ActionsManager.insertLevelPasswordChange(
@@ -623,7 +623,7 @@ class UnlistCommand : BaseCommand() {
         userInfo: CommandUserInfo,
         args: List<String>
     ): Boolean {
-        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId,)
+        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
         if (rating.stars >= 0) {
             return false
         }

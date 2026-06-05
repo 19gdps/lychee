@@ -605,7 +605,7 @@ object LevelsManager {
         )
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun searchLevels(params: SearchLevelData): Paginated<ApiLevel> {
         val totalCount = buildSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)

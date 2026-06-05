@@ -39,7 +39,7 @@ data class ReuploadSongData(
     val authorOverride: String? = null
 )
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureApiSongs() {
     routing {
         get("/v2/songs") {

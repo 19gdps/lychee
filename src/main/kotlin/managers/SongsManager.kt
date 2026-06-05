@@ -126,7 +126,7 @@ object SongsManager {
         return query
     }
 
-    context(application: ApplicationData)
+    context(_: ApplicationData)
     suspend fun listSongs(query: String?, count: Int, page: Int, reuploadOnly: Boolean): Paginated<ApiSong> {
         val total = buildSongSearchQuery(query, count, page, reuploadOnly, true)
             .awaitSingle().get(0, Int::class.java)

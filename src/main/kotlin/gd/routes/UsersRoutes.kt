@@ -140,7 +140,7 @@ suspend fun getScores(call: RoutingCall): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun getUserInfo(call: RoutingCall): String {
     // targetAccountID=%i
 
@@ -160,7 +160,7 @@ suspend fun getUserInfo(call: RoutingCall): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-context(application: ApplicationData)
+context(_: ApplicationData)
 suspend fun searchUsers(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
@@ -182,7 +182,7 @@ suspend fun searchUsers(call: RoutingCall): String {
     return "$userString#$pageString"
 }
 
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 fun Application.configureUsers() {
     routing {
         authenticate("base") {

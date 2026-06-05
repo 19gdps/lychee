@@ -14,7 +14,7 @@ import dev.xyze.lychee.managers.SongsManager
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
-context(applicationData: ApplicationData)
+context(_: ApplicationData)
 suspend fun getSongInfo(call: RoutingCall): String {
     // songID=%i&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
