@@ -241,6 +241,9 @@ fun Application.configureComments(applicationData: ApplicationData) {
         post("/getGJCommentHistory.php") {
             call.respondText(searchUserComments(call, applicationData))
         }
+        post("/uploadGJAccComment20.php") {
+            call.respondText("temp_0_Sorry, but posting account comments is disabled!")
+        }
         authenticate("base") {
             post("/uploadGJComment19.php") {
                 call.respondText(uploadComment(call, applicationData))
