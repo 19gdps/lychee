@@ -14,7 +14,8 @@ import dev.xyze.lychee.managers.SongsManager
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getSongInfo(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun getSongInfo(call: RoutingCall): String {
     // songID=%i&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
 
@@ -23,7 +24,7 @@ suspend fun getSongInfo(call: RoutingCall, applicationData: ApplicationData): St
     }
 
     val songId = assertGJNonNull(formParameters["songID"]?.toIntOrNull())
-    val song = SongsManager.getSong(songId, applicationData) ?: throw GJError(-1)
+    val song = SongsManager.getSong(songId) ?: throw GJError(-1)
 
     return encodeToGJFormat(
         GJSong.fromApiSong(song),
@@ -31,10 +32,11 @@ suspend fun getSongInfo(call: RoutingCall, applicationData: ApplicationData): St
     )
 }
 
-fun Application.configureSongs(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureSongs() {
     routing {
         post("/getGJSongInfo.php") {
-            call.respondText(getSongInfo(call, applicationData))
+            call.respondText(getSongInfo(call))
         }
         post("/getCustomContentURL.php") {
             val contentUrl = assertGJNonNull(applicationData.generalConfig.contentUrl)

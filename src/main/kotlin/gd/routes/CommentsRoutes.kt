@@ -25,7 +25,8 @@ import java.net.InetAddress
 import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun searchComments(call: RoutingCall): String {
     // levelID={}&page={}&userID={}&total={}&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
 
@@ -39,7 +40,7 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
     val mode = formParameters["mode"] == "1"
     val count = (formParameters["count"]?.toIntOrNull() ?: 10).coerceIn(1, 100)
 
-    if (!LevelsManager.checkLevelExists(levelId, applicationData)) {
+    if (!LevelsManager.checkLevelExists(levelId)) {
         throw InvalidGJRequestException()
     }
 
@@ -54,7 +55,6 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
             sort = sortType,
             excludeHidden = true,
         ),
-        applicationData
     )
 
     val offset = page * count
@@ -104,7 +104,8 @@ suspend fun searchComments(call: RoutingCall, applicationData: ApplicationData):
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun searchUserComments(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -127,7 +128,6 @@ suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationDa
             sort = sortType,
             excludeHidden = true,
         ),
-        applicationData
     )
 
     val offset = page * total
@@ -147,7 +147,8 @@ suspend fun searchUserComments(call: RoutingCall, applicationData: ApplicationDa
     return "$commentString#$pageString"
 }
 
-suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun uploadComment(call: RoutingCall): String {
     // udid=%s&accountID=%i&userName=%s&levelID=%i&comment=%s&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -186,7 +187,7 @@ suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): 
             clientIp
         )
 
-        if (CommentsManager.dispatchCommand(body.drop(1), commandInfo, applicationData)) {
+        if (CommentsManager.dispatchCommand(body.drop(1), commandInfo)) {
             return if (gameVersion >= 21) {
                 "temp_0_Command executed successfully!"
             } else {
@@ -195,11 +196,12 @@ suspend fun uploadComment(call: RoutingCall, applicationData: ApplicationData): 
         }
     }
 
-    val response = CommentsManager.uploadComment(levelId, userInfo.userId, body, percent, clientIp, applicationData)
+    val response = CommentsManager.uploadComment(levelId, userInfo.userId, body, percent, clientIp)
     return response.toString()
 }
 
-suspend fun deleteComment(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun deleteComment(call: RoutingCall): String {
     // udid={}&accountID={}&commentID={}&levelID={}&secret=Wmfd2893gb7
 
     val formParameters = call.receiveParameters()
@@ -217,45 +219,46 @@ suspend fun deleteComment(call: RoutingCall, applicationData: ApplicationData): 
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    if (permissions >= 1 || CommentsManager.canDeleteComment(levelId, commentId, user, applicationData)) {
+    if (permissions >= 1 || CommentsManager.canDeleteComment(levelId, commentId, user)) {
         ActionsManager.insertCommentDelete(ActionsManager.ActionsUserIdentifier(
             accountId = account,
             userId = user,
             ip = clientIp
-        ), commentId, application = applicationData)
-        CommentsManager.deleteComment(commentId, applicationData)
+        ), commentId)
+        CommentsManager.deleteComment(commentId)
         return "1"
     }
 
     return "-1"
 }
 
-fun Application.configureComments(applicationData: ApplicationData) {
+context(_: ApplicationData)
+fun Application.configureComments() {
     routing {
         post("/getGJComments19.php") {
-            call.respondText(searchComments(call, applicationData))
+            call.respondText(searchComments(call))
         }
         post("/getGJComments21.php") {
-            call.respondText(searchComments(call, applicationData))
+            call.respondText(searchComments(call))
         }
         post("/getGJCommentHistory.php") {
-            call.respondText(searchUserComments(call, applicationData))
+            call.respondText(searchUserComments(call))
         }
         post("/uploadGJAccComment20.php") {
             call.respondText("temp_0_Sorry, but posting account comments is disabled!")
         }
         authenticate("base") {
             post("/uploadGJComment19.php") {
-                call.respondText(uploadComment(call, applicationData))
+                call.respondText(uploadComment(call))
             }
             post("/uploadGJComment21.php") {
-                call.respondText(uploadComment(call, applicationData))
+                call.respondText(uploadComment(call))
             }
             post("/deleteGJComment19.php") {
-                call.respondText(deleteComment(call, applicationData))
+                call.respondText(deleteComment(call))
             }
             post("/deleteGJComment20.php") {
-                call.respondText(deleteComment(call, applicationData))
+                call.respondText(deleteComment(call))
             }
         }
     }

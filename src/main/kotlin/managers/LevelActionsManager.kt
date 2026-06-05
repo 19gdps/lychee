@@ -32,14 +32,14 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.toKotlinUuid
 
 object LevelActionsManager {
+    context(application: ApplicationData)
     private suspend fun hasActionForType(
         levelId: Int,
         ip: InetAddress,
         userId: Int?,
         type: LevelActionTypes,
-        application: ApplicationData
     ): Boolean {
-        if (!LevelsManager.checkLevelExists(levelId, application)) {
+        if (!LevelsManager.checkLevelExists(levelId)) {
             return true
         }
 
@@ -69,8 +69,9 @@ object LevelActionsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, registered: Boolean, application: ApplicationData) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE, application)) {
+    context(application: ApplicationData)
+    suspend fun likeLevel(levelId: Int, isLike: Boolean, ip: InetAddress, userId: Int?, registered: Boolean) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.LIKE)) {
             return
         }
 
@@ -109,8 +110,9 @@ object LevelActionsManager {
         }
     }
 
-    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD, application)) {
+    context(application: ApplicationData)
+    suspend fun addLevelDownload(levelId: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DOWNLOAD)) {
             return
         }
 
@@ -132,8 +134,9 @@ object LevelActionsManager {
         }
     }
 
-    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT, application)) {
+    context(application: ApplicationData)
+    suspend fun addLevelReport(levelId: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.REPORT)) {
             return
         }
 
@@ -153,8 +156,9 @@ object LevelActionsManager {
             .awaitSingle()
     }
 
-    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY, application)) {
+    context(application: ApplicationData)
+    suspend fun suggestLevelDifficulty(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.DIFFICULTY)) {
             return
         }
 
@@ -169,8 +173,9 @@ object LevelActionsManager {
             .awaitSingle()
     }
 
-    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?, application: ApplicationData) {
-        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS, application)) {
+    context(application: ApplicationData)
+    suspend fun suggestLevelStars(levelId: Int, rating: Int, ip: InetAddress, userId: Int?) {
+        if (this.hasActionForType(levelId, ip, userId, LevelActionTypes.STARS)) {
             return
         }
 
@@ -194,7 +199,8 @@ object LevelActionsManager {
         val reason: String?
     )
 
-    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams): Boolean {
         val inet = Inet.inet(ip)
 
         application.dsl.insertInto(
@@ -218,12 +224,12 @@ object LevelActionsManager {
         return true
     }
 
+    context(application: ApplicationData)
     suspend fun createGenericUpdateWebhook(
         byAccount: Int,
         levelId: Int,
         commandName: String,
         commandAction: String,
-        application: ApplicationData,
         reason: String? = null,
         verb: String = "was",
         private: Boolean = false
@@ -265,10 +271,10 @@ object LevelActionsManager {
                 name = byName,
                 id = byAccount
             ),
-            application = application
         )
     }
 
+    context(application: ApplicationData)
     suspend fun createRateUpdateWebhook(
         byAccount: Int,
         levelId: Int,
@@ -276,7 +282,6 @@ object LevelActionsManager {
         stars: Int,
         rating: RatingType,
         reason: String?,
-        application: ApplicationData
     ) {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
@@ -324,10 +329,10 @@ object LevelActionsManager {
                 name = byName,
                 id = byAccount
             ),
-            application = application
         )
     }
 
+    context(application: ApplicationData)
     suspend fun createRateWebhook(
         action: ActionType,
         byAccount: Int,
@@ -336,7 +341,6 @@ object LevelActionsManager {
         stars: Int,
         rating: RatingType,
         reason: String?,
-        application: ApplicationData
     ) {
         // get all information for the level
         val levelRecord = application.dsl.select(
@@ -405,12 +409,12 @@ object LevelActionsManager {
                 id = byAccount
             ),
             reason = reason,
-            application = application
         )
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun getSends(page: Int, count: Int, application: ApplicationData): Paginated<ApiSend> {
+    context(application: ApplicationData)
+    suspend fun getSends(page: Int, count: Int): Paginated<ApiSend> {
         val data = application.dsl.select(
             LevelSends.LEVEL_SENDS.SEND_ID,
             LevelSends.LEVEL_SENDS.TIMESTAMP,
@@ -455,7 +459,8 @@ object LevelActionsManager {
         return Paginated(data, count)
     }
 
-    suspend fun getMostReported(page: Int, count: Int, application: ApplicationData): Paginated<ApiReport> {
+    context(application: ApplicationData)
+    suspend fun getMostReported(page: Int, count: Int): Paginated<ApiReport> {
         val data = application.dsl.select(
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, DSL.count()
         ).from(LevelActions.LEVEL_ACTIONS)

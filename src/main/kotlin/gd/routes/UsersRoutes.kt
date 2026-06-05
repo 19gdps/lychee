@@ -22,7 +22,8 @@ import kotlin.math.max
 import kotlin.text.toIntOrNull
 import kotlin.math.min
 
-suspend fun updateUserScore(call: RoutingCall, application: ApplicationData): Int {
+context(_: ApplicationData)
+suspend fun updateUserScore(call: RoutingCall): Int {
     // udid=%s&accountID=%i&userName=%s&stars=%i&demons=%i&icon=%i&color1=%i&color2=%i&iconType=%i&coins=%i&special=%i&gameVersion=%i&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -58,13 +59,14 @@ suspend fun updateUserScore(call: RoutingCall, application: ApplicationData): In
     )
 
     val (user, _) = call.principal<GJUserPrincipal>()!!
-    UsersManager.updateScore(user, stats, application)
+    UsersManager.updateScore(user, stats)
 
     return user
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): String {
+context(_: ApplicationData)
+suspend fun getTopCreators(call: RoutingCall): String {
     // type=top&udid=%s&accountID=%i&count=100&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -79,14 +81,15 @@ suspend fun getTopCreators(call: RoutingCall, application: ApplicationData): Str
         accountId == null || accountId == 0
     }
 
-    val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count, application)
+    val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count)
     return creators.joinToString("|") { user ->
         encodeToGJFormat(GJUserLegacy.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
+context(_: ApplicationData)
+suspend fun getScores(call: RoutingCall): String {
     // type={top, week, relative}&udid=%s&accountID=%i&count={100, 100, 50}&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -102,9 +105,9 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     }
 
     val userId = if (accountId != null) {
-        AccountsManager.userForAccount(accountId, application)
+        AccountsManager.userForAccount(accountId)
     } else if (keepId != null) {
-        UsersManager.getUser(keepId, null, application)?.userId
+        UsersManager.getUser(keepId, null)?.userId
     } else null
 
     val type = assertGJNonNull(formParameters["type"])
@@ -118,10 +121,10 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
     }
 
     val users = when (type) {
-        "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count, application)
-        "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count, application)
-        "week" -> UsersManager.getTopWeek(sortType, keepId, count, false, application)
-        "creators" -> UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count, application)
+        "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count)
+        "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count)
+        "week" -> UsersManager.getTopWeek(sortType, keepId, count, false)
+        "creators" -> UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count)
         else -> throw InvalidGJRequestException()
     }
 
@@ -137,7 +140,8 @@ suspend fun getScores(call: RoutingCall, application: ApplicationData): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun getUserInfo(call: RoutingCall, application: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun getUserInfo(call: RoutingCall): String {
     // targetAccountID=%i
 
     val formParameters = call.receiveParameters()
@@ -149,14 +153,15 @@ suspend fun getUserInfo(call: RoutingCall, application: ApplicationData): String
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
 
     val accountId = assertGJNonNull(formParameters["targetAccountID"]?.toIntOrNull())
-    val userId = AccountsManager.userForAccount(accountId, application) ?: throw GJError(-1)
+    val userId = AccountsManager.userForAccount(accountId) ?: throw GJError(-1)
 
-    val userInfo = UsersManager.getUserInfo(userId, gameVersion, true, application)
+    val userInfo = UsersManager.getUserInfo(userId, gameVersion, true)
     return encodeToGJFormat(GJUser.fromApiUser(userInfo))
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun searchUsers(call: RoutingCall, application: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun searchUsers(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -168,7 +173,7 @@ suspend fun searchUsers(call: RoutingCall, application: ApplicationData): String
     val query = assertGJNonNull(formParameters["str"])
     val offset = page * total
 
-    val users = UsersManager.searchUsers(query, page, total, application)
+    val users = UsersManager.searchUsers(query, page, total)
     val userString = users.items.joinToString("|") { user ->
         encodeToGJFormat(GJUser.fromApiUser(user), GJEncoderOptions(additionalEscapes = listOf("|")))
     }
@@ -177,15 +182,16 @@ suspend fun searchUsers(call: RoutingCall, application: ApplicationData): String
     return "$userString#$pageString"
 }
 
-fun Application.configureUsers(application: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureUsers() {
     routing {
         authenticate("base") {
             post("/updateGJUserScore19.php") {
-                val userId = updateUserScore(call, application)
+                val userId = updateUserScore(call)
                 call.respondText(userId.toString())
             }
             post("/updateGJUserScore22.php") {
-                val userId = updateUserScore(call, application)
+                val userId = updateUserScore(call)
                 call.respondText(userId.toString())
             }
         }
@@ -194,22 +200,22 @@ fun Application.configureUsers(application: ApplicationData) {
             call.respondText("-1")
         }
         post("/getGJScores19.php") {
-            call.respondText(getScores(call, application))
+            call.respondText(getScores(call))
         }
         post("/getGJScores20.php") {
-            call.respondText(getScores(call, application))
+            call.respondText(getScores(call))
         }
         post("/getGJCreators19.php") {
-            call.respondText(getTopCreators(call, application))
+            call.respondText(getTopCreators(call))
         }
         post("/getGJUserInfo20.php") {
-            call.respondText(getUserInfo(call, application))
+            call.respondText(getUserInfo(call))
         }
         post("/getGJAccountComments20.php") {
             call.respondText("#0:0:10")
         }
         post("/getGJUsers20.php") {
-            call.respondText(searchUsers(call, application))
+            call.respondText(searchUsers(call))
         }
     }
 }

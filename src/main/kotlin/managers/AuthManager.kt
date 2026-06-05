@@ -96,35 +96,38 @@ object AuthManager {
         object Disabled : AccountLoginResult()
     }
 
-    suspend fun checkAccountActivated(accountId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkAccountActivated(accountId: Int): Boolean {
         return application.dsl.select(Accounts.ACCOUNTS.ACTIVATED)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle().value1() ?: true
     }
 
-    suspend fun checkLoginLimited(ip: InetAddress, userName: String, password: String, application: ApplicationData): AccountLoginResult {
-        if (this.recentAttemptCount(ip, userName, application) >= 5) {
+    context(application: ApplicationData)
+    suspend fun checkLoginLimited(ip: InetAddress, userName: String, password: String): AccountLoginResult {
+        if (this.recentAttemptCount(ip, userName) >= 5) {
             return AccountLoginResult.Limited
         }
 
-        val account = this.checkLogin(userName, password, application)
+        val account = this.checkLogin(userName, password)
         if (account == null) {
-            this.insertLoginAttempt(ip, userName, false, application)
+            this.insertLoginAttempt(ip, userName, false)
             return AccountLoginResult.Failed
         }
 
-        this.insertLoginAttempt(ip, userName, true, application)
+        this.insertLoginAttempt(ip, userName, true)
 
-        if (!this.checkAccountActivated(account.accountId, application)) {
+        if (!this.checkAccountActivated(account.accountId)) {
             return AccountLoginResult.Disabled
         }
 
         return AccountLoginResult.Success(account)
     }
 
-    suspend fun checkGJP2Limited(ip: InetAddress, userName: String, password: String, application: ApplicationData): AccountLoginResult {
-        if (this.recentAttemptCount(ip, userName, application) >= 5) {
+    context(application: ApplicationData)
+    suspend fun checkGJP2Limited(ip: InetAddress, userName: String, password: String): AccountLoginResult {
+        if (this.recentAttemptCount(ip, userName) >= 5) {
             return AccountLoginResult.Limited
         }
 
@@ -133,21 +136,22 @@ object AuthManager {
             .where(Accounts.ACCOUNTS.NAME.eq(userName))
             .awaitSingle().value1()
         if (accountId == null) {
-            this.insertLoginAttempt(ip, userName, false, application)
+            this.insertLoginAttempt(ip, userName, false)
             return AccountLoginResult.Failed
         }
 
-        val account = this.checkGJP2(accountId, password, application)
+        val account = this.checkGJP2(accountId, password)
         if (account == null) {
-            this.insertLoginAttempt(ip, userName, false, application)
+            this.insertLoginAttempt(ip, userName, false)
             return AccountLoginResult.Failed
         }
 
-        this.insertLoginAttempt(ip, userName, true, application)
+        this.insertLoginAttempt(ip, userName, true)
         return AccountLoginResult.Success(account)
     }
 
-    suspend fun insertLoginAttempt(ip: InetAddress, userName: String, successful: Boolean, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun insertLoginAttempt(ip: InetAddress, userName: String, successful: Boolean) {
         val inet = Inet.inet(ip)
 
         application.dsl.insertInto(AuthAttempts.AUTH_ATTEMPTS, AuthAttempts.AUTH_ATTEMPTS.IP, AuthAttempts.AUTH_ATTEMPTS.USERNAME, AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL)
@@ -155,7 +159,8 @@ object AuthManager {
             .awaitSingle()
     }
 
-    suspend fun recentAttemptCount(ip: InetAddress, userName: String, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun recentAttemptCount(ip: InetAddress, userName: String): Int {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(1)
 
@@ -168,7 +173,8 @@ object AuthManager {
             .awaitSingle().value1()
     }
 
-    suspend fun checkGJP2(accountId: Int, gjp2: String, application: ApplicationData): AccountPair? {
+    context(application: ApplicationData)
+    suspend fun checkGJP2(accountId: Int, gjp2: String): AccountPair? {
         val userData = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
@@ -193,7 +199,8 @@ object AuthManager {
         )
     }
 
-    suspend fun changeAccountPassword(accountId: Int, password: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun changeAccountPassword(accountId: Int, password: String) {
         val encodedPassword = argon2Encoder.encode(password)
 
         val gjp2 = gjHashWithSalt(password, GJSalt.GJP2)
@@ -206,7 +213,8 @@ object AuthManager {
             .awaitSingle()
     }
 
-    suspend fun checkLogin(userName: String, password: String, application: ApplicationData): AccountPair? {
+    context(application: ApplicationData)
+    suspend fun checkLogin(userName: String, password: String): AccountPair? {
         val userData = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
@@ -224,7 +232,7 @@ object AuthManager {
 
         val accountId = userData.get(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         if (shouldUpgrade) {
-            changeAccountPassword(accountId, password, application)
+            changeAccountPassword(accountId, password)
         }
 
         return AccountPair(
@@ -234,7 +242,8 @@ object AuthManager {
         )
     }
 
-    suspend fun createToken(accountId: Int, ip: InetAddress, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun createToken(accountId: Int, ip: InetAddress): String {
         val tokenGenerator = KeyGenerators.secureRandom(32)
         val tokenBytes = tokenGenerator.generateKey()
 
@@ -258,7 +267,8 @@ object AuthManager {
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun checkToken(token: String, application: ApplicationData): TokenAccountPair? {
+    context(application: ApplicationData)
+    suspend fun checkToken(token: String): TokenAccountPair? {
         return application.dsl.select(
             Tokens.TOKENS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID,
             Accounts.ACCOUNTS.PERMISSION_LEVEL, Tokens.TOKENS.TOKEN_ID
@@ -276,27 +286,31 @@ object AuthManager {
                 }
     }
 
-    suspend fun clearToken(token: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearToken(token: String) {
         application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.KEY.eq(token))
             .awaitSingle()
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun clearDevice(token: Uuid, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearDevice(token: Uuid) {
         application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.TOKEN_ID.eq(token.toJavaUuid()))
             .awaitSingle()
     }
 
-    suspend fun clearAllTokens(accountId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearAllTokens(accountId: Int) {
         application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun getDevices(accountId: Int, application: ApplicationData): List<ApiDevice> {
+    context(application: ApplicationData)
+    fun getDevices(accountId: Int): List<ApiDevice> {
         return application.dsl.select(
             Tokens.TOKENS.TOKEN_ID, Tokens.TOKENS.ORIGIN_IP,
             Tokens.TOKENS.CREATION, Tokens.TOKENS.ORIGIN_DEVICE
@@ -314,7 +328,8 @@ object AuthManager {
             }
     }
 
-    suspend fun checkSession(accountId: Int, ip: InetAddress, application: ApplicationData): AccountPair? {
+    context(application: ApplicationData)
+    suspend fun checkSession(accountId: Int, ip: InetAddress): AccountPair? {
         val inet = Inet.inet(ip)
 
         val sessionData = application.dsl.select(
@@ -342,7 +357,8 @@ object AuthManager {
         return AccountPair(accountId, sessionData.value2(), sessionData.value3()!!)
     }
 
-    suspend fun createSession(accountId: Int, ip: InetAddress, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun createSession(accountId: Int, ip: InetAddress) {
         application.dsl.insertInto(Sessions.SESSIONS,
             Sessions.SESSIONS.ACCOUNT_ID,
             Sessions.SESSIONS.IP
@@ -354,7 +370,8 @@ object AuthManager {
             .awaitSingle()
     }
 
-    suspend fun assignGJP2Token(accountId: Int, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun assignGJP2Token(accountId: Int): String {
         val newPassword = generateRandomGDPassword()
         val gjp2 = gjHashWithSalt(newPassword, GJSalt.GJP2)
 
@@ -367,7 +384,8 @@ object AuthManager {
         return newPassword
     }
 
-    suspend fun checkGJP2Token(accountId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkGJP2Token(accountId: Int): Boolean {
         return application.dsl.select(DSL.exists(DSL.selectOne()
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
@@ -376,7 +394,8 @@ object AuthManager {
         )).awaitSingle().value1()
     }
 
-    suspend fun removeAllDevices(accountId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun removeAllDevices(accountId: Int) {
         application.dsl.deleteFrom(Tokens.TOKENS)
             .where(Tokens.TOKENS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
@@ -392,7 +411,8 @@ object AuthManager {
             .awaitSingle()
     }
 
-    suspend fun clearAuthAttempts(accountId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearAuthAttempts(accountId: Int) {
         // kinda hacky, we want the user to be able to log in after this point
         val targetTime = OffsetDateTime.now().minusHours(1)
         val username = application.dsl.select(Accounts.ACCOUNTS.NAME)
@@ -416,7 +436,8 @@ object AuthManager {
     private val logger = LoggerFactory.getLogger(AuthManager::class.java)
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun validateCaptcha(response: String, remoteIp: InetAddress?, expectedAction: String?, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun validateCaptcha(response: String, remoteIp: InetAddress?, expectedAction: String?): Boolean {
         val secretKey = application.generalConfig.turnstileSecret
                 ?: return true
 

@@ -186,4 +186,19 @@ class ApplicationData(
 
         block(updData)
     }
+
+    suspend fun <T> withTransactionContext(block: suspend context(ApplicationData) () -> T) = dsl.transactionCoroutine { config ->
+        val updData = ApplicationData(
+            dsl = config.dsl(),
+            webhookConfig = webhookConfig,
+            emailConfig = emailConfig,
+            generalConfig = generalConfig,
+            saveDirectory = saveDirectory,
+            levelsDirectory = levelsDirectory,
+        )
+
+        context(updData) {
+            block()
+        }
+    }
 }

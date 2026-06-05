@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 import java.util.Properties
 
 object EmailManager {
-    suspend fun sendMailGeneric(subject: String, text: String, to: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun sendMailGeneric(subject: String, text: String, to: String) {
         if (application.emailConfig == null) {
             return
         }
@@ -49,7 +50,8 @@ object EmailManager {
         }
     }
 
-    suspend fun sendPasswordResetEmail(to: String, token: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun sendPasswordResetEmail(to: String, token: String) {
         val resetUrl = application.generalConfig.toolsPageUrl + "/account/continue-reset?k=$token"
 
         this.sendMailGeneric(
@@ -62,11 +64,11 @@ object EmailManager {
                 Do not reply as this inbox is not monitored.
             """.trimIndent(),
             to,
-            application
         )
     }
 
-    suspend fun sendAccountVerificationEmail(to: String, token: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun sendAccountVerificationEmail(to: String, token: String) {
         val resetUrl = application.generalConfig.toolsPageUrl + "/account/verify-account?k=$token"
 
         this.sendMailGeneric(
@@ -79,7 +81,6 @@ object EmailManager {
                 Do not reply as this inbox is not monitored.
             """.trimIndent(),
             to,
-            application
         )
     }
 }

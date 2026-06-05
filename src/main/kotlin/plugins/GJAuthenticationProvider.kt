@@ -26,7 +26,7 @@ data class GJAccountPrincipal(
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
     private var applicationData = config.applicationData!!
 
-    override suspend fun onAuthenticate(context: AuthenticationContext) {
+    override suspend fun onAuthenticate(context: AuthenticationContext): Unit = context(applicationData) {
         val call = context.call
         val postParameters = runCatching { call.receiveNullable<Parameters>() }.getOrNull()
         
@@ -36,7 +36,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
         val authorizationHeader = call.request.headers[HttpHeaders.Authorization]
         if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
             val token = authorizationHeader.substringAfter("Bearer ")
-            val tokenCheck = AuthManager.checkToken(token, applicationData)
+            val tokenCheck = AuthManager.checkToken(token)
             
             if (tokenCheck != null) {
                 // the userid should be present for an ingame user, but good to have the fallback anyways
@@ -63,11 +63,11 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 cause = AuthenticationFailedCause.NoCredentials
             } else {
                 val filteredName = if (userName != null) WordFilter.filterAndCheck(userName) else null
-                val result = UsersManager.getUser(udid, filteredName, applicationData)
+                val result = UsersManager.getUser(udid, filteredName)
                 if (result != null && result.accountId == null) { // block registered users from unregistered auth
                     // update username if name received in post is different
                     if (!filteredName.isNullOrEmpty() && result.userName != filteredName) {
-                        UsersManager.updateUsername(result.userId, filteredName, applicationData)
+                        UsersManager.updateUsername(result.userId, filteredName)
                     }
 
                     principal = GJUserPrincipal(result.userId, null, 0)
@@ -75,7 +75,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
             }
         } else {
             if (gjp2 != null) {
-                val result = AuthManager.checkGJP2(accountId, gjp2, applicationData)
+                val result = AuthManager.checkGJP2(accountId, gjp2)
                 if (result != null && result.userId != null) {
                     principal = GJUserPrincipal(result.userId, result.accountId, result.permissionLevel)
                 }
@@ -84,7 +84,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                     InetAddress.getByName(call.request.origin.remoteAddress)
                 }
 
-                val result = AuthManager.checkSession(accountId, clientIp, applicationData)
+                val result = AuthManager.checkSession(accountId, clientIp)
                 if (result != null && result.userId != null) {
                     principal = GJUserPrincipal(
                         result.userId, accountId, result.permissionLevel

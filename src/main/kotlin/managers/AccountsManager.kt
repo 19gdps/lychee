@@ -47,7 +47,8 @@ object AccountsManager {
         USERNAME_TOO_SHORT(-9),
     }
 
-    suspend fun checkAccountLimit(ip: InetAddress, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun checkAccountLimit(ip: InetAddress): Int {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(24)
 
@@ -58,7 +59,8 @@ object AccountsManager {
             .awaitSingle().value1()
     }
 
-    suspend fun registerAccount(username: String, password: String, email: String, ip: InetAddress, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun registerAccount(username: String, password: String, email: String, ip: InetAddress): Int {
         val (encodedPassword, encodedGJP2) = AuthManager.encodePassword(password)
         val inet = Inet.inet(ip)
 
@@ -75,25 +77,26 @@ object AccountsManager {
             .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
             .awaitSingle().value1()!!
 
-        if (!checkForOwner(application)) {
-            promoteAccount(registeredId, 3, application)
+        if (!this.checkForOwner()) {
+            this.promoteAccount(registeredId, 3)
         }
 
         return registeredId
     }
 
-    suspend fun checkAccountDetails(username: String, password: String, email: String, application: ApplicationData): RegistrationResult {
+    context(application: ApplicationData)
+    suspend fun checkAccountDetails(username: String, password: String, email: String): RegistrationResult {
         val passCheck = checkPassword(password)
         if (passCheck != RegistrationResult.SUCCESS) {
             return passCheck
         }
 
-        val nameCheck = checkUsername(username, application)
+        val nameCheck = checkUsername(username)
         if (nameCheck != RegistrationResult.SUCCESS) {
             return nameCheck
         }
 
-        val emailCheck = checkEmail(email, application)
+        val emailCheck = checkEmail(email)
         if (emailCheck != RegistrationResult.SUCCESS) {
             return emailCheck
         }
@@ -101,7 +104,8 @@ object AccountsManager {
         return RegistrationResult.SUCCESS
     }
 
-    private suspend fun checkEmail(email: String, application: ApplicationData): RegistrationResult {
+    context(application: ApplicationData)
+    private suspend fun checkEmail(email: String): RegistrationResult {
         // email validation is weird and it doesn't really matter
         if (!email.contains('@') || !email.contains('.')) {
             return RegistrationResult.INVALID_EMAIL
@@ -136,7 +140,8 @@ object AccountsManager {
         return RegistrationResult.SUCCESS
     }
 
-    suspend fun checkUsername(userName: String, application: ApplicationData): RegistrationResult {
+    context(application: ApplicationData)
+    suspend fun checkUsername(userName: String): RegistrationResult {
         if (userName.length < 3) {
             return RegistrationResult.USERNAME_TOO_SHORT
         }
@@ -167,35 +172,40 @@ object AccountsManager {
      * 
      * @return the accountId of the user, or null if none found
      */
-    suspend fun accountForUser(userId: Int, application: ApplicationData): Int? {
+    context(application: ApplicationData)
+    suspend fun accountForUser(userId: Int): Int? {
         return application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.USER_ID.eq(userId))
             .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.ACCOUNT_ID)
     }
 
-    suspend fun userForAccount(accountId: Int, application: ApplicationData): Int? {
+    context(application: ApplicationData)
+    suspend fun userForAccount(accountId: Int): Int? {
         return application.dsl.select(Accounts.ACCOUNTS.USER_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull()?.getValue(Accounts.ACCOUNTS.USER_ID)
     }
 
-    private suspend fun updateBackupFilename(accountId: Int, filename: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    private suspend fun updateBackupFilename(accountId: Int, filename: String) {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.BACKUP_FILENAME, filename)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    private suspend fun getBackupFilename(accountId: Int, application: ApplicationData): String? {
+    context(application: ApplicationData)
+    private suspend fun getBackupFilename(accountId: Int): String? {
         return application.dsl.select(Accounts.ACCOUNTS.BACKUP_FILENAME)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitFirstOrNull()?.value1()
     }
 
-    private suspend fun deleteBackupData(filename: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    private suspend fun deleteBackupData(filename: String) {
         val savePath = application.saveDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
@@ -204,7 +214,8 @@ object AccountsManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    private suspend fun saveDataToFile(saveData: String, application: ApplicationData): String {
+    context(application: ApplicationData)
+    private suspend fun saveDataToFile(saveData: String): String {
         val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
@@ -217,18 +228,20 @@ object AccountsManager {
         return filename
     }
 
-    suspend fun backupSaveData(accountId: Int, saveData: String, application: ApplicationData) {
-        val currentBackup = this.getBackupFilename(accountId, application)
-        val newFilename = this.saveDataToFile(saveData, application)
-        this.updateBackupFilename(accountId, newFilename, application)
+    context(application: ApplicationData)
+    suspend fun backupSaveData(accountId: Int, saveData: String) {
+        val currentBackup = this.getBackupFilename(accountId)
+        val newFilename = this.saveDataToFile(saveData)
+        this.updateBackupFilename(accountId, newFilename)
 
         if (currentBackup != null) {
-            this.deleteBackupData(currentBackup, application)
+            this.deleteBackupData(currentBackup)
         }
     }
 
-    suspend fun getSaveData(accountId: Int, application: ApplicationData): String? {
-        val filename = this.getBackupFilename(accountId, application) ?: return null
+    context(application: ApplicationData)
+    suspend fun getSaveData(accountId: Int): String? {
+        val filename = this.getBackupFilename(accountId) ?: return null
         val savePath = application.saveDirectory.resolve(filename)
 
         return withContext(Dispatchers.IO) {
@@ -236,14 +249,16 @@ object AccountsManager {
         }
     }
 
-    suspend fun updateAccountUser(accountId: Int, userId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateAccountUser(accountId: Int, userId: Int) {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.USER_ID, userId)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun checkForOwner(application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkForOwner(): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne()
@@ -253,14 +268,16 @@ object AccountsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun promoteAccount(accountId: Int, level: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun promoteAccount(accountId: Int, level: Int) {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.PERMISSION_LEVEL, level)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    suspend fun getAccountDetails(accountId: Int, application: ApplicationData): AccountDetails? {
+    context(application: ApplicationData)
+    suspend fun getAccountDetails(accountId: Int): AccountDetails? {
         val info = application.dsl.select(
             Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME,
             Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL,
@@ -277,14 +294,16 @@ object AccountsManager {
         )
     }
 
-    suspend fun updateAccountName(accountId: Int, accountName: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateAccountName(accountId: Int, accountName: String) {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.NAME, accountName)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
     }
 
-    fun getAccountsForEmail(email: String, application: ApplicationData): List<ApiMinimalAccountPair> {
+    context(application: ApplicationData)
+    fun getAccountsForEmail(email: String): List<ApiMinimalAccountPair> {
         return application.dsl.select(Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.EMAIL.eq(email))
@@ -296,7 +315,8 @@ object AccountsManager {
             }
     }
 
-    suspend fun checkUnverifiedAccountsForEmail(email: String, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkUnverifiedAccountsForEmail(email: String): Boolean {
         return application.dsl.select(DSL.exists(DSL.selectOne()
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.EMAIL.eq(email)
@@ -311,7 +331,8 @@ object AccountsManager {
         return Base64.UrlSafe.encode(encodedData)
     }
 
-    suspend fun beginReset(email: String, verification: Boolean, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun beginReset(email: String, verification: Boolean): String {
         val token = genEmailToken(email)
 
         val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
@@ -326,7 +347,8 @@ object AccountsManager {
         return token
     }
 
-    suspend fun checkResetTime(email: String, verification: Boolean, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkResetTime(email: String, verification: Boolean): Boolean {
         val exp = OffsetDateTime.now().minusMinutes(15)
 
         val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
@@ -339,7 +361,8 @@ object AccountsManager {
             .awaitSingle().value1()
     }
 
-    fun checkResetToken(token: String, verification: Boolean, application: ApplicationData): List<ApiMinimalAccountPair> {
+    context(application: ApplicationData)
+    fun checkResetToken(token: String, verification: Boolean): List<ApiMinimalAccountPair> {
         val exp = OffsetDateTime.now().minusMinutes(15)
 
         val checkColumn = if (verification) Accounts.ACCOUNTS.ACTIVATION_TIME else Accounts.ACCOUNTS.RESET_TIME
@@ -357,7 +380,8 @@ object AccountsManager {
             }
     }
 
-    suspend fun clearResetToken(accountId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearResetToken(accountId: Int) {
         application.dsl.update(Accounts.ACCOUNTS)
             .setNull(Accounts.ACCOUNTS.RESET_TIME)
             .setNull(Accounts.ACCOUNTS.RESET_KEY)
@@ -365,7 +389,8 @@ object AccountsManager {
             .awaitSingle()
     }
 
-    suspend fun verifyAccount(accountId: Int, verified: Boolean = true, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun verifyAccount(accountId: Int, verified: Boolean = true) {
         application.dsl.update(Accounts.ACCOUNTS)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)
@@ -374,7 +399,8 @@ object AccountsManager {
             .awaitSingle()
     }
 
-    suspend fun verifyToken(token: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun verifyToken(token: String) {
         application.dsl.update(Accounts.ACCOUNTS)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)

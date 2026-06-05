@@ -16,7 +16,8 @@ object LevelPointsManager {
      *
      * note: this method assumes that all point shares are up-to-date
      */
-    suspend fun updateLevelPoints(levelId: Int, applicationData: ApplicationData) = applicationData.withTransaction { application ->
+    context(applicationData: ApplicationData)
+    suspend fun updateLevelPoints(levelId: Int) = applicationData.withTransaction { application ->
         val level = application.dsl.select(
             Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.GIVEN_POINTS,
             Levels.LEVELS.DISABLE_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.SOFT_DELETED
@@ -72,7 +73,8 @@ object LevelPointsManager {
             .awaitSingle()
     }
 
-    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean, applicationData: ApplicationData) = applicationData.withTransaction { application ->
+    context(applicationData: ApplicationData)
+    suspend fun toggleHostPoints(levelId: Int, pointsDisabled: Boolean): Unit = applicationData.withTransaction { application ->
         val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -103,7 +105,8 @@ object LevelPointsManager {
             .awaitSingle()
     }
 
-    suspend fun sharePoints(levelId: Int, targetUser: Int, applicationData: ApplicationData) = applicationData.withTransaction { application ->
+    context(applicationData: ApplicationData)
+    suspend fun sharePoints(levelId: Int, targetUser: Int): Unit = applicationData.withTransaction { application ->
         val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -130,7 +133,8 @@ object LevelPointsManager {
             .awaitSingle()
     }
 
-    suspend fun removeAllShares(levelId: Int, applicationData: ApplicationData) = applicationData.withTransaction { application ->
+    context(applicationData: ApplicationData)
+    suspend fun removeAllShares(levelId: Int) = applicationData.withTransaction { application ->
         val sharedUsers = application.dsl.select(PointShares.POINT_SHARES.USER_ID)
             .from(PointShares.POINT_SHARES)
             .where(PointShares.POINT_SHARES.LEVEL_ID.eq(levelId))
@@ -159,7 +163,8 @@ object LevelPointsManager {
             .awaitSingle()
     }
 
-    suspend fun changeLevelCreator(levelId: Int, targetId: Int, applicationData: ApplicationData) = applicationData.withTransaction { application ->
+    context(applicationData: ApplicationData)
+    suspend fun changeLevelCreator(levelId: Int, targetId: Int) = applicationData.withTransaction { application ->
         val levelInfo = application.dsl.select(Levels.LEVELS.GIVEN_POINTS, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DISABLE_POINTS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -225,7 +230,8 @@ object LevelPointsManager {
             .awaitSingle()
     }
 
-    fun getSharedPoints(application: ApplicationData): List<PointShare> {
+    context(application: ApplicationData)
+    fun getSharedPoints(): List<PointShare> {
         val levelUser = Users.USERS.`as`("level_user")
         val shareUser = Users.USERS.`as`("share_user")
 

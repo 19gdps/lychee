@@ -31,31 +31,33 @@ import java.util.zip.Deflater
 import kotlin.io.encoding.Base64
 import kotlin.math.min
 
-suspend fun registerAccountInner(userName: String, password: String, email: String, ip: InetAddress, applicationData: ApplicationData): Int {
-    if (AccountsManager.checkAccountLimit(ip, applicationData) > 1) {
+context(application: ApplicationData)
+suspend fun registerAccountInner(userName: String, password: String, email: String, ip: InetAddress): Int {
+    if (AccountsManager.checkAccountLimit(ip) > 1) {
         throw GJError(-1)
     }
 
     val filteredUsername = WordFilter.filterAndCheck(userName) ?: throw GJError(-2)
 
-    val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, password, email, applicationData)
+    val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, password, email)
     if (detailsCheck != RegistrationResult.SUCCESS) {
         throw GJError(detailsCheck.gjError)
     }
 
-    val accountId = AccountsManager.registerAccount(filteredUsername, password, email, ip, applicationData)
+    val accountId = AccountsManager.registerAccount(filteredUsername, password, email, ip)
 
-    if (applicationData.generalConfig.accountVerification) {
-        val token = AccountsManager.beginReset(email, true, applicationData)
-        EmailManager.sendAccountVerificationEmail(email, token, applicationData)
+    if (application.generalConfig.accountVerification) {
+        val token = AccountsManager.beginReset(email, true)
+        EmailManager.sendAccountVerificationEmail(email, token)
     } else {
-        AccountsManager.verifyAccount(accountId, true, applicationData)
+        AccountsManager.verifyAccount(accountId, true)
     }
 
     return 1
 }
 
-suspend fun registerAccount(call: RoutingCall, applicationData: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun registerAccount(call: RoutingCall): String {
     // userName=%s&password=%s&email=%s&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -71,13 +73,11 @@ suspend fun registerAccount(call: RoutingCall, applicationData: ApplicationData)
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    return registerAccountInner(userName, password, email, clientIp, applicationData).toString()
+    return registerAccountInner(userName, password, email, clientIp).toString()
 }
 
-suspend fun loginAccount(
-    call: RoutingCall,
-    application: ApplicationData,
-): String {
+context(application: ApplicationData)
+suspend fun loginAccount(call: RoutingCall): String {
     // udid=%s&userName=%s&password=%s&secret=
     val formParameters = call.receiveParameters()
 
@@ -96,7 +96,7 @@ suspend fun loginAccount(
 
     // block the wine udid (old 1.9 bug)
     val deviceUser = if (udid.isNullOrEmpty() || udid == "S15210001000") null
-        else UsersManager.getUser(udid, userName, application)!!
+        else UsersManager.getUser(udid, userName)!!
 
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
@@ -104,10 +104,10 @@ suspend fun loginAccount(
 
      val loginResult = if (formParameters.contains("password")) {
         val password = formParameters["password"]!!
-        AuthManager.checkLoginLimited(clientIp, userName, password, application)
+        AuthManager.checkLoginLimited(clientIp, userName, password)
     } else {
         val gjp2 = formParameters["gjp2"]!!
-        AuthManager.checkGJP2Limited(clientIp, userName, gjp2, application)
+        AuthManager.checkGJP2Limited(clientIp, userName, gjp2)
     }
 
     val (accountId, userId) = when (loginResult) {
@@ -129,31 +129,32 @@ suspend fun loginAccount(
 
     if (deviceUser == null) {
         // create a new user and assign
-        val newUser = UsersManager.createUser(null, userName, application)
-        AccountsManager.updateAccountUser(accountId, newUser.userId, application)
+        val newUser = UsersManager.createUser(null, userName)
+        AccountsManager.updateAccountUser(accountId, newUser.userId)
 
         return "$accountId,${newUser.userId}"
     }
 
     if (userId == null) {
-        AccountsManager.updateAccountUser(accountId, deviceUser.userId, application)
-        UsersManager.clearUserDevice(deviceUser.userId, application)
+        AccountsManager.updateAccountUser(accountId, deviceUser.userId)
+        UsersManager.clearUserDevice(deviceUser.userId)
         return "$accountId,${deviceUser.userId}"
     }
 
     if (deviceUser.userId != userId) {
-        UsersManager.mergeUser(deviceUser.userId, userId, application)
+        UsersManager.mergeUser(deviceUser.userId, userId)
     }
 
     // update user's name to reflect account name, if they don't match
     if (deviceUser.userName != userName) {
-        UsersManager.updateUsername(userId, userName, application)
+        UsersManager.updateUsername(userId, userName)
     }
 
     return "$accountId,$userId"
 }
 
-suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun backupAccount(call: RoutingCall): String {
     // userName=%s&password=%s&saveData=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -170,7 +171,7 @@ suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): 
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, applicationData)
+    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password)
     val (accountId, _) = when (loginResult) {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
         is AuthManager.AccountLoginResult.Limited -> throw GJError(-5)
@@ -183,12 +184,13 @@ suspend fun backupAccount(call: RoutingCall, applicationData: ApplicationData): 
         throw GJError(-1)
     }
 
-    AccountsManager.backupSaveData(accountId, saveData, applicationData)
+    AccountsManager.backupSaveData(accountId, saveData)
 
     return "1"
 }
 
-suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun syncAccount(call: RoutingCall): String {
     // userName=%s&password=%s&secret=%s
     // gamemanager;cclocallevels
     // -2 = login failed
@@ -205,14 +207,14 @@ suspend fun syncAccount(call: RoutingCall, applicationData: ApplicationData): St
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password, applicationData)
+    val loginResult = AuthManager.checkLoginLimited(clientIp, userName, password)
     val (accountId, _) = when (loginResult) {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
         is AuthManager.AccountLoginResult.Limited -> throw GJError(-5)
         else -> throw GJError(-2)
     }
 
-    return AccountsManager.getSaveData(accountId, applicationData)
+    return AccountsManager.getSaveData(accountId)
         ?: throw GJError(-1)
 }
 
@@ -235,7 +237,8 @@ fun compressString(s: String): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun syncAccountNew(call: RoutingCall, applicationData: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun syncAccountNew(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
@@ -250,13 +253,13 @@ suspend fun syncAccountNew(call: RoutingCall, applicationData: ApplicationData):
     val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 19
     val binaryVersion = formParameters["binaryVersion"]?.toIntOrNull() ?: 34
 
-    val saveData = AccountsManager.getSaveData(userInfo.accountId, applicationData)
+    val saveData = AccountsManager.getSaveData(userInfo.accountId)
         ?: throw GJError(-1)
 
     // for some reason the "random string" appears to always be valid base64 data?
     val randomString = "NkYqMmtOZTM4aDJEYiFK"
 
-    val verifyData = LevelsManager.getAllMapPacks(applicationData)
+    val verifyData = LevelsManager.getAllMapPacks()
     val packString = verifyData.items.joinToString("|") {
         encodeToGJFormat(
             GJMapPack.fromApiPack(it),
@@ -266,7 +269,7 @@ suspend fun syncAccountNew(call: RoutingCall, applicationData: ApplicationData):
 
     val finalPackString = randomString + compressString(packString) + randomString
 
-    val levelsData = LevelsManager.getAllRatedLevels(applicationData)
+    val levelsData = LevelsManager.getAllRatedLevels()
     val levelsString = levelsData.joinToString(",") {
         "${it.first},${it.second}"
     }
@@ -275,7 +278,8 @@ suspend fun syncAccountNew(call: RoutingCall, applicationData: ApplicationData):
     return "$saveData;$gameVersion;$binaryVersion;$finalLevelsString;$finalPackString"
 }
 
-suspend fun backupAccountNew(call: RoutingCall, applicationData: ApplicationData): String {
+context(application: ApplicationData)
+suspend fun backupAccountNew(call: RoutingCall): String {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfv3899gc9") {
@@ -293,12 +297,12 @@ suspend fun backupAccountNew(call: RoutingCall, applicationData: ApplicationData
         throw GJError(-1)
     }
 
-    AccountsManager.backupSaveData(userInfo.accountId, saveData, applicationData)
+    AccountsManager.backupSaveData(userInfo.accountId, saveData)
 
     return "1"
 }
 
-fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String {
+fun checkModStatus(call: RoutingCall): String {
     val userInfo = call.principal<GJUserPrincipal>()!!
     if (userInfo.permissions <= 0) {
         throw GJError(-1)
@@ -307,34 +311,35 @@ fun checkModStatus(call: RoutingCall, applicationData: ApplicationData): String 
     return min(userInfo.permissions, 2).toString()
 }
 
-fun Application.configureAccounts(application: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureAccounts() {
     routing {
         post("/accounts/backupGJAccount.php") {
-            call.respondText(backupAccount(call, application))
+            call.respondText(backupAccount(call))
         }
         post("/accounts/syncGJAccount.php") {
-            call.respondText(syncAccount(call, application))
+            call.respondText(syncAccount(call))
         }
         post("/accounts/loginGJAccount.php") {
-            call.respondText(loginAccount(call, application))
+            call.respondText(loginAccount(call))
         }
         post("/accounts/registerGJAccount.php") {
-            call.respondText(registerAccount(call, application))
+            call.respondText(registerAccount(call))
         }
 
         post("/getAccountURL.php") {
-            call.respondText(assertGJNonNull(application.generalConfig.serverUrl))
+            call.respondText(assertGJNonNull(applicationData.generalConfig.serverUrl))
         }
 
         authenticate("base") {
             post("/requestUserAccess.php") {
-                call.respondText(checkModStatus(call, application))
+                call.respondText(checkModStatus(call))
             }
             post("/database/accounts/syncGJAccountNew.php") {
-                call.respondText(syncAccountNew(call, application))
+                call.respondText(syncAccountNew(call))
             }
             post("/database/accounts/backupGJAccountNew.php") {
-                call.respondText(backupAccountNew(call, application))
+                call.respondText(backupAccountNew(call))
             }
         }
     }

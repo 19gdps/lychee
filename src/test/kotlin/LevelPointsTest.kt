@@ -1,5 +1,7 @@
 package dev.xyze.lychee
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.LoggerContext
 import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
@@ -7,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.slf4j.LoggerFactory
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -33,8 +36,13 @@ class LevelPointsTest {
                 saveDirectory = saveDir,
                 levelsDirectory = saveDir,
             )
+
+        (LoggerFactory.getILoggerFactory() as LoggerContext)
+            .getLogger("org.jooq")
+            .level = Level.DEBUG
     }
 
+    context(_: ApplicationData)
     private suspend fun uploadTestLevel(userId: Int) = LevelsManager.uploadLevel(
         info = LevelsManager.UploadLevelData(
             name = "hi",
@@ -58,14 +66,14 @@ class LevelPointsTest {
         dataFilename = "hi",
         levelHash = "hi",
         reupload = false,
-        applicationData
     )
 
-    private suspend fun getUserCreatorPoints(userId: Int) = UsersManager.getUserInfo(userId, 19, false, applicationData).creatorPoints
+    context(_: ApplicationData)
+    private suspend fun getUserCreatorPoints(userId: Int) = UsersManager.getUserInfo(userId, 19, false).creatorPoints
 
     @Test
-    suspend fun `basic rate`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
+    suspend fun `basic rate`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -78,15 +86,14 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 0,
-            application = applicationData
         )
 
         assertEquals(1, getUserCreatorPoints(user.userId))
     }
 
     @Test
-    suspend fun `super rate`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
+    suspend fun `super rate`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -99,15 +106,14 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(4, getUserCreatorPoints(user.userId))
     }
 
     @Test
-    suspend fun `basic rate changed to super`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
+    suspend fun `basic rate changed to super`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -120,7 +126,6 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 0,
-            application = applicationData
         )
 
         assertEquals(1, getUserCreatorPoints(user.userId))
@@ -132,15 +137,14 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(4, getUserCreatorPoints(user.userId))
     }
 
     @Test
-    suspend fun `super rate changed to deletion`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
+    suspend fun `super rate changed to deletion`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -153,20 +157,19 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(4, getUserCreatorPoints(user.userId))
 
-        LevelsManager.markLevelDeleted(levelId, applicationData)
+        LevelsManager.markLevelDeleted(levelId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
     }
 
     @Test
-    suspend fun `feature transferred account`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
+    suspend fun `feature transferred account`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -179,22 +182,21 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
 
-        LevelPointsManager.changeLevelCreator(levelId, user2.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user2.userId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
     }
 
     @Test
-    suspend fun `shared creator points`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
-        val user3 = UsersManager.createUser("test-device3", "test3", applicationData)
+    suspend fun `shared creator points`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
+        val user3 = UsersManager.createUser("test-device3", "test3")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -207,20 +209,19 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
 
-        LevelPointsManager.sharePoints(levelId, user2.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user2.userId)
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
         assertEquals(0, getUserCreatorPoints(user3.userId))
 
-        LevelPointsManager.sharePoints(levelId, user3.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user3.userId)
 
-        LevelPointsManager.changeLevelCreator(levelId, user2.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user2.userId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
@@ -233,7 +234,6 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(0, getUserCreatorPoints(user.userId))
@@ -242,10 +242,10 @@ class LevelPointsTest {
     }
 
     @Test
-    suspend fun `shared creator points with host points disabled`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
-        val user3 = UsersManager.createUser("test-device3", "test3", applicationData)
+    suspend fun `shared creator points with host points disabled`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
+        val user3 = UsersManager.createUser("test-device3", "test3")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -258,22 +258,21 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
-        LevelPointsManager.toggleHostPoints(levelId, true, applicationData)
+        LevelPointsManager.toggleHostPoints(levelId, true)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
 
-        LevelPointsManager.sharePoints(levelId, user2.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user2.userId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
         assertEquals(0, getUserCreatorPoints(user3.userId))
 
-        LevelPointsManager.sharePoints(levelId, user3.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user3.userId)
 
-        LevelPointsManager.changeLevelCreator(levelId, user2.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user2.userId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
@@ -286,14 +285,13 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
         assertEquals(4, getUserCreatorPoints(user3.userId))
 
-        LevelPointsManager.toggleHostPoints(levelId, false, applicationData)
+        LevelPointsManager.toggleHostPoints(levelId, false)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(4, getUserCreatorPoints(user2.userId))
@@ -301,10 +299,10 @@ class LevelPointsTest {
     }
 
     @Test
-    suspend fun `share removal`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
-        val user3 = UsersManager.createUser("test-device3", "test3", applicationData)
+    suspend fun `share removal`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
+        val user3 = UsersManager.createUser("test-device3", "test3")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -317,26 +315,25 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
 
-        LevelPointsManager.sharePoints(levelId, user2.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user2.userId)
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
         assertEquals(0, getUserCreatorPoints(user3.userId))
 
-        LevelPointsManager.sharePoints(levelId, user3.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user3.userId)
 
-        LevelPointsManager.changeLevelCreator(levelId, user2.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user2.userId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
         assertEquals(2, getUserCreatorPoints(user3.userId))
 
-        LevelPointsManager.removeAllShares(levelId, applicationData)
+        LevelPointsManager.removeAllShares(levelId)
 
         assertEquals(0, getUserCreatorPoints(user.userId))
         assertEquals(2, getUserCreatorPoints(user2.userId))
@@ -349,7 +346,6 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 2,
-            application = applicationData
         )
 
         assertEquals(0, getUserCreatorPoints(user.userId))
@@ -358,9 +354,9 @@ class LevelPointsTest {
     }
 
     @Test
-    suspend fun `hot potato`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
+    suspend fun `hot potato`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -373,23 +369,22 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
 
-        LevelPointsManager.changeLevelCreator(levelId, user2.userId, applicationData)
-        LevelPointsManager.changeLevelCreator(levelId, user.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user2.userId)
+        LevelPointsManager.changeLevelCreator(levelId, user.userId)
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
     }
 
     @Test
-    suspend fun `hot potato (but like, evil)`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
+    suspend fun `hot potato (but like, evil)`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -402,13 +397,12 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
 
-        LevelPointsManager.changeLevelCreator(levelId, user.userId, applicationData)
+        LevelPointsManager.changeLevelCreator(levelId, user.userId)
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
@@ -416,9 +410,9 @@ class LevelPointsTest {
 
 
     @Test
-    suspend fun `attempted share with self`() {
-        val user = UsersManager.createUser("test-device", "test", applicationData)
-        val user2 = UsersManager.createUser("test-device2", "test2", applicationData)
+    suspend fun `attempted share with self`() = context(applicationData) {
+        val user = UsersManager.createUser("test-device", "test")
+        val user2 = UsersManager.createUser("test-device2", "test2")
 
         val levelId = uploadTestLevel(user.userId)
 
@@ -431,13 +425,12 @@ class LevelPointsTest {
             demon = false,
             auto = false,
             rating = 1,
-            application = applicationData
         )
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))
 
-        LevelPointsManager.sharePoints(levelId, user.userId, applicationData)
+        LevelPointsManager.sharePoints(levelId, user.userId)
 
         assertEquals(2, getUserCreatorPoints(user.userId))
         assertEquals(0, getUserCreatorPoints(user2.userId))

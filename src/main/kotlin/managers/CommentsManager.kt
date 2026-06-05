@@ -46,7 +46,8 @@ object CommentsManager {
             created = record.getValue(Comments.COMMENTS.TIMESTAMP)!!.toInstant().toKotlinInstant(),
         )
 
-    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress, application: ApplicationData): Long {
+    context(application: ApplicationData)
+    suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress): Long {
         val inet = Inet.inet(ip)
 
         val isBanned = application.dsl.select(
@@ -62,7 +63,7 @@ object CommentsManager {
             return -10
         }
 
-        if (!LevelsManager.checkLevelExists(levelId, application)) {
+        if (!LevelsManager.checkLevelExists(levelId)) {
             return -1
         }
 
@@ -76,7 +77,8 @@ object CommentsManager {
             .awaitSingle().commentId ?: -1
     }
 
-    private suspend fun checkCommentExists(commentId: Long, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    private suspend fun checkCommentExists(commentId: Long): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne().from(Comments.COMMENTS)
@@ -85,8 +87,9 @@ object CommentsManager {
         ).awaitSingle().value1()
     }
 
-    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?, application: ApplicationData): Boolean {
-        if (!this.checkCommentExists(commentId, application)) {
+    context(application: ApplicationData)
+    private suspend fun hasLikedComment(commentId: Long, ip: InetAddress, userId: Int?): Boolean {
+        if (!this.checkCommentExists(commentId)) {
             return true
         }
 
@@ -114,8 +117,9 @@ object CommentsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?, application: ApplicationData) {
-        if (this.hasLikedComment(commentId, ip, userId, application)) {
+    context(application: ApplicationData)
+    suspend fun likeComment(commentId: Long, isLike: Boolean, ip: InetAddress, userId: Int?) {
+        if (this.hasLikedComment(commentId, ip, userId)) {
             return
         }
 
@@ -137,8 +141,9 @@ object CommentsManager {
         }
     }
 
-    suspend fun canDeleteComment(levelId: Int, commentId: Long, userId: Int, application: ApplicationData): Boolean {
-        if (!LevelsManager.checkLevelExists(levelId, application)) {
+    context(application: ApplicationData)
+    suspend fun canDeleteComment(levelId: Int, commentId: Long, userId: Int): Boolean {
+        if (!LevelsManager.checkLevelExists(levelId)) {
             return false
         }
 
@@ -150,16 +155,18 @@ object CommentsManager {
             return true
         }
 
-        return LevelsManager.hasCreatedLevel(levelId, userId, application)
+        return LevelsManager.hasCreatedLevel(levelId, userId)
     }
 
-    suspend fun deleteComment(commentId: Long, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun deleteComment(commentId: Long) {
         application.dsl.deleteFrom(Comments.COMMENTS)
             .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .awaitSingle()
     }
 
-    suspend fun dispatchCommand(command: String, userInfo: CommandUserInfo, application: ApplicationData): Boolean {
+    context(_: ApplicationData)
+    suspend fun dispatchCommand(command: String, userInfo: CommandUserInfo): Boolean {
         if (command.isBlank()) {
             return false
         }
@@ -169,7 +176,7 @@ object CommentsManager {
         val name = parts.first()
         val args = parts.drop(1)
 
-        return LevelsManager.dispatchCommand(name, args, userInfo, application)
+        return LevelsManager.dispatchCommand(name, args, userInfo)
     }
 
     enum class CommentSearchSort {
@@ -189,7 +196,8 @@ object CommentsManager {
         val ascending: Boolean = false,
     )
 
-    fun buildAdvancedSearchQuery(params: AdvancedSearchParams, count: Boolean, application: ApplicationData): SelectQuery<Record> {
+    context(application: ApplicationData)
+    fun buildAdvancedSearchQuery(params: AdvancedSearchParams, count: Boolean): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Comments.COMMENTS)
 
@@ -278,27 +286,30 @@ object CommentsManager {
         return query
     }
 
-    suspend fun advancedSearch(params: AdvancedSearchParams, application: ApplicationData): Paginated<ApiComment> {
-        val totalCount = buildAdvancedSearchQuery(params, true, application)
+    context(application: ApplicationData)
+    suspend fun advancedSearch(params: AdvancedSearchParams): Paginated<ApiComment> {
+        val totalCount = buildAdvancedSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
             return Paginated(emptyList(), 0)
         }
 
-        val comments = buildAdvancedSearchQuery(params, false, application)
+        val comments = buildAdvancedSearchQuery(params, false)
             .map(::mapRecord)
 
         return Paginated(comments, totalCount)
     }
 
-    suspend fun deleteInList(list: List<Long>, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun deleteInList(list: List<Long>) {
         application.dsl.deleteFrom(Comments.COMMENTS)
             .where(Comments.COMMENTS.COMMENT_ID.`in`(list))
             .awaitSingle()
     }
 
-    suspend fun hideInList(list: List<Long>, hide: Boolean, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun hideInList(list: List<Long>, hide: Boolean) {
         application.dsl.update(Comments.COMMENTS)
             .set(Comments.COMMENTS.HIDDEN, hide)
             .where(Comments.COMMENTS.COMMENT_ID.`in`(list))

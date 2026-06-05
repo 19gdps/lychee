@@ -74,7 +74,8 @@ data class FinishResetBody(val token: String, val accountId: Int, val password: 
 data class ManualVerificationBody(val reset: Boolean)
 
 @OptIn(ExperimentalUuidApi::class)
-fun Application.configureApiAccounts(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiAccounts() {
     routing {
         post("/api/logout") {
             // authkey={}&mode={single|all}
@@ -95,11 +96,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             }
 
             if (mode == "single") {
-                AuthManager.clearToken(token, applicationData)
+                AuthManager.clearToken(token)
             } else {
-                val result = AuthManager.checkToken(token, applicationData)
+                val result = AuthManager.checkToken(token)
                 if (result != null) {
-                    AuthManager.clearAllTokens(result.accountId, applicationData)
+                    AuthManager.clearAllTokens(result.accountId)
                 }
             }
 
@@ -128,7 +129,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 InetAddress.getByName(call.request.origin.remoteAddress)
             }
 
-            val accountData = AuthManager.checkLoginLimited(clientIp, username, password, applicationData)
+            val accountData = AuthManager.checkLoginLimited(clientIp, username, password)
             val accountId = when (accountData) {
                 is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
                 is AuthManager.AccountLoginResult.Limited -> return@post call.respond(buildJsonObject {
@@ -145,7 +146,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 })
             }
 
-            val token = AuthManager.createToken(accountId, clientIp, applicationData)
+            val token = AuthManager.createToken(accountId, clientIp)
             call.respond(buildJsonObject {
                     put("success", true)
                     put("message", "Successfully logged in!")
@@ -163,7 +164,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 return@post
             }
 
-            val result = AuthManager.checkToken(token, applicationData) ?: run {
+            val result = AuthManager.checkToken(token) ?: run {
                 call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Invalid token")
@@ -172,7 +173,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             }
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            AuthManager.createSession(result.accountId, clientIp, applicationData)
+            AuthManager.createSession(result.accountId, clientIp)
 
             call.respond(buildJsonObject {
                     put("success", true)
@@ -186,7 +187,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 InetAddress.getByName(call.request.origin.remoteAddress)
             }
 
-            val accountData = AuthManager.checkLoginLimited(clientIp, params.username, params.password, applicationData)
+            val accountData = AuthManager.checkLoginLimited(clientIp, params.username, params.password)
             val accountId = when (accountData) {
                 is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
                 is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
@@ -194,7 +195,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
             }
 
-            val token = AuthManager.createToken(accountId, clientIp, applicationData)
+            val token = AuthManager.createToken(accountId, clientIp)
             call.respond(SuccessResponse(LoginResponseData(token)))
         }
 
@@ -202,7 +203,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             val params = call.receive<RegisterRequestData>()
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            if (AccountsManager.checkAccountLimit(clientIp, applicationData) > 1) {
+            if (AccountsManager.checkAccountLimit(clientIp) > 1) {
                 call.respond(FailureResponse(ApiRatelimitedError()))
                 return@post
             }
@@ -210,19 +211,19 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             val filteredUsername = WordFilter.filterAndCheck(params.username)
                 ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.USERNAME_TAKEN)))
 
-            val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email, applicationData)
+            val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email)
             if (detailsCheck != RegistrationResult.SUCCESS) {
                 call.respond(FailureResponse(ApiInvalidRegistrationError(detailsCheck)))
                 return@post
             }
 
-            val accountId = AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp, applicationData)
+            val accountId = AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp)
 
             if (applicationData.generalConfig.accountVerification) {
-                val token = AccountsManager.beginReset(params.email, true, applicationData)
-                EmailManager.sendAccountVerificationEmail(params.email, token, applicationData)
+                val token = AccountsManager.beginReset(params.email, true)
+                EmailManager.sendAccountVerificationEmail(params.email, token)
             } else {
-                AccountsManager.verifyAccount(accountId, true, applicationData)
+                AccountsManager.verifyAccount(accountId, true)
             }
 
             call.respond(HttpStatusCode.Created)
@@ -231,35 +232,35 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
         post("/v2/accounts/begin-reset") {
             val params = call.receive<BeginResetBody>()
 
-            if (!AccountsManager.checkResetTime(params.email, params.verification, applicationData)) {
+            if (!AccountsManager.checkResetTime(params.email, params.verification)) {
                 return@post call.respond(FailureResponse(ApiRatelimitedError()))
             }
 
             if (params.verification) {
-                if (!AccountsManager.checkUnverifiedAccountsForEmail(params.email, applicationData)) {
+                if (!AccountsManager.checkUnverifiedAccountsForEmail(params.email)) {
                     return@post call.respond(HttpStatusCode.Created)
                 }
             } else {
-                if (AccountsManager.getAccountsForEmail(params.email, applicationData).isEmpty()) {
+                if (AccountsManager.getAccountsForEmail(params.email).isEmpty()) {
                     // perhaps a lie, for fun
                     return@post call.respond(HttpStatusCode.Created)
                 }
             }
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset", applicationData)) {
+            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset")) {
                 return@post call.respond(FailureResponse(ApiInvalidRequestError()))
             }
 
-            val token = AccountsManager.beginReset(params.email, params.verification, applicationData)
-            EmailManager.sendPasswordResetEmail(params.email, token, applicationData)
+            val token = AccountsManager.beginReset(params.email, params.verification)
+            EmailManager.sendPasswordResetEmail(params.email, token)
             call.respond(HttpStatusCode.Created)
         }
 
         post("/v2/accounts/check-reset") {
             val params = call.receive<ContinueResetBody>()
 
-            val accounts = AccountsManager.checkResetToken(params.token, false, applicationData)
+            val accounts = AccountsManager.checkResetToken(params.token, false)
             call.respond(SuccessResponse(accounts))
         }
 
@@ -267,17 +268,17 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
             val params = call.receive<FinishVerificationBody>()
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset-finish", applicationData)) {
+            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "reset-finish")) {
                 return@post call.respond(FailureResponse(ApiInvalidRequestError()))
             }
 
-            AccountsManager.verifyToken(params.token, applicationData)
+            AccountsManager.verifyToken(params.token)
             call.respond(HttpStatusCode.NoContent)
         }
 
         post("/v2/accounts/finish-reset") {
             val params = call.receive<FinishResetBody>()
-            val allowedAccounts = AccountsManager.checkResetToken(params.token, false, applicationData)
+            val allowedAccounts = AccountsManager.checkResetToken(params.token, false)
 
             val checkResult = AccountsManager.checkPassword(params.password)
             if (checkResult != RegistrationResult.SUCCESS) {
@@ -288,11 +289,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 it.id == params.accountId
             }?.id ?: return@post call.respond(FailureResponse(ApiUnauthorizedError()))
 
-            AuthManager.changeAccountPassword(actingId, params.password, applicationData)
-            AuthManager.removeAllDevices(actingId, applicationData)
-            AuthManager.clearAuthAttempts(actingId, applicationData)
+            AuthManager.changeAccountPassword(actingId, params.password)
+            AuthManager.removeAllDevices(actingId)
+            AuthManager.clearAuthAttempts(actingId)
 
-            AccountsManager.clearResetToken(actingId, applicationData)
+            AccountsManager.clearResetToken(actingId)
 
             /*
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
@@ -302,7 +303,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 ActionsManager.AccountEditData(
                     password = true,
                 ),
-                applicationData
+                application
             )
             */
             call.respond(HttpStatusCode.NoContent)
@@ -314,7 +315,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                AuthManager.createSession(account.accountId, clientIp, applicationData)
+                AuthManager.createSession(account.accountId, clientIp)
 
                 call.respond(HttpStatusCode.Created)
             }
@@ -324,17 +325,17 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val params = call.receive<CreateLegacyTokenBody>()
 
-                val username = AccountsManager.getAccountDetails(account.accountId, applicationData)?.username!!
+                val username = AccountsManager.getAccountDetails(account.accountId)?.username!!
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
 
-                when (AuthManager.checkLoginLimited(clientIp, username, params.password, applicationData)) {
+                when (AuthManager.checkLoginLimited(clientIp, username, params.password)) {
                     is AuthManager.AccountLoginResult.Success -> {}
                     is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
                     else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
                 }
 
-                val token = AuthManager.assignGJP2Token(account.accountId, applicationData)
+                val token = AuthManager.assignGJP2Token(account.accountId)
 
                 call.respond(SuccessResponse(CreateLegacyTokenResponse(token)))
             }
@@ -343,11 +344,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                val hasLegacyToken = AuthManager.checkGJP2Token(account.accountId, applicationData)
-                val devices = AuthManager.getDevices(account.accountId, applicationData)
+                val hasLegacyToken = AuthManager.checkGJP2Token(account.accountId)
+                val devices = AuthManager.getDevices(account.accountId)
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                val hasSession = AuthManager.checkSession(account.accountId, clientIp, applicationData) != null
+                val hasSession = AuthManager.checkSession(account.accountId, clientIp) != null
 
                 call.respond(SuccessResponse(ExtraAccountInfo(devices, hasLegacyToken, hasSession)))
             }
@@ -356,14 +357,14 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                call.respond(SuccessResponse(AuthManager.getDevices(account.accountId, applicationData)))
+                call.respond(SuccessResponse(AuthManager.getDevices(account.accountId)))
             }
 
             delete("/v2/accounts/devices/{token}") {
                 val token = Uuid.parseOrNull(call.parameters["token"] ?: "")
                     ?: return@delete call.respond(FailureResponse(ApiInvalidRequestError()))
 
-                AuthManager.clearDevice(token, applicationData)
+                AuthManager.clearDevice(token)
 
                 call.respond(HttpStatusCode.NoContent)
             }
@@ -375,9 +376,9 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val allDevices = call.queryParameters["all"].toBoolean()
 
                 if (!allDevices) {
-                    AuthManager.clearDevice(account.device, applicationData)
+                    AuthManager.clearDevice(account.device)
                 } else {
-                    AuthManager.clearAllTokens(account.accountId, applicationData)
+                    AuthManager.clearAllTokens(account.accountId)
                 }
 
                 call.respond(HttpStatusCode.NoContent)
@@ -388,11 +389,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val params = call.receive<ChangeUsernameBody>()
 
-                val accountInfo = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+                val accountInfo = AccountsManager.getAccountDetails(account.accountId)!!
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
 
-                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.password, applicationData)) {
+                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.password)) {
                     is AuthManager.AccountLoginResult.Success -> {}
                     is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
                     else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -401,16 +402,16 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val username = WordFilter.filterAndCheck(params.username)
                     ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.GENERIC)))
 
-                val checkResult = AccountsManager.checkUsername(username, applicationData)
+                val checkResult = AccountsManager.checkUsername(username)
                 if (checkResult != RegistrationResult.SUCCESS) {
                     call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
                 }
 
                 if (accountInfo.userId != null) {
-                    UsersManager.updateUsername(accountInfo.userId, username, applicationData)
+                    UsersManager.updateUsername(accountInfo.userId, username)
                 }
 
-                AccountsManager.updateAccountName(accountInfo.accountId, username, applicationData)
+                AccountsManager.updateAccountName(accountInfo.accountId, username)
 
                 ActionsManager.insertAccountEdit(
                     ActionsManager.ActionsUserIdentifier(
@@ -422,7 +423,6 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ActionsManager.AccountEditData(
                         username = username,
                     ),
-                    applicationData
                 )
 
                 call.respond(HttpStatusCode.NoContent)
@@ -433,11 +433,11 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val params = call.receive<ChangePasswordBody>()
 
-                val accountInfo = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+                val accountInfo = AccountsManager.getAccountDetails(account.accountId)!!
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
 
-                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.currentPassword, applicationData)) {
+                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.currentPassword)) {
                     is AuthManager.AccountLoginResult.Success -> {}
                     is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
                     else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -448,9 +448,9 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
                 }
 
-                AuthManager.changeAccountPassword(account.accountId, params.newPassword, applicationData)
-                AuthManager.removeAllDevices(account.accountId, applicationData)
-                AuthManager.clearAuthAttempts(account.accountId, applicationData)
+                AuthManager.changeAccountPassword(account.accountId, params.newPassword)
+                AuthManager.removeAllDevices(account.accountId)
+                AuthManager.clearAuthAttempts(account.accountId)
 
                 /*
                 ActionsManager.insertAccountEdit(
@@ -463,7 +463,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ActionsManager.AccountEditData(
                         password = true,
                     ),
-                    applicationData
+                    application
                 )
                 */
                 call.respond(HttpStatusCode.NoContent)
@@ -481,9 +481,9 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
 
                 val params = call.receive<ManualVerificationBody>()
 
-                AccountsManager.verifyAccount(targetAccountId, !params.reset, applicationData)
+                AccountsManager.verifyAccount(targetAccountId, !params.reset)
                 if (params.reset) {
-                    AuthManager.removeAllDevices(targetAccountId, applicationData)
+                    AuthManager.removeAllDevices(targetAccountId)
                 }
 
                 call.respond(HttpStatusCode.NoContent)
@@ -496,10 +496,10 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                 val targetAccountId = call.parameters["id"]?.toIntOrNull()
                     ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
-                val targetDetails = AccountsManager.getAccountDetails(targetAccountId, applicationData)
+                val targetDetails = AccountsManager.getAccountDetails(targetAccountId)
                     ?: return@post call.respond(HttpStatusCode.NotFound)
 
-                val userDetails = AccountsManager.getAccountDetails(account.accountId, applicationData)!!
+                val userDetails = AccountsManager.getAccountDetails(account.accountId)!!
 
                 val params = call.receive<PromoteAccountBody>()
 
@@ -518,7 +518,7 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     }
                 }
 
-                AccountsManager.promoteAccount(targetAccountId, params.permissionLevel, applicationData)
+                AccountsManager.promoteAccount(targetAccountId, params.permissionLevel)
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 ActionsManager.insertAccountEdit(
@@ -531,7 +531,6 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                     ActionsManager.AccountEditData(
                         permissionLevel = params.permissionLevel,
                     ),
-                    applicationData
                 )
 
                 val levelName = when (params.permissionLevel) {
@@ -553,7 +552,6 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                         name = userDetails.username,
                         id = account.accountId,
                     ),
-                    application = applicationData
                 )
 
                 call.respond(HttpStatusCode.NoContent)
@@ -569,10 +567,10 @@ fun Application.configureApiAccounts(applicationData: ApplicationData) {
                         ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
                 }
 
-                val details = AccountsManager.getAccountDetails(accountId, applicationData)!!
+                val details = AccountsManager.getAccountDetails(accountId)!!
 
                 if (details.userId != null) {
-                    val userData = UsersManager.getUserInfo(details.userId, 19, false, applicationData)
+                    val userData = UsersManager.getUserInfo(details.userId, 19, false)
                     call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, userData, details.permissionLevel)))
                 } else {
                     call.respond(SuccessResponse(MeResponseData(details.accountId, details.userId, details.username, null, details.permissionLevel)))

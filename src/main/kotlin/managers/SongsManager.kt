@@ -22,12 +22,13 @@ import org.jooq.lychee.tables.Songs
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
 object SongsManager {
-    suspend fun getSongFallback(id: Int, application: ApplicationData): ApiSong? {
+    context(application: ApplicationData)
+    suspend fun getSongFallback(id: Int): ApiSong? {
         if (id in 5_000_000..<10_000_000 || id >= 20_000_000 || id <= 0) {
             return null
         }
 
-        val possible = fetchSong(id, application) ?: return null
+        val possible = fetchSong(id) ?: return null
 
         application.dsl.insertInto(Songs.SONGS,
             Songs.SONGS.SONG_ID, Songs.SONGS.TITLE, Songs.SONGS.VIDEO,
@@ -43,10 +44,11 @@ object SongsManager {
         return possible
     }
 
-    suspend fun getSong(id: Int, application: ApplicationData): ApiSong? {
+    context(application: ApplicationData)
+    suspend fun getSong(id: Int): ApiSong? {
         val song = application.dsl.selectFrom(Songs.SONGS)
             .where(Songs.SONGS.SONG_ID.eq(id))
-            .awaitFirstOrNull() ?: return getSongFallback(id, application)
+            .awaitFirstOrNull() ?: return getSongFallback(id)
 
         return ApiSong(
             id = song.songId,
@@ -64,7 +66,8 @@ object SongsManager {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun fetchSong(songId: Int, application: ApplicationData): ApiSong? {
+    context(application: ApplicationData)
+    private suspend fun fetchSong(songId: Int): ApiSong? {
         val response = application.webClient.submitForm(SONGS_URL, parameters {
             append("secret", "Wmfd2893gb7")
             append("songID", songId.toString())
@@ -90,7 +93,8 @@ object SongsManager {
         }
     }
 
-    private fun buildSongSearchQuery(search: String?, total: Int, page: Int, reuploadOnly: Boolean, count: Boolean, application: ApplicationData): SelectQuery<Record> {
+    context(application: ApplicationData)
+    private fun buildSongSearchQuery(search: String?, total: Int, page: Int, reuploadOnly: Boolean, count: Boolean): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Songs.SONGS)
 
@@ -122,15 +126,16 @@ object SongsManager {
         return query
     }
 
-    suspend fun listSongs(query: String?, count: Int, page: Int, reuploadOnly: Boolean, application: ApplicationData): Paginated<ApiSong> {
-        val total = buildSongSearchQuery(query, count, page, reuploadOnly, true, application)
+    context(application: ApplicationData)
+    suspend fun listSongs(query: String?, count: Int, page: Int, reuploadOnly: Boolean): Paginated<ApiSong> {
+        val total = buildSongSearchQuery(query, count, page, reuploadOnly, true)
             .awaitSingle().get(0, Int::class.java)
 
         if (total == 0) {
             return Paginated(emptyList(), 0)
         }
 
-        val data = buildSongSearchQuery(query, count, page, reuploadOnly, false, application)
+        val data = buildSongSearchQuery(query, count, page, reuploadOnly, false)
             .map { record ->
                 ApiSong(
                     id = record.get(Songs.SONGS.SONG_ID)!!,
@@ -148,7 +153,8 @@ object SongsManager {
         return Paginated(data, total)
     }
 
-    suspend fun editSong(songId: Int, name: String?, author: String?, download: String?, application: ApplicationData): Triple<String, String, String> {
+    context(application: ApplicationData)
+    suspend fun editSong(songId: Int, name: String?, author: String?, download: String?): Triple<String, String, String> {
         val originalDetails = application.dsl.select(
             Songs.SONGS.TITLE, Songs.SONGS.ARTIST_NAME, Songs.SONGS.DOWNLOAD
         )
@@ -202,7 +208,8 @@ object SongsManager {
         return updName.take(100)
     }
 
-    suspend fun reuploadSong(stringUrl: String, overrideName: String?, overrideArtist: String?, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun reuploadSong(stringUrl: String, overrideName: String?, overrideArtist: String?): Int {
         val url = Url(fixSongUrl(stringUrl))
 
         if (url.protocol != URLProtocol.HTTP && url.protocol != URLProtocol.HTTPS) {

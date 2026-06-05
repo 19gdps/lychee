@@ -70,32 +70,34 @@ object LevelsManager {
         val replayString: String, val capacityString: String?, val uploadIp: InetAddress,
     )
 
-    suspend fun createLevelData(dsl: DSLContext, info: UploadLevelData, levelId: Int, dataFilename: String, levelHash: String): UUID? {
-        dsl.update(LevelData.LEVEL_DATA)
+    context(application: ApplicationData)
+    suspend fun createLevelData(info: UploadLevelData, levelId: Int, dataFilename: String, levelHash: String): UUID? {
+        application.dsl.update(LevelData.LEVEL_DATA)
             .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, DSL.currentOffsetDateTime())
             .where(
                 LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
                 .and(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId)))
             .awaitFirstOrNull()
 
-        return dsl.insertInto(
+        return application.dsl.insertInto(
             LevelData.LEVEL_DATA,
             LevelData.LEVEL_DATA.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.AUDIO_TRACK,
             LevelData.LEVEL_DATA.GAME_VERSION, LevelData.LEVEL_DATA.AUTO, LevelData.LEVEL_DATA.PASSWORD,
             LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
-            LevelData.LEVEL_DATA.OBJECT_COUNT, LevelData.LEVEL_DATA.REPLAY,
+            LevelData.LEVEL_DATA.OBJECT_COUNT, LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.DATA_HASH,
             LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.DATA_FILENAME
         ).values(
             levelId, info.name, info.description,
             info.version, info.length, info.audioTrack,
             info.gameVersion, info.auto, info.password,
             info.original, info.twoPlayer, info.songId,
-            info.objectCount, info.replayString,
+            info.objectCount, info.replayString, levelHash,
             info.capacityString, dataFilename
         ).returning(LevelData.LEVEL_DATA.DATA_ID).awaitSingle().dataId
     }
 
+    context(applicationData: ApplicationData)
     suspend fun uploadLevel(
         info: UploadLevelData,
         accountId: Int?,
@@ -103,9 +105,10 @@ object LevelsManager {
         dataFilename: String,
         levelHash: String,
         reupload: Boolean = false,
-        application: ApplicationData
-    ): Int = application.dsl.transactionCoroutine { trx ->
-        val possibleLevel = trx.dsl().select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
+    ): Int = applicationData.withTransactionContext {
+        val application = contextOf<ApplicationData>()
+
+        val possibleLevel = application.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID)
             .from(
                 Levels.LEVELS
                 .innerJoin(LevelData.LEVEL_DATA)
@@ -123,10 +126,9 @@ object LevelsManager {
             val levelId = possibleLevel.value1()!!
             val oldDataId = possibleLevel.value2()!!
 
-            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename, levelHash)!!
+            val dataId = createLevelData(info, levelId, dataFilename, levelHash)!!
 
             ActionsManager.insertLevelUpdate(
-                trx.dsl(),
                 ActionsManager.ActionsUserIdentifier(
                     accountId = accountId,
                     userId = authorId,
@@ -136,7 +138,7 @@ object LevelsManager {
 
             levelId
         } else {
-            val levelId = trx.dsl().insertInto(
+            val levelId = application.dsl.insertInto(
                 Levels.LEVELS,
                 Levels.LEVELS.AUTHOR_ID,
                 Levels.LEVELS.REUPLOAD
@@ -144,10 +146,9 @@ object LevelsManager {
                 .returning(Levels.LEVELS.LEVEL_ID)
                 .awaitSingle().levelId!!
 
-            val dataId = createLevelData(trx.dsl(), info, levelId, dataFilename, levelHash)!!
+            val dataId = createLevelData(info, levelId, dataFilename, levelHash)!!
 
             ActionsManager.insertLevelUpload(
-                trx.dsl(),
                 ActionsManager.ActionsUserIdentifier(
                     accountId = accountId,
                     userId = authorId,
@@ -159,7 +160,8 @@ object LevelsManager {
         }
     }
 
-    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress): Boolean {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(1)
 
@@ -175,7 +177,8 @@ object LevelsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun uploadedInPastDay(userId: Int, ip: InetAddress, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun uploadedInPastDay(userId: Int, ip: InetAddress): Int {
         val inet = Inet.inet(ip)
         val targetTime = OffsetDateTime.now().minusHours(24)
 
@@ -189,7 +192,8 @@ object LevelsManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun storeLevelData(levelData: String, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun storeLevelData(levelData: String): String {
         val uuid = Uuid.generateV7()
         val filename = uuid.toString()
 
@@ -259,7 +263,8 @@ object LevelsManager {
         }
     }
 
-    private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean, application: ApplicationData): SelectQuery<Record> {
+    context(application: ApplicationData)
+    private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean): SelectQuery<Record> {
         val query = application.dsl.selectQuery()
         query.addFrom(Levels.LEVELS)
 
@@ -600,15 +605,16 @@ object LevelsManager {
         )
     }
 
-    suspend fun searchLevels(params: SearchLevelData, application: ApplicationData): Paginated<ApiLevel> {
-        val totalCount = buildSearchQuery(params, true, application)
+    context(application: ApplicationData)
+    suspend fun searchLevels(params: SearchLevelData): Paginated<ApiLevel> {
+        val totalCount = buildSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)
 
         if (totalCount == 0) {
             return Paginated(emptyList(), 0)
         }
 
-        val levels = buildSearchQuery(params, false, application).map {
+        val levels = buildSearchQuery(params, false).map {
             mapApiLevelRecord(it)
         }
 
@@ -616,7 +622,8 @@ object LevelsManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun getLevelRevisions(levelId: Int, application: ApplicationData): List<ApiLevelData> {
+    context(application: ApplicationData)
+    fun getLevelRevisions(levelId: Int): List<ApiLevelData> {
         return application.dsl.select(LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
             LevelData.LEVEL_DATA.PASSWORD, LevelData.LEVEL_DATA.CREATED_AT,
@@ -632,7 +639,8 @@ object LevelsManager {
             }
     }
 
-    private suspend fun getLevelData(filename: String, application: ApplicationData): String {
+    context(application: ApplicationData)
+    private suspend fun getLevelData(filename: String): String {
         val levelPath = application.levelsDirectory.resolve(filename)
         if (!levelPath.isRegularFile()) {
             return ""
@@ -643,7 +651,8 @@ object LevelsManager {
         }
     }
 
-    suspend fun clearLevelData(filename: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearLevelData(filename: String) {
         val levelPath = application.levelsDirectory.resolve(filename)
 
         withContext(Dispatchers.IO) {
@@ -651,7 +660,8 @@ object LevelsManager {
         }
     }
 
-    suspend fun downloadLevel(id: Int, withData: Boolean, withRecord: Boolean, application: ApplicationData): ApiLevel? {
+    context(application: ApplicationData)
+    suspend fun downloadLevel(id: Int, withData: Boolean, withRecord: Boolean): ApiLevel? {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, Levels.LEVELS.DIFFICULTY, LevelData.LEVEL_DATA.DATA_FILENAME,
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
@@ -679,12 +689,13 @@ object LevelsManager {
             .awaitFirstOrNull() ?: return null
 
         val levelData = if (withData)
-                getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!, application)
+                getLevelData(levelRecord.getValue(LevelData.LEVEL_DATA.DATA_FILENAME)!!)
             else null
         return mapApiLevelRecord(levelRecord, levelData, withRecord)
     }
 
-    fun getAllMapPacks(application: ApplicationData): Paginated<ApiMapPack> {
+    context(application: ApplicationData)
+    fun getAllMapPacks(): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
             .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
             .map {
@@ -707,7 +718,8 @@ object LevelsManager {
         )
     }
 
-    suspend fun getMapPacks(page: Int, application: ApplicationData): Paginated<ApiMapPack> {
+    context(application: ApplicationData)
+    suspend fun getMapPacks(page: Int): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
                 .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
                 .offset(page * 10)
@@ -733,7 +745,8 @@ object LevelsManager {
         return Paginated(packRecords, packCount)
     }
 
-    suspend fun createMapPack(name: String, levels: List<Int>, stars: Int, coins: Int, difficulty: Int, textColor: Int, barColor: Int, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun createMapPack(name: String, levels: List<Int>, stars: Int, coins: Int, difficulty: Int, textColor: Int, barColor: Int): Int {
         return application.dsl.insertInto(MapPacks.MAP_PACKS,
             MapPacks.MAP_PACKS.NAME, MapPacks.MAP_PACKS.LEVELS, MapPacks.MAP_PACKS.STARS,
             MapPacks.MAP_PACKS.COINS, MapPacks.MAP_PACKS.DIFFICULTY, MapPacks.MAP_PACKS.TEXT_COLOR,
@@ -743,7 +756,8 @@ object LevelsManager {
             .awaitSingle().value1()!!
     }
 
-    suspend fun getMapPack(packId: Int, application: ApplicationData): ApiMapPack {
+    context(application: ApplicationData)
+    suspend fun getMapPack(packId: Int): ApiMapPack {
         val data = application.dsl.selectFrom(MapPacks.MAP_PACKS)
             .where(MapPacks.MAP_PACKS.PACK_ID.eq(packId))
             .awaitSingle()
@@ -761,8 +775,9 @@ object LevelsManager {
         )
     }
 
-    suspend fun editMapPack(id: Int, new: ActionsManager.MapPackEditData, application: ApplicationData): ActionsManager.MapPackEditData {
-        val original = getMapPack(id, application)
+    context(application: ApplicationData)
+    suspend fun editMapPack(id: Int, new: ActionsManager.MapPackEditData): ActionsManager.MapPackEditData {
+        val original = getMapPack(id)
 
         application.dsl.update(MapPacks.MAP_PACKS)
             .set(MapPacks.MAP_PACKS.NAME, new.name ?: original.name)
@@ -786,7 +801,8 @@ object LevelsManager {
         )
     }
 
-    suspend fun checkLevelExists(levelId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkLevelExists(levelId: Int): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne().from(Levels.LEVELS)
@@ -796,14 +812,16 @@ object LevelsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun getLevelCreator(levelId: Int, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun getLevelCreator(levelId: Int): Int {
         return application.dsl.select(Levels.LEVELS.AUTHOR_ID)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle().value1()!!
     }
 
-    suspend fun hasCreatedLevel(levelId: Int, userId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun hasCreatedLevel(levelId: Int, userId: Int): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne()
@@ -814,7 +832,8 @@ object LevelsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun canDeleteLevel(levelId: Int, userId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun canDeleteLevel(levelId: Int, userId: Int): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne()
@@ -826,16 +845,18 @@ object LevelsManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun markLevelDeleted(levelId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun markLevelDeleted(levelId: Int) {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.SOFT_DELETED, DSL.currentOffsetDateTime())
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        LevelPointsManager.updateLevelPoints(levelId, application)
+        LevelPointsManager.updateLevelPoints(levelId)
     }
 
-    suspend fun markLevelDeletedBulk(ids: List<Int>, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun markLevelDeletedBulk(ids: List<Int>) {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.SOFT_DELETED, DSL.currentOffsetDateTime())
             .where(Levels.LEVELS.LEVEL_ID.`in`(ids))
@@ -850,11 +871,12 @@ object LevelsManager {
             .mapNotNull { it.value1() }
 
         for (levelId in changedPoints) {
-            LevelPointsManager.updateLevelPoints(levelId, application)
+            LevelPointsManager.updateLevelPoints(levelId)
         }
     }
 
-    suspend fun clearOldDeletedLevels(application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearOldDeletedLevels() {
         // delete old versions (abandoned at least 30 days ago)
         val oldData = application.dsl.select(Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.DATA_FILENAME)
             .from(Levels.LEVELS)
@@ -865,7 +887,7 @@ object LevelsManager {
 
         for (level in oldData) {
             val filename = level.value3()!!
-            clearLevelData(filename, application)
+            clearLevelData(filename)
 
             val dataId = level.value2()!!
             application.dsl.deleteFrom(LevelData.LEVEL_DATA)
@@ -889,7 +911,8 @@ object LevelsManager {
         val demon: Boolean,
     )
 
-    suspend fun getOriginalLevelRating(levelId: Int, application: ApplicationData): LevelRating {
+    context(application: ApplicationData)
+    suspend fun getOriginalLevelRating(levelId: Int): LevelRating {
         val record = application.dsl.select(
             Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.DIFFICULTY,
             Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.DIFFICULTY_DEMON
@@ -907,15 +930,17 @@ object LevelsManager {
         )
     }
 
-    suspend fun updateLevelRating(levelId: Int, rating: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateLevelRating(levelId: Int, rating: Int) {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.RATING, rating)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
-        LevelPointsManager.updateLevelPoints(levelId, application)
+        LevelPointsManager.updateLevelPoints(levelId)
     }
 
-    suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int) {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.STARS, stars)
             .set(Levels.LEVELS.DIFFICULTY, difficulty)
@@ -925,10 +950,11 @@ object LevelsManager {
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        LevelPointsManager.updateLevelPoints(levelId, application)
+        LevelPointsManager.updateLevelPoints(levelId)
     }
 
-    suspend fun renameLevel(levelId: Int, newName: String, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun renameLevel(levelId: Int, newName: String): String {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DATA_ID,
         )
@@ -953,7 +979,8 @@ object LevelsManager {
         return oldName
     }
 
-    suspend fun changeLevelPassword(levelId: Int, newPassword: Int, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun changeLevelPassword(levelId: Int, newPassword: Int): Int {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.PASSWORD, LevelData.LEVEL_DATA.DATA_ID,
         )
@@ -978,7 +1005,8 @@ object LevelsManager {
         return oldPassword
     }
 
-    suspend fun changeLevelSongId(levelId: Int, newSong: Int, application: ApplicationData): Int {
+    context(application: ApplicationData)
+    suspend fun changeLevelSongId(levelId: Int, newSong: Int): Int {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.DATA_ID,
         )
@@ -1003,7 +1031,8 @@ object LevelsManager {
         return oldSong
     }
 
-    suspend fun changeLevelDescription(levelId: Int, newDescription: String, application: ApplicationData): String {
+    context(application: ApplicationData)
+    suspend fun changeLevelDescription(levelId: Int, newDescription: String): String {
         val levelRecord = application.dsl.select(
             Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.DESCRIPTION, LevelData.LEVEL_DATA.DATA_ID,
         )
@@ -1028,7 +1057,8 @@ object LevelsManager {
         return oldDescription
     }
 
-    suspend fun updateLevelPublicity(levelId: Int, unlisted: Boolean, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateLevelPublicity(levelId: Int, unlisted: Boolean) {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.UNLISTED, unlisted)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1041,7 +1071,8 @@ object LevelsManager {
         val secretCoins: Int
     )
 
-    suspend fun getMaxStats(application: ApplicationData): MaxStatsData{
+    context(application: ApplicationData)
+    suspend fun getMaxStats(): MaxStatsData{
         val levelsData = application.dsl.select(
             DSL.coalesce(DSL.sum(Levels.LEVELS.STARS), BigDecimal.ZERO),
             DSL.count().filterWhere(Levels.LEVELS.DIFFICULTY_DEMON.eq(inline(true))),
@@ -1066,7 +1097,8 @@ object LevelsManager {
         )
     }
 
-    suspend fun getAllRatedLevels(application: ApplicationData): List<Pair<Int, Int>> {
+    context(application: ApplicationData)
+    fun getAllRatedLevels(): List<Pair<Int, Int>> {
         return application.dsl.select(Levels.LEVELS.LEVEL_ID, Levels.LEVELS.STARS)
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.STARS.greaterThan(0))
@@ -1076,8 +1108,9 @@ object LevelsManager {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun reuploadLevel(baseUrl: String, levelId: Int, userIp: InetAddress, application: ApplicationData): Int? {
-        val system = UsersManager.getSystemUser(application)
+    context(application: ApplicationData)
+    suspend fun reuploadLevel(baseUrl: String, levelId: Int, userIp: InetAddress): Int? {
+        val system = UsersManager.getSystemUser()
 
         val response = application.webClient.submitForm(baseUrl, parameters {
             append("gameVersion", "22")
@@ -1114,7 +1147,7 @@ object LevelsManager {
             .digest(gjLevel.levelData.toByteArray())
             .toHexString()
 
-        val levelPath = storeLevelData(gjLevel.levelData, application)
+        val levelPath = storeLevelData(gjLevel.levelData)
 
         return uploadLevel(
             info = UploadLevelData(
@@ -1137,22 +1170,22 @@ object LevelsManager {
             accountId = system.accountId,
             authorId = system.userId,
             dataFilename = levelPath,
-            application = application,
             levelHash = hash,
             reupload = true,
         )
     }
 
-    suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun dispatchCommand(name: String, args: List<String>, userInfo: CommandUserInfo): Boolean {
         val command = registeredCommands[name] ?: return false
 
         if (userInfo.permissions < command.requiredPermissions) {
-            if (!command.allowCreator || !this.hasCreatedLevel(userInfo.levelId, userInfo.userId, application)) {
+            if (!command.allowCreator || !this.hasCreatedLevel(userInfo.levelId, userInfo.userId)) {
                 return false
             }
         }
 
-        return command.onCommand(userInfo, application, args)
+        return command.onCommand(userInfo, args)
     }
 
     fun registerCommand(command: BaseCommand) {

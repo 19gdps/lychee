@@ -28,7 +28,8 @@ data class CommentBulkDeleteBody(
     val type: String? = "delete",
 )
 
-fun Application.configureApiComments(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiComments() {
     routing {
         authenticate("api", optional = true) {
             get("/v2/comments") {
@@ -59,7 +60,6 @@ fun Application.configureApiComments(applicationData: ApplicationData) {
                             sort = sort,
                             ascending = ascending,
                         ),
-                        applicationData
                     )
                 ))
             }
@@ -79,12 +79,12 @@ fun Application.configureApiComments(applicationData: ApplicationData) {
                 ActionsManager.insertBulkCommentManage(ActionsManager.ActionsUserIdentifier(
                     accountId = account.accountId,
                     ip = clientIp
-                ), params.comments, params.type ?: "delete", application = applicationData)
+                ), params.comments, params.type ?: "delete")
 
                 when (params.type) {
-                    "unhide" -> CommentsManager.hideInList(params.comments, true, applicationData)
-                    "hide" -> CommentsManager.hideInList(params.comments, true, applicationData)
-                    else -> CommentsManager.deleteInList(params.comments, applicationData)
+                    "unhide" -> CommentsManager.hideInList(params.comments, false)
+                    "hide" -> CommentsManager.hideInList(params.comments, true)
+                    else -> CommentsManager.deleteInList(params.comments)
                 }
 
                 call.respond(HttpStatusCode.NoContent)
@@ -103,8 +103,8 @@ fun Application.configureApiComments(applicationData: ApplicationData) {
                 ActionsManager.insertCommentDelete(ActionsManager.ActionsUserIdentifier(
                     accountId = account.accountId,
                     ip = clientIp
-                ), commentId, application = applicationData)
-                CommentsManager.deleteComment(commentId, applicationData)
+                ), commentId)
+                CommentsManager.deleteComment(commentId)
             }
         }
     }

@@ -39,7 +39,8 @@ data class ReuploadSongData(
     val authorOverride: String? = null
 )
 
-fun Application.configureApiSongs(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiSongs() {
     routing {
         get("/v2/songs") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
@@ -50,13 +51,12 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
             call.respond(SuccessResponse(
                 SongsManager.listSongs(
                     query, count, page, reupload,
-                    applicationData
                 )
             ))
         }
         get("/v2/songs/{id}") {
             val id = call.parameters["id"]?.toIntOrNull() ?: 0
-            val song = SongsManager.getSong(id, applicationData)
+            val song = SongsManager.getSong(id)
                 ?: return@get call.respond(HttpStatusCode.NotFound)
 
             call.respond(SuccessResponse(song))
@@ -69,7 +69,7 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
 
                 val params = call.receive<ReuploadSongData>()
 
-                val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride, applicationData)
+                val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride)
 
                 if (songId > 0) {
                     val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
@@ -78,7 +78,6 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                             accountId = account.accountId,
                             ip = clientIp
                         ), songId, params.url,
-                        applicationData
                     )
 
                     call.respond(SuccessResponse(songId))
@@ -107,7 +106,7 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                     return@patch call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                val (title, author, download) = SongsManager.editSong(songId, params.name, params.author, params.download, applicationData)
+                val (title, author, download) = SongsManager.editSong(songId, params.name, params.author, params.download)
                 val originalData = ActionsManager.SongEditData(
                     title, author, download
                 )
@@ -121,7 +120,6 @@ fun Application.configureApiSongs(applicationData: ApplicationData) {
                         accountId = account.accountId,
                         ip = clientIp
                     ), songId, originalData, newData,
-                    applicationData
                 )
 
                 call.respond(HttpStatusCode.NoContent)

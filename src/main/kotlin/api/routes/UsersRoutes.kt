@@ -28,7 +28,8 @@ import kotlinx.coroutines.withContext
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 
-fun Application.configureApiUsers(database: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiUsers() {
     routing {
         get("/v2/users") {
             val query = call.request.queryParameters["query"] ?: ""
@@ -36,7 +37,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
 
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
 
-            val users = UsersManager.searchUsers(query, page, count, database)
+            val users = UsersManager.searchUsers(query, page, count)
             call.respond(SuccessResponse(users))
         }
         get("/v2/users/top") {
@@ -47,7 +48,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val users = UsersManager.getTopUsers(typeEnum, null, 19, count, database)
+            val users = UsersManager.getTopUsers(typeEnum, null, 19, count)
 
             call.respond(SuccessResponse(users))
         }
@@ -60,7 +61,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val users = UsersManager.getTopWeek(typeEnum, null, count, period, database)
+            val users = UsersManager.getTopWeek(typeEnum, null, count, period)
 
             call.respond(SuccessResponse(users))
         }
@@ -68,7 +69,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
             val userId = call.parameters["id"]?.toIntOrNull()
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val user = UsersManager.getUserInfo(userId, 19,  true, database)
+            val user = UsersManager.getUserInfo(userId, 19,  true)
 
             call.respond(SuccessResponse(user))
         }
@@ -76,7 +77,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
             val userId = call.parameters["id"]?.toIntOrNull()
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val data = UsersManager.getUserGains(userId, database)
+            val data = UsersManager.getUserGains(userId)
             call.respond(SuccessResponse(data))
         }
         get("/v2/users/{id}/relative") {
@@ -89,7 +90,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val data = UsersManager.getRelativeUser(typeEnum, userId, null, 19, count, database)
+            val data = UsersManager.getRelativeUser(typeEnum, userId, null, 19, count)
             call.respond(SuccessResponse(data))
         }
         authenticate("api") {
@@ -104,7 +105,7 @@ fun Application.configureApiUsers(database: ApplicationData) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(UsersManager.getUserBans(userId, database)))
+                call.respond(SuccessResponse(UsersManager.getUserBans(userId)))
             }
             post("/v2/users/{id}/bans") {
                 val userId = call.parameters["id"]?.toIntOrNull()
@@ -123,15 +124,15 @@ fun Application.configureApiUsers(database: ApplicationData) {
                 } ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                val details = AccountsManager.getAccountDetails(account.accountId, database)
+                val details = AccountsManager.getAccountDetails(account.accountId)
 
-                UsersManager.createBan(userId, type, body.reason, database)
+                UsersManager.createBan(userId, type, body.reason)
 
                 ActionsManager.insertUserBan(ActionsManager.ActionsUserIdentifier(
                     accountId = account.accountId,
                     userId = details?.userId,
                     ip = clientIp
-                ), userId, type.literal, database)
+                ), userId, type.literal)
 
                 val reasonText = body.reason ?: "_(none provided)_"
                 ActionsManager.postGenericWebhook(
@@ -142,7 +143,6 @@ fun Application.configureApiUsers(database: ApplicationData) {
                         id = account.accountId,
                         name = details?.username ?: "Unknown"
                     ),
-                    application = database
                 )
 
                 call.respond(HttpStatusCode.Created)
@@ -167,15 +167,15 @@ fun Application.configureApiUsers(database: ApplicationData) {
                     InetAddress.getByName(call.request.origin.remoteAddress)
                 }
 
-                val details = AccountsManager.getAccountDetails(account.accountId, database)
+                val details = AccountsManager.getAccountDetails(account.accountId)
 
-                UsersManager.deleteBan(userId, type, database)
+                UsersManager.deleteBan(userId, type)
 
                 ActionsManager.insertUserBanRemoval(ActionsManager.ActionsUserIdentifier(
                     accountId = account.accountId,
                     userId = details?.userId,
                     ip = clientIp
-                ), userId, type.literal, database)
+                ), userId, type.literal)
 
                 ActionsManager.postGenericWebhook(
                     ActionsManager.WebhookType.MOD_ACTIONS,
@@ -185,7 +185,6 @@ fun Application.configureApiUsers(database: ApplicationData) {
                         id = account.accountId,
                         name = details?.username ?: "Unknown"
                     ),
-                    application = database
                 )
 
                 call.respond(HttpStatusCode.NoContent)

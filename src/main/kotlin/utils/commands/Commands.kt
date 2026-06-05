@@ -25,18 +25,19 @@ abstract class BaseCommand {
     open val requiredPermissions = 0
     open val allowCreator = false
 
-    abstract suspend fun onCommand(userInfo: CommandUserInfo, applicationData: ApplicationData, args: List<String>): Boolean
+    context(applicationData: ApplicationData)
+    abstract suspend fun onCommand(userInfo: CommandUserInfo, args: List<String>): Boolean
 }
 
 class SendCommand : BaseCommand() {
     override val name = "send"
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        val isBanned = UsersManager.hasBan(userInfo.userId, BanTypes.SEND, applicationData)
+        val isBanned = UsersManager.hasBan(userInfo.userId, BanTypes.SEND)
         if (isBanned) {
             return false
         }
@@ -62,7 +63,6 @@ class SendCommand : BaseCommand() {
                 rating = rating,
                 reason = reason
             ),
-            applicationData
         )
 
         if (sendWebhook) {
@@ -83,7 +83,6 @@ class SendCommand : BaseCommand() {
                 stars,
                 ratingType,
                 reason,
-                applicationData
             )
         }
 
@@ -95,9 +94,9 @@ class RateCommand : BaseCommand() {
     override val name = "rate"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val difficultyName = args.getOrNull(0)?.lowercase() ?: return false
@@ -110,9 +109,9 @@ class RateCommand : BaseCommand() {
             it.isBlank()
         }
 
-        val originalRating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
+        val originalRating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
 
-        LevelsManager.rateLevel(userInfo.levelId, stars, difficulty, demon, auto, rating, applicationData)
+        LevelsManager.rateLevel(userInfo.levelId, stars, difficulty, demon, auto, rating)
 
         val difficultyType = DifficultyType.fromString(difficultyName)
             ?: DifficultyType.NA
@@ -129,7 +128,6 @@ class RateCommand : BaseCommand() {
                 difficultyType.name.lowercase(),
                 rating
             ),
-            applicationData
         )
 
         if ((originalRating.stars == 0 || stars == 0) && originalRating.stars != stars) {
@@ -155,7 +153,6 @@ class RateCommand : BaseCommand() {
                 if (isUnrate) originalRating.stars else stars,
                 ratingType,
                 reason,
-                applicationData
             )
         } else {
             val ratingType = when (rating) {
@@ -171,7 +168,6 @@ class RateCommand : BaseCommand() {
                 stars,
                 ratingType,
                 reason,
-                applicationData
             )
         }
 
@@ -184,13 +180,13 @@ class DeleteCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         // block deleting rated levels
-        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
+        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
         if (rating.stars > 0) {
             return false
         }
@@ -199,7 +195,7 @@ class DeleteCommand : BaseCommand() {
             it.isBlank()
         }
 
-        LevelsManager.markLevelDeleted(userInfo.levelId, applicationData)
+        LevelsManager.markLevelDeleted(userInfo.levelId)
         ActionsManager.insertLevelDelete(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId,
@@ -208,16 +204,16 @@ class DeleteCommand : BaseCommand() {
             ),
             userInfo.levelId,
             reason,
-            applicationData
         )
-        LevelActionsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true, application = applicationData)
+        LevelActionsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true)
 
         return true
     }
 }
 
-suspend fun updateLevelRating(userInfo: CommandUserInfo, applicationData: ApplicationData, targetRating: Int) {
-    LevelsManager.updateLevelRating(userInfo.levelId, targetRating, applicationData)
+context(applicationData: ApplicationData)
+suspend fun updateLevelRating(userInfo: CommandUserInfo, targetRating: Int) {
+    LevelsManager.updateLevelRating(userInfo.levelId, targetRating)
     ActionsManager.insertLevelRate(
         ActionsManager.ActionsUserIdentifier(
             accountId = userInfo.accountId!!,
@@ -226,7 +222,6 @@ suspend fun updateLevelRating(userInfo: CommandUserInfo, applicationData: Applic
         ),
         userInfo.levelId,
         ActionsManager.LevelRateData(rating = targetRating),
-        application = applicationData
     )
 }
 
@@ -234,18 +229,17 @@ class UnfeatureCommand : BaseCommand() {
     override val name = "unfeature"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(userInfo, applicationData, 0)
+        updateLevelRating(userInfo, 0)
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Feature",
             "featured",
-            applicationData
         )
 
         return true
@@ -256,18 +250,17 @@ class FeatureCommand : BaseCommand() {
     override val name = "feature"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(userInfo, applicationData, 1)
+        updateLevelRating(userInfo, 1)
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Feature",
             "featured",
-            applicationData
         )
 
         return true
@@ -278,18 +271,17 @@ class UnepicCommand : BaseCommand() {
     override val name = "unepic"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(userInfo, applicationData, 1)
+        updateLevelRating(userInfo, 1)
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Unsuper",
-            "unsuper'd",
-            applicationData
+            "unsuper'd"
         )
 
         return true
@@ -301,18 +293,17 @@ class EpicCommand : BaseCommand() {
 
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        updateLevelRating(userInfo, applicationData, 2)
+        updateLevelRating(userInfo, 2)
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
             "Super",
             "super'd",
-            applicationData
         )
 
         return true
@@ -324,12 +315,12 @@ class NoPointsCommand : BaseCommand() {
 
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelPointsManager.toggleHostPoints(userInfo.levelId, true, applicationData)
+        LevelPointsManager.toggleHostPoints(userInfo.levelId, true)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -340,7 +331,6 @@ class NoPointsCommand : BaseCommand() {
             ActionsManager.LevelRateData(
                 disableHostPoints = true,
             ),
-            applicationData
         )
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId,
@@ -348,7 +338,6 @@ class NoPointsCommand : BaseCommand() {
             "No Creator Points",
             "give no creator points",
             verb="was set to",
-            application = applicationData
         )
 
         return true
@@ -359,12 +348,12 @@ class GivePointsCommand : BaseCommand() {
     override val name = "givecp"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelPointsManager.toggleHostPoints(userInfo.levelId, false, applicationData)
+        LevelPointsManager.toggleHostPoints(userInfo.levelId, false)
         ActionsManager.insertLevelRate(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -375,7 +364,6 @@ class GivePointsCommand : BaseCommand() {
             ActionsManager.LevelRateData(
                 disableHostPoints = false,
             ),
-            applicationData
         )
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId,
@@ -383,7 +371,6 @@ class GivePointsCommand : BaseCommand() {
             "Give Creator Points",
             "give creator points",
             verb="was set to",
-            application = applicationData
         )
 
         return true
@@ -395,17 +382,17 @@ class SharePointsCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ").takeUnless {
             it.isBlank()
         } ?: return false
-        val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
+        val targetId = UsersManager.lookupTarget(targetAcc) ?: return false
 
-        LevelPointsManager.sharePoints(userInfo.levelId, targetId, applicationData)
+        LevelPointsManager.sharePoints(userInfo.levelId, targetId)
         ActionsManager.insertLevelSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -413,7 +400,6 @@ class SharePointsCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, targetId,
-            applicationData
         )
 
         return true
@@ -425,12 +411,12 @@ class NoSharePointsCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelPointsManager.removeAllShares(userInfo.levelId, applicationData)
+        LevelPointsManager.removeAllShares(userInfo.levelId)
         ActionsManager.insertLevelClearSharePoints(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -438,7 +424,6 @@ class NoSharePointsCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId,
-            applicationData
         )
 
         return true
@@ -449,23 +434,23 @@ class SetAccountCommand : BaseCommand() {
     override val name = "setacc"
     override val requiredPermissions = 1
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val targetAcc = args.joinToString(" ").takeUnless {
             it.isBlank()
         } ?: return false
-        val targetId = UsersManager.lookupTarget(targetAcc, applicationData) ?: return false
+        val targetId = UsersManager.lookupTarget(targetAcc) ?: return false
 
-        val originalId = LevelsManager.getLevelCreator(userInfo.levelId, applicationData)
+        val originalId = LevelsManager.getLevelCreator(userInfo.levelId)
 
         if (originalId == targetId) {
             return true
         }
 
-        LevelPointsManager.changeLevelCreator(userInfo.levelId, targetId, applicationData)
+        LevelPointsManager.changeLevelCreator(userInfo.levelId, targetId)
         ActionsManager.insertLevelChangeAccount(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -473,7 +458,6 @@ class SetAccountCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, targetId, originalId,
-            applicationData
         )
 
         return true
@@ -485,16 +469,16 @@ class RenameCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val newName = args.joinToString(" ").takeUnless {
             it.isBlank()
         } ?: return false
 
-        val oldName = LevelsManager.renameLevel(userInfo.levelId, newName, applicationData)
+        val oldName = LevelsManager.renameLevel(userInfo.levelId, newName)
         ActionsManager.insertLevelRename(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -502,15 +486,16 @@ class RenameCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId,
-            oldName, newName, applicationData
+            oldName, newName
         )
 
         return true
     }
 }
 
-suspend fun changeLevelPassword(userInfo: CommandUserInfo, applicationData: ApplicationData, password: Int) {
-    val oldPassword = LevelsManager.changeLevelPassword(userInfo.levelId, password, applicationData)
+context(applicationData: ApplicationData)
+suspend fun changeLevelPassword(userInfo: CommandUserInfo, password: Int) {
+    val oldPassword = LevelsManager.changeLevelPassword(userInfo.levelId, password)
     ActionsManager.insertLevelPasswordChange(
         ActionsManager.ActionsUserIdentifier(
             accountId = userInfo.accountId!!,
@@ -518,7 +503,6 @@ suspend fun changeLevelPassword(userInfo: CommandUserInfo, applicationData: Appl
             ip = userInfo.ip
         ),
         userInfo.levelId, oldPassword, password,
-        applicationData
     )
 }
 
@@ -527,9 +511,9 @@ class PasswordCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         // format in 1xxxxxx where the x is the password, 0 padded to fix
@@ -541,7 +525,7 @@ class PasswordCommand : BaseCommand() {
 
         val newPassword = passwordString.toInt()
 
-        changeLevelPassword(userInfo, applicationData, newPassword)
+        changeLevelPassword(userInfo, newPassword)
 
         return true
     }
@@ -552,12 +536,12 @@ class RemovePasswordCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        changeLevelPassword(userInfo, applicationData, 1)
+        changeLevelPassword(userInfo, 1)
         return true
     }
 }
@@ -567,12 +551,12 @@ class DisableCopyCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        changeLevelPassword(userInfo, applicationData, 0)
+        changeLevelPassword(userInfo, 0)
         return true
     }
 }
@@ -582,13 +566,13 @@ class SongCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val newSong = args.firstOrNull()?.toIntOrNull() ?: return false
-        val oldSong = LevelsManager.changeLevelSongId(userInfo.levelId, newSong, applicationData)
+        val oldSong = LevelsManager.changeLevelSongId(userInfo.levelId, newSong)
         ActionsManager.insertLevelSongChange(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -596,7 +580,6 @@ class SongCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, oldSong, newSong,
-            applicationData
         )
 
         return true
@@ -608,15 +591,15 @@ class DescriptionCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
         val newDescription = args.joinToString(" ").takeUnless {
             it.isBlank()
         } ?: return false
-        val oldDescription = LevelsManager.changeLevelDescription(userInfo.levelId, newDescription, applicationData)
+        val oldDescription = LevelsManager.changeLevelDescription(userInfo.levelId, newDescription)
         ActionsManager.insertLevelDescriptionChange(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -624,7 +607,6 @@ class DescriptionCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, oldDescription, newDescription,
-            applicationData
         )
 
         return true
@@ -636,17 +618,17 @@ class UnlistCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId, applicationData)
+        val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId,)
         if (rating.stars >= 0) {
             return false
         }
 
-        LevelsManager.updateLevelPublicity(userInfo.levelId, true, applicationData)
+        LevelsManager.updateLevelPublicity(userInfo.levelId, true)
         ActionsManager.insertLevelPublicityChange(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -654,7 +636,6 @@ class UnlistCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, true,
-            applicationData
         )
 
         return true
@@ -666,12 +647,12 @@ class PublicCommand : BaseCommand() {
     override val requiredPermissions = 1
     override val allowCreator = true
 
+    context(applicationData: ApplicationData)
     override suspend fun onCommand(
         userInfo: CommandUserInfo,
-        applicationData: ApplicationData,
         args: List<String>
     ): Boolean {
-        LevelsManager.updateLevelPublicity(userInfo.levelId, false, applicationData)
+        LevelsManager.updateLevelPublicity(userInfo.levelId, false)
         ActionsManager.insertLevelPublicityChange(
             ActionsManager.ActionsUserIdentifier(
                 accountId = userInfo.accountId!!,
@@ -679,7 +660,6 @@ class PublicCommand : BaseCommand() {
                 ip = userInfo.ip
             ),
             userInfo.levelId, false,
-            applicationData
         )
 
         return true

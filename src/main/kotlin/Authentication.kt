@@ -9,8 +9,8 @@ import io.ktor.server.plugins.forwardedheaders.*
 import kotlin.uuid.ExperimentalUuidApi
 
 @OptIn(ExperimentalUuidApi::class)
+context(applicationDataInst: ApplicationData)
 fun Application.configureAuthentication(
-    applicationDataInst: ApplicationData,
     cronToken: String? = null,
 ) {
     install(XForwardedHeaders) {
@@ -24,7 +24,7 @@ fun Application.configureAuthentication(
         }
         bearer("api") {
             authenticate { tokenChallenge ->
-                AuthManager.checkToken(tokenChallenge.token, applicationDataInst)
+                AuthManager.checkToken(tokenChallenge.token)
                     ?.run { GJAccountPrincipal(accountId, permissionLevel, deviceId) }
             }
         }
@@ -33,7 +33,7 @@ fun Application.configureAuthentication(
                 if (!cronToken.isNullOrEmpty() && cronToken == tokenChallenge.token) {
                     true
                 } else {
-                    val userPermissions = AuthManager.checkToken(tokenChallenge.token, applicationDataInst)
+                    val userPermissions = AuthManager.checkToken(tokenChallenge.token)
                         ?.permissionLevel ?: 0
                     if (userPermissions >= 2) {
                         true

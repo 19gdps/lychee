@@ -43,7 +43,8 @@ data class CreateMapPackBody(
 @Serializable
 data class ReuploadLevelData(val baseUrl: String, val levelId: Int)
 
-fun Application.configureApiLevels(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiLevels() {
     routing {
         authenticate("api") {
             get("/v2/levels/{id}/revisions") {
@@ -57,7 +58,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId, applicationData)))
+                call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId)))
             }
             post("/v2/levels/reupload") {
                 val account = call.principal<GJAccountPrincipal>()
@@ -76,11 +77,11 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                     ip = clientIp
                 )
 
-                if (ActionsManager.checkLevelReupload(userIdentifier, applicationData) >= 5) {
+                if (ActionsManager.checkLevelReupload(userIdentifier) >= 5) {
                     return@post call.respond(FailureResponse(ApiRatelimitedError()))
                 }
 
-                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp, applicationData)
+                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp)
                     ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.FETCH_FAILED)))
 
                 if (levelId == -1) {
@@ -89,28 +90,25 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                     return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
                 }
 
-                ActionsManager.insertLevelReupload(userIdentifier,
-                    levelId, params.levelId,
-                    applicationData
-                )
+                ActionsManager.insertLevelReupload(userIdentifier, levelId, params.levelId)
 
                 call.respond(SuccessResponse(levelId))
             }
         }
         get("/v2/levels/shared-points") {
-            call.respond(SuccessResponse(LevelPointsManager.getSharedPoints(applicationData)))
+            call.respond(SuccessResponse(LevelPointsManager.getSharedPoints()))
         }
         get("/v2/levels/sends") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
             val count = (call.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
 
-            call.respond(SuccessResponse(LevelActionsManager.getSends(page, count, applicationData)))
+            call.respond(SuccessResponse(LevelActionsManager.getSends(page, count)))
         }
         get("/v2/levels/most-reported") {
             val page = call.queryParameters["page"]?.toIntOrNull() ?: 0
             val count = (call.queryParameters["count"]?.toIntOrNull() ?: 50).coerceIn(1, 100)
 
-            call.respond(SuccessResponse(LevelActionsManager.getMostReported(page, count, applicationData)))
+            call.respond(SuccessResponse(LevelActionsManager.getMostReported(page, count)))
         }
         authenticate("api", optional = true) {
             get("/v2/levels/{id}") {
@@ -122,7 +120,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val account = call.principal<GJAccountPrincipal>()
                 val withRecord = download && (account?.permissions ?: 0) >= 1
 
-                val level = LevelsManager.downloadLevel(levelId, download, withRecord, applicationData)
+                val level = LevelsManager.downloadLevel(levelId, download, withRecord)
                     ?: return@get call.respond(HttpStatusCode.NotFound)
 
                 call.respond(SuccessResponse(level))
@@ -130,7 +128,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
             get("/v2/levels") {
                 val account = call.principal<GJAccountPrincipal>()
                 val userId = if (account != null)
-                        AccountsManager.userForAccount(account.accountId, applicationData)
+                        AccountsManager.userForAccount(account.accountId)
                     else null
 
                 val type = LevelsManager.SearchLevelType.fromString(call.queryParameters["type"] ?: "search_string")
@@ -178,14 +176,13 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                         noReupload = noReupload,
                         count = count,
                     ),
-                    applicationData
                 )
 
                 call.respond(SuccessResponse(levels))
             }
         }
         get("/v2/packs") {
-            call.respond(SuccessResponse(LevelsManager.getAllMapPacks(applicationData)))
+            call.respond(SuccessResponse(LevelsManager.getAllMapPacks()))
         }
         authenticate("api") {
             post("/v2/packs") {
@@ -199,7 +196,7 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                 val packId = LevelsManager.createMapPack(
                     params.name, params.levels, params.stars,
                     params.coins, params.difficulty, params.textColor,
-                    params.barColor, applicationData
+                    params.barColor
                 )
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
@@ -208,7 +205,6 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                         accountId = account.accountId,
                         ip = clientIp
                     ), packId,
-                    applicationData
                 )
 
                 call.respond(HttpStatusCode.Created)
@@ -224,13 +220,13 @@ fun Application.configureApiLevels(applicationData: ApplicationData) {
                     return@patch call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                val original = LevelsManager.editMapPack(packId, params, applicationData)
+                val original = LevelsManager.editMapPack(packId, params)
 
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 ActionsManager.insertPackEdit(ActionsManager.ActionsUserIdentifier(
                     accountId = account.accountId,
                     ip = clientIp
-                ), packId, original, params, applicationData)
+                ), packId, original, params)
 
                 call.respond(HttpStatusCode.NoContent)
             }

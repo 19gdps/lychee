@@ -1,5 +1,7 @@
 package dev.xyze.lychee
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.LoggerContext
 import dev.xyze.lychee.gd.routes.configureAccounts
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.UsersManager
@@ -10,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.formUrlEncode
+import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import org.jooq.lychee.enums.BanTypes
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNotNull
 import org.junit.jupiter.api.io.TempDir
+import org.slf4j.LoggerFactory
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -45,25 +49,33 @@ class AccountLinkingTest {
                 saveDirectory = saveDir,
                 levelsDirectory = saveDir,
             )
+
+        (LoggerFactory.getILoggerFactory() as LoggerContext)
+            .getLogger("org.jooq")
+            .level = Level.DEBUG
+    }
+
+    private fun testApplicationWithContext( block: suspend context(ApplicationData) ApplicationTestBuilder.() -> Unit) = testApplication {
+        block.invoke(applicationData, this@testApplication)
     }
 
     @Test
-    fun `normal linking`() = testApplication {
+    fun `normal linking`() = testApplicationWithContext {
         val deviceId = "test-device"
         val userName = "test-name"
         val password = "test password"
 
-        val notExpUser = UsersManager.createUser("test-device2", "hi", applicationData)
+        val notExpUser = UsersManager.createUser("test-device2", "hi")
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -76,7 +88,7 @@ class AccountLinkingTest {
             ).formUrlEncode())
         }
 
-        val expUser = AccountsManager.userForAccount(accountId, applicationData)
+        val expUser = AccountsManager.userForAccount(accountId)
         assertNotNull(expUser)
         assertNotEquals(notExpUser.userId, expUser)
 
@@ -84,23 +96,23 @@ class AccountLinkingTest {
     }
 
     @Test
-    fun `linking with user move`() = testApplication {
+    fun `linking with user move`() = testApplicationWithContext {
         val deviceId = "test-device"
         val userName = "test-name"
         val password = "test password"
 
-        val expUser = UsersManager.getUser(deviceId, userName, applicationData)
+        val expUser = UsersManager.getUser(deviceId, userName)
         assertNotNull(expUser)
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -118,23 +130,23 @@ class AccountLinkingTest {
     }
 
     @Test
-    fun `linking with forced new user`() = testApplication {
+    fun `linking with forced new user`() = testApplicationWithContext {
         val deviceId = "S15210001000"
         val userName = "test-name"
         val password = "test password"
 
-        val notExpUser = UsersManager.getUser(deviceId, userName, applicationData)
+        val notExpUser = UsersManager.getUser(deviceId, userName)
         assertNotNull(notExpUser)
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -147,31 +159,31 @@ class AccountLinkingTest {
             ).formUrlEncode())
         }
 
-        val expUser = AccountsManager.userForAccount(accountId, applicationData)
+        val expUser = AccountsManager.userForAccount(accountId)
         assertNotNull(expUser)
         assertNotEquals(notExpUser.userId, expUser)
         assertEquals("$accountId,$expUser", response.bodyAsText())
     }
 
     @Test
-    fun `linking with user merge`() = testApplication {
+    fun `linking with user merge`() = testApplicationWithContext {
         val userName = "test-name"
         val password = "test password"
 
-        val expUser = UsersManager.getUser("test-device", userName, applicationData)
+        val expUser = UsersManager.getUser("test-device", userName)
         assertNotNull(expUser)
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
-        AccountsManager.updateAccountUser(accountId, expUser.userId, applicationData)
-        UsersManager.clearUserDevice(expUser.userId, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+        AccountsManager.updateAccountUser(accountId, expUser.userId)
+        UsersManager.clearUserDevice(expUser.userId)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -189,24 +201,24 @@ class AccountLinkingTest {
     }
 
     @Test
-    fun `linking merge with invalid device`() = testApplication {
+    fun `linking merge with invalid device`() = testApplicationWithContext {
         val userName = "test-name"
         val password = "test password"
 
-        val expUser = UsersManager.getUser("test-device", userName, applicationData)
+        val expUser = UsersManager.getUser("test-device", userName)
         assertNotNull(expUser)
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
-        AccountsManager.updateAccountUser(accountId, expUser.userId, applicationData)
-        UsersManager.clearUserDevice(expUser.userId, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+        AccountsManager.updateAccountUser(accountId, expUser.userId)
+        UsersManager.clearUserDevice(expUser.userId)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -223,22 +235,22 @@ class AccountLinkingTest {
     }
 
     @Test
-    fun `device id reuse after merge`() = testApplication {
+    fun `device id reuse after merge`() = testApplicationWithContext {
         val deviceId = "test-device"
         val userName = "test-name"
         val password = "test password"
 
-        val expUser = UsersManager.createUser(deviceId, "hi", applicationData)
+        val expUser = UsersManager.createUser(deviceId, "hi")
 
-        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost(), applicationData)
-        AccountsManager.verifyAccount(accountId, true, applicationData)
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
 
         application {
             configureSerialization()
             configureRouting()
-            configureAuthentication(applicationData)
+            configureAuthentication()
 
-            configureAccounts(applicationData)
+            configureAccounts()
         }
 
         val response = client.post("/accounts/loginGJAccount.php") {
@@ -252,25 +264,25 @@ class AccountLinkingTest {
         }
         assertEquals("$accountId,${expUser.userId}", response.bodyAsText())
 
-        val newUser = UsersManager.createUser(deviceId, "hi", applicationData)
+        val newUser = UsersManager.createUser(deviceId, "hi")
         assertNotEquals(expUser.userId, newUser.userId)
     }
 
     @Test
-    suspend fun `merge bans`() {
+    suspend fun `merge bans`() = context(applicationData) {
         val userName = "test-name"
 
-        val baseUser = UsersManager.createUser("test-device", userName, applicationData)
-        val newUser = UsersManager.createUser("test-device-b", userName, applicationData)
+        val baseUser = UsersManager.createUser("test-device", userName)
+        val newUser = UsersManager.createUser("test-device-b", userName)
 
-        UsersManager.createBan(baseUser.userId, BanTypes.COMMENT,"test 1", applicationData)
-        UsersManager.createBan(baseUser.userId, BanTypes.CREATOR,"test 2", applicationData)
-        UsersManager.createBan(newUser.userId, BanTypes.CREATOR,"test 3", applicationData)
-        UsersManager.createBan(newUser.userId, BanTypes.LEADERBOARD,"test 4", applicationData)
+        UsersManager.createBan(baseUser.userId, BanTypes.COMMENT,"test 1")
+        UsersManager.createBan(baseUser.userId, BanTypes.CREATOR,"test 2")
+        UsersManager.createBan(newUser.userId, BanTypes.CREATOR,"test 3")
+        UsersManager.createBan(newUser.userId, BanTypes.LEADERBOARD,"test 4")
 
-        UsersManager.mergeUser(baseUser.userId, newUser.userId, applicationData)
+        UsersManager.mergeUser(baseUser.userId, newUser.userId)
 
-        val finalBans = UsersManager.getUserBans(newUser.userId, applicationData).map {
+        val finalBans = UsersManager.getUserBans(newUser.userId).map {
             it.type
         }.sorted()
 

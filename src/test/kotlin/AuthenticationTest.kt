@@ -1,5 +1,7 @@
 package dev.xyze.lychee
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.LoggerContext
 import dev.xyze.lychee.gd.GJSalt
 import dev.xyze.lychee.gd.gjHashWithSalt
 import dev.xyze.lychee.managers.AccountsManager
@@ -17,12 +19,14 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.post
+import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNotNull
 import org.junit.jupiter.api.io.TempDir
+import org.slf4j.LoggerFactory
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -49,24 +53,32 @@ class AuthenticationTest {
             saveDirectory = saveDir,
             levelsDirectory = saveDir,
         )
+
+        (LoggerFactory.getILoggerFactory() as LoggerContext)
+            .getLogger("org.jooq")
+            .level = Level.DEBUG
+    }
+
+    private fun testApplicationWithContext( block: suspend context(ApplicationData) ApplicationTestBuilder.() -> Unit) = testApplication {
+        block.invoke(dbManager, this@testApplication)
     }
 
     @Test
-    fun `device authentication with username overwriting`() = testApplication {
+    fun `device authentication with username overwriting`() = testApplicationWithContext {
         val deviceId = "test-device"
 
-        val user = UsersManager.getUser(deviceId, "test-name1", dbManager)
+        val user = UsersManager.getUser(deviceId, "test-name1")
         assertNotNull(user)
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {
             authenticate("base") {
                 post("/testAuth") {
                     val (user, accountId) = call.principal<GJUserPrincipal>()!!
-                    val userInfo = UsersManager.getUserFromID(user, dbManager)
+                    val userInfo = UsersManager.getUserFromID(user)
 
                     call.respondText("$user,$accountId,${userInfo?.userName}")
                 }
@@ -82,19 +94,19 @@ class AuthenticationTest {
     }
 
     @Test
-    fun `attempted device auth with account linked`() = testApplication {
+    fun `attempted device auth with account linked`() = testApplicationWithContext {
         val deviceId = "test-device"
 
-        val user = UsersManager.getUser(deviceId, "test-name", dbManager)
+        val user = UsersManager.getUser(deviceId, "test-name")
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
         assertNotNull(accountId)
 
-        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+        AccountsManager.updateAccountUser(accountId, user.userId)
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {
@@ -115,24 +127,23 @@ class AuthenticationTest {
     }
 
     @Test
-    fun `session auth`() = testApplication {
+    fun `session auth`() = testApplicationWithContext {
         val deviceId = "test-device"
 
-        val user = UsersManager.getUser(deviceId, "test-name", dbManager)
+        val user = UsersManager.getUser(deviceId, "test-name")
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
         assertNotNull(accountId)
 
-        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+        AccountsManager.updateAccountUser(accountId, user.userId)
         AuthManager.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
-            dbManager
         )
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {
@@ -158,27 +169,26 @@ class AuthenticationTest {
     }
 
     @Test
-    fun `session auth, mismatched accountId`() = testApplication {
+    fun `session auth, mismatched accountId`() = testApplicationWithContext {
         val deviceId = "test-device"
 
-        val user = UsersManager.getUser(deviceId, "test-name", dbManager)
+        val user = UsersManager.getUser(deviceId, "test-name")
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
         assertNotNull(accountId)
 
-        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+        AccountsManager.updateAccountUser(accountId, user.userId)
         AuthManager.createSession(
             accountId,
             InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4)),
-            dbManager
         )
 
-        val secondaryAccountId = AccountsManager.registerAccount("test-name2", "test password", "test2@test.test", InetAddress.getLocalHost(), dbManager)
+        val secondaryAccountId = AccountsManager.registerAccount("test-name2", "test password", "test2@test.test", InetAddress.getLocalHost())
         assertNotNull(secondaryAccountId)
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {
@@ -204,16 +214,16 @@ class AuthenticationTest {
     }
 
     @Test
-    fun `gjp2 auth`() = testApplication {
-        val user = UsersManager.getUser("test-device", "test-name", dbManager)
+    fun `gjp2 auth`() = testApplicationWithContext {
+        val user = UsersManager.getUser("test-device", "test-name")
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
         assertNotNull(accountId)
-        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+        AccountsManager.updateAccountUser(accountId, user.userId)
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {
@@ -239,18 +249,18 @@ class AuthenticationTest {
     }
 
     @Test
-    fun `gjp2 token auth`() = testApplication {
-        val user = UsersManager.getUser("test-device", "test-name", dbManager)
+    fun `gjp2 token auth`() = testApplicationWithContext {
+        val user = UsersManager.getUser("test-device", "test-name")
         assertNotNull(user)
 
-        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost(), dbManager)
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
         assertNotNull(accountId)
-        AccountsManager.updateAccountUser(accountId, user.userId, dbManager)
+        AccountsManager.updateAccountUser(accountId, user.userId)
 
-        val gjp2Token = AuthManager.assignGJP2Token(accountId, dbManager)
+        val gjp2Token = AuthManager.assignGJP2Token(accountId)
 
         application {
-            configureAuthentication(dbManager)
+            configureAuthentication()
         }
 
         routing {

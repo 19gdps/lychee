@@ -33,7 +33,8 @@ import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 import java.security.MessageDigest
 
-suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): Int {
+context(applicationData: ApplicationData)
+suspend fun uploadLevel(call: RoutingCall): Int {
     // udid=%s&accountID=%i&userName=%s&levelID=%i&levelName=%s&levelDesc=%s
     // levelVersion=%i&levelLength=%i&audioTrack=%i&gameVersion=%i&auto=%i&password=%i
     // original=%i&twoPlayer=%i&songID=%i&objects=%i
@@ -61,7 +62,7 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         throw InvalidGJRequestException()
     }
 
-    val isBanned = UsersManager.hasBan(user, BanTypes.CREATOR, applicationData)
+    val isBanned = UsersManager.hasBan(user, BanTypes.CREATOR)
     if (isBanned) {
         throw GJError(-1)
     }
@@ -70,11 +71,11 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    if (LevelsManager.hasUploadedInPastHour(user, clientIp, applicationData)) {
+    if (LevelsManager.hasUploadedInPastHour(user, clientIp)) {
         return -1
     }
 
-    if (LevelsManager.uploadedInPastDay(user, clientIp, applicationData) >= 5) {
+    if (LevelsManager.uploadedInPastDay(user, clientIp) >= 5) {
         return -1
     }
 
@@ -109,13 +110,14 @@ suspend fun uploadLevel(call: RoutingCall, applicationData: ApplicationData): In
         .digest(levelString.toByteArray())
         .toHexString()
 
-    val levelPath = LevelsManager.storeLevelData(levelString, applicationData)
+    val levelPath = LevelsManager.storeLevelData(levelString)
 
-    return LevelsManager.uploadLevel(info, account, user, levelPath, levelHash, false, applicationData)
+    return LevelsManager.uploadLevel(info, account, user, levelPath, levelHash, false)
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun searchLevels(call: RoutingCall): String {
     // type=%i&str=%s&diff=%s&len=%s&page=%i&total=%i&uncompleted=%i&featured=%i&original=%i&twoPlayer=%i&gameVersion=%i&secret=
     // optional params:
     // &noStar=1
@@ -166,7 +168,7 @@ suspend fun searchLevels(call: RoutingCall, applicationData: ApplicationData): S
         currentUser = userInfo?.userId
     )
 
-    val searchResults = LevelsManager.searchLevels(params, applicationData)
+    val searchResults = LevelsManager.searchLevels(params)
 
     val levels = mutableListOf<GJLevel>()
     val songs = mutableMapOf<Int, GJSong>()
@@ -234,7 +236,8 @@ private fun genLevelSeed(levelString: String): String {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun downloadLevel(call: RoutingCall): String {
     // levelID=%i&inc=%i&extras=%i&secret=%s
     val formParameters = call.receiveParameters()
 
@@ -253,7 +256,7 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
 
     val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 0
 
-    val baseLevel = LevelsManager.downloadLevel(id, true, extras, applicationData)
+    val baseLevel = LevelsManager.downloadLevel(id, true, extras)
         ?: throw GJError(-1)
     val level = GJLevel.fromApiLevel(baseLevel, gameVersion > 20)
 
@@ -266,7 +269,7 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
     }
 
     if (countDownload) {
-        LevelActionsManager.addLevelDownload(id, clientIp, userInfo?.userId, applicationData)
+        LevelActionsManager.addLevelDownload(id, clientIp, userInfo?.userId)
     }
 
     val levelData = encodeToGJFormat(level, GJEncoderOptions(additionalEscapes = listOf("#")))
@@ -287,7 +290,8 @@ suspend fun downloadLevel(call: RoutingCall, applicationData: ApplicationData): 
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun listMapPacks(call: RoutingCall): String {
     // page=%i&gameVersion=19&binaryVersion=25&secret=Wmfd2893gb7
     // page=0&gameVersion=19&isVerify=1&secret=Wmfd2893gb7
     val formParameters = call.receiveParameters()
@@ -302,8 +306,8 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
     val isVerify = formParameters["isVerify"]?.toIntOrNull() == 1
 
     val response = if (isVerify)
-        LevelsManager.getAllMapPacks(applicationData)
-    else LevelsManager.getMapPacks(page, applicationData)
+        LevelsManager.getAllMapPacks()
+    else LevelsManager.getMapPacks(page)
 
     var hashString = ""
 
@@ -328,7 +332,8 @@ suspend fun listMapPacks(call: RoutingCall, applicationData: ApplicationData): S
     }
 }
 
-suspend fun likeItem(call: RoutingCall, applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+suspend fun likeItem(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -346,13 +351,14 @@ suspend fun likeItem(call: RoutingCall, applicationData: ApplicationData) {
     val type = assertGJNonNull(formParameters["type"]?.toIntOrNull())
 
     when (type) {
-        1 -> LevelActionsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, userInfo?.accountId != null, applicationData)
-        2 -> CommentsManager.likeComment(itemId, liked, clientIp, userInfo?.userId, applicationData)
+        1 -> LevelActionsManager.likeLevel(itemId.toInt(), liked, clientIp, userInfo?.userId, userInfo?.accountId != null)
+        2 -> CommentsManager.likeComment(itemId, liked, clientIp, userInfo?.userId)
         else -> throw InvalidGJRequestException()
     }
 }
 
-suspend fun reportLevel(call: RoutingCall, applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+suspend fun reportLevel(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -367,29 +373,11 @@ suspend fun reportLevel(call: RoutingCall, applicationData: ApplicationData) {
 
     val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
 
-    LevelActionsManager.addLevelReport(itemId, clientIp, userInfo?.userId, applicationData)
+    LevelActionsManager.addLevelReport(itemId, clientIp, userInfo?.userId)
 }
 
-suspend fun rateLevel(call: RoutingCall, applicationData: ApplicationData) {
-    val formParameters = call.receiveParameters()
-
-    if (formParameters["secret"] != "Wmfd2893gb7") {
-        throw InvalidGJRequestException()
-    }
-
-    val clientIp = withContext(Dispatchers.IO) {
-        InetAddress.getByName(call.request.origin.remoteAddress)
-    }
-
-    val userInfo = call.principal<GJUserPrincipal>()
-
-    val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
-    val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
-
-    LevelActionsManager.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId, applicationData)
-}
-
-suspend fun rateLevelStars(call: RoutingCall, applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+suspend fun rateLevel(call: RoutingCall) {
     val formParameters = call.receiveParameters()
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
@@ -405,10 +393,31 @@ suspend fun rateLevelStars(call: RoutingCall, applicationData: ApplicationData) 
     val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
     val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
 
-    LevelActionsManager.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId, applicationData)
+    LevelActionsManager.suggestLevelDifficulty(itemId, rating, clientIp, userInfo?.userId)
 }
 
-suspend fun deleteLevel(call: RoutingCall, applicationData: ApplicationData): String {
+context(applicationData: ApplicationData)
+suspend fun rateLevelStars(call: RoutingCall) {
+    val formParameters = call.receiveParameters()
+
+    if (formParameters["secret"] != "Wmfd2893gb7") {
+        throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val itemId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
+    val rating = assertGJNonNull(formParameters["rating"]?.toIntOrNull())
+
+    LevelActionsManager.suggestLevelStars(itemId, rating, clientIp, userInfo?.userId)
+}
+
+context(applicationData: ApplicationData)
+suspend fun deleteLevel(call: RoutingCall): String {
     // udid={}&accountID={}&levelID={}&secret=Wmfv2898gc9
 
     val formParameters = call.receiveParameters()
@@ -424,76 +433,77 @@ suspend fun deleteLevel(call: RoutingCall, applicationData: ApplicationData): St
     val userInfo = call.principal<GJUserPrincipal>()!!
     val levelId = assertGJNonNull(formParameters["levelID"]?.toIntOrNull())
 
-    if (userInfo.permissions > 1 || LevelsManager.canDeleteLevel(levelId, userInfo.userId, applicationData)) {
+    if (userInfo.permissions > 1 || LevelsManager.canDeleteLevel(levelId, userInfo.userId)) {
         ActionsManager.insertLevelDelete(ActionsManager.ActionsUserIdentifier(
             accountId = userInfo.accountId,
             userId = userInfo.userId,
             ip = clientIp
-        ), levelId, application = applicationData)
-        LevelsManager.markLevelDeleted(levelId, applicationData)
+        ), levelId)
+        LevelsManager.markLevelDeleted(levelId)
         return "1"
     }
 
     return "-1"
 }
 
-fun Application.configureLevels(applicationData: ApplicationData) {
+context(_: ApplicationData)
+fun Application.configureLevels() {
     routing {
         authenticate("base") {
             post("/uploadGJLevel19.php") {
-                val levelId = uploadLevel(call, applicationData)
+                val levelId = uploadLevel(call)
                 call.respondText(levelId.toString())
             }
             post("/deleteGJLevelUser19.php") {
-                call.respondText(deleteLevel(call, applicationData))
+                call.respondText(deleteLevel(call))
             }
             post("/deleteGJLevelUser20.php") {
-                call.respondText(deleteLevel(call, applicationData))
+                call.respondText(deleteLevel(call))
             }
         }
         authenticate("base", optional = true) {
             post("/getGJLevels19.php") {
-                call.respondText(searchLevels(call, applicationData))
+                call.respondText(searchLevels(call))
             }
             post("/getGJLevels21.php") {
-                call.respondText(searchLevels(call, applicationData))
+                call.respondText(searchLevels(call))
             }
             post("/downloadGJLevel19.php") {
-                call.respondText(downloadLevel(call, applicationData))
+                call.respondText(downloadLevel(call))
             }
             post("/downloadGJLevel22.php") {
-                call.respondText(downloadLevel(call, applicationData))
+                call.respondText(downloadLevel(call))
             }
             post("/likeGJItem.php") {
-                likeItem(call, applicationData)
+                likeItem(call)
                 call.respondText("1")
             }
             post("/likeGJItem211.php") {
-                likeItem(call, applicationData)
+                likeItem(call)
                 call.respondText("1")
             }
             post("/reportGJLevel.php") {
-                reportLevel(call, applicationData)
+                reportLevel(call)
                 call.respondText("1")
             }
             post("/rateGJLevel.php") {
-                rateLevel(call, applicationData)
+                rateLevel(call)
                 call.respondText("1")
             }
             post("/rateGJStars.php") {
-                rateLevelStars(call, applicationData)
+                rateLevelStars(call)
                 call.respondText("1")
             }
             post("/rateGJStars211.php") {
-                rateLevelStars(call, applicationData)
+                rateLevelStars(call)
                 call.respondText("1")
             }
         }
         post("/getGJMapPacks.php") {
-            call.respondText(listMapPacks(call, applicationData))
+            call.respondText(listMapPacks(call))
         }
         post("/getGJMapPacks21.php") {
-            call.respondText(listMapPacks(call, applicationData))
+            call.respondText(listMapPacks(call))
         }
     }
 }

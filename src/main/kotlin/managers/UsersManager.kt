@@ -41,7 +41,8 @@ object UsersManager {
         val userName: String,
     )
 
-    suspend fun createUser(deviceId: String?, username: String, application: ApplicationData): UserPair {
+    context(application: ApplicationData)
+    suspend fun createUser(deviceId: String?, username: String): UserPair {
         val userId = application.dsl
             .insertInto(Users.USERS, Users.USERS.DEVICE_ID, Users.USERS.NAME)
             .values(deviceId, username)
@@ -51,7 +52,8 @@ object UsersManager {
         return UserPair(userId, null, username)
     }
 
-    suspend fun getUser(deviceId: String, username: String?, application: ApplicationData): UserPair? {
+    context(application: ApplicationData)
+    suspend fun getUser(deviceId: String, username: String?): UserPair? {
         val user = application.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
@@ -60,7 +62,7 @@ object UsersManager {
             .awaitFirstOrNull()
 
         if (user == null && username != null) {
-            return this.createUser(deviceId, username, application)
+            return this.createUser(deviceId, username)
         }
 
         // user doesn't exist and no username provided, so we didn't create a user
@@ -75,7 +77,8 @@ object UsersManager {
         )
     }
 
-    suspend fun getUserFromID(userId: Int, application: ApplicationData): UserPair? {
+    context(application: ApplicationData)
+    suspend fun getUserFromID(userId: Int): UserPair? {
         val user = application.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS)
@@ -115,7 +118,8 @@ object UsersManager {
         val accJetpack: Int = 0,
     )
 
-    suspend fun updateScore(id: Int, stats: UserStats, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateScore(id: Int, stats: UserStats) {
         val currentStats = application.dsl
             .select(
                 Users.USERS.STARS,
@@ -183,7 +187,8 @@ object UsersManager {
         STARS, DEMONS, SECRET_COINS, CREATOR_POINTS;
     }
 
-    suspend fun getTopUsers(sort: TopStatType, keepId: String?, maxVersion: Int?, count: Int, application: ApplicationData): List<ApiUser> {
+    context(application: ApplicationData)
+    suspend fun getTopUsers(sort: TopStatType, keepId: String?, maxVersion: Int?, count: Int): List<ApiUser> {
         val orderField = when (sort) {
             TopStatType.STARS -> Users.USERS.STARS
             TopStatType.DEMONS -> Users.USERS.DEMONS
@@ -249,7 +254,8 @@ object UsersManager {
         }.toList()
     }
 
-    suspend fun getRelativeUser(sort: TopStatType, userId: Int, keepId: String?, maxVersion: Int?, count: Int, application: ApplicationData): List<ApiUser> {
+    context(application: ApplicationData)
+    suspend fun getRelativeUser(sort: TopStatType, userId: Int, keepId: String?, maxVersion: Int?, count: Int): List<ApiUser> {
         val orderField = when (sort) {
             TopStatType.STARS -> Users.USERS.STARS
             TopStatType.DEMONS -> Users.USERS.DEMONS
@@ -355,7 +361,8 @@ object UsersManager {
         }.toList()
     }
 
-    suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, application: ApplicationData): List<ApiUser> {
+    context(application: ApplicationData)
+    suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
             .`as`("STARS_GAIN")
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
@@ -441,14 +448,16 @@ object UsersManager {
         }.toList()
     }
 
-    suspend fun updateUsername(userId: Int, username: String, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateUsername(userId: Int, username: String) {
         application.dsl.update(Users.USERS)
             .set(Users.USERS.NAME, username)
             .where(Users.USERS.USER_ID.eq(userId))
             .awaitSingle()
     }
 
-    suspend fun mergeUser(oldUserId: Int, newId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun mergeUser(oldUserId: Int, newId: Int) {
         application.dsl.transactionCoroutine { trx ->
             val oldUserBans = trx.dsl().select(Bans.BANS.TYPE)
                 .from(Bans.BANS)
@@ -515,14 +524,16 @@ object UsersManager {
         }
     }
 
-    suspend fun clearUserDevice(userId: Int, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun clearUserDevice(userId: Int) {
         application.dsl.update(Users.USERS)
             .setNull(Users.USERS.DEVICE_ID)
             .where(Users.USERS.USER_ID.eq(userId))
             .awaitSingle()
     }
 
-    suspend fun checkLeaderboardBanned(userId: Int, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkLeaderboardBanned(userId: Int): Boolean {
         return application.dsl.select(
             exists(
                 selectOne().from(Bans.BANS)
@@ -532,7 +543,8 @@ object UsersManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, withRank: Boolean = true, application: ApplicationData): ApiUser {
+    context(application: ApplicationData)
+    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, withRank: Boolean = true): ApiUser {
         val user = application.dsl.select(
             Users.USERS.USER_ID,
             Users.USERS.NAME,
@@ -571,7 +583,7 @@ object UsersManager {
         val userStars = user.getValue(Users.USERS.STARS)!!
         val userStatsUpdated = user.getValue(Users.USERS.STATS_UPDATED)!!
 
-        val rank = if (!withRank || this.checkLeaderboardBanned(userId, application)) {
+        val rank = if (!withRank || this.checkLeaderboardBanned(userId)) {
             0
         } else {
             application.dsl.selectCount()
@@ -621,7 +633,8 @@ object UsersManager {
         )
     }
 
-    suspend fun lookupTarget(name: String, application: ApplicationData): Int? {
+    context(application: ApplicationData)
+    suspend fun lookupTarget(name: String): Int? {
         val idLookup = name.toIntOrNull()
         if (idLookup != null) {
             return idLookup
@@ -633,7 +646,8 @@ object UsersManager {
             .awaitFirstOrNull()?.value1()
     }
 
-    suspend fun hasBan(userId: Int, ban: BanTypes, application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun hasBan(userId: Int, ban: BanTypes): Boolean {
         return application.dsl.select(
             exists(
                 application.dsl.selectOne().from(Bans.BANS)
@@ -645,7 +659,8 @@ object UsersManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun searchUsers(query: String, page: Int, count: Int, application: ApplicationData): Paginated<ApiUser> {
+    context(application: ApplicationData)
+    suspend fun searchUsers(query: String, page: Int, count: Int): Paginated<ApiUser> {
         val possibleId = query.toIntOrNull()
 
         val data = application.dsl.select(
@@ -699,7 +714,8 @@ object UsersManager {
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun getUserGains(userId: Int, application: ApplicationData): List<ApiStatGain> {
+    context(application: ApplicationData)
+    fun getUserGains(userId: Int): List<ApiStatGain> {
         return application.dsl.select(
             UserStatGains.USER_STAT_GAINS.STAT_GAIN_ID,
             UserStatGains.USER_STAT_GAINS.STARS, UserStatGains.USER_STAT_GAINS.DEMONS,
@@ -720,7 +736,8 @@ object UsersManager {
             }
     }
 
-    fun getUserBans(userId: Int, application: ApplicationData): List<ApiBan> {
+    context(application: ApplicationData)
+    fun getUserBans(userId: Int): List<ApiBan> {
         return application.dsl.select(
             Bans.BANS.TYPE, Bans.BANS.CREATED, Bans.BANS.REASON
         ).from(Bans.BANS)
@@ -735,21 +752,24 @@ object UsersManager {
             }
     }
 
-    suspend fun createBan(userId: Int, type: BanTypes, reason: String?, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun createBan(userId: Int, type: BanTypes, reason: String?) {
         application.dsl.insertInto(Bans.BANS, Bans.BANS.TYPE, Bans.BANS.REASON, Bans.BANS.USER_ID)
             .values(type, reason, userId)
             .awaitSingle()
     }
 
-    suspend fun deleteBan(userId: Int, type: BanTypes, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun deleteBan(userId: Int, type: BanTypes) {
         application.dsl.deleteFrom(Bans.BANS)
             .where(Bans.BANS.USER_ID.eq(userId))
             .and(Bans.BANS.TYPE.eq(type))
             .awaitSingle()
     }
 
-    suspend fun checkIllegalStats(application: ApplicationData): List<Int> {
-        val maxStats = LevelsManager.getMaxStats(application)
+    context(application: ApplicationData)
+    suspend fun checkIllegalStats(): List<Int> {
+        val maxStats = LevelsManager.getMaxStats()
 
         val maxStars = (maxStats.stars * MAX_STATS_TOLERANCE).roundToInt()
         val maxDemons = (maxStats.demons * MAX_STATS_TOLERANCE).roundToInt()
@@ -781,7 +801,8 @@ object UsersManager {
         return toBan
     }
 
-    suspend fun checkSystemUser(application: ApplicationData): Boolean {
+    context(application: ApplicationData)
+    suspend fun checkSystemUser(): Boolean {
         return application.dsl.select(
             exists(selectOne()
                 .from(Users.USERS)
@@ -789,8 +810,9 @@ object UsersManager {
         ).awaitSingle().value1()
     }
 
-    suspend fun getSystemUser(application: ApplicationData): UserPair {
-        if (!checkSystemUser(application)) {
+    context(application: ApplicationData)
+    suspend fun getSystemUser(): UserPair {
+        if (!checkSystemUser()) {
             application.dsl.insertInto(Users.USERS, Users.USERS.SYSTEM, Users.USERS.NAME)
                 .values(true, "Reupload")
                 .awaitSingle()

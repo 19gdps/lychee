@@ -36,15 +36,16 @@ fun main(args: Array<String>) {
 val TASK_TICK = 1.hours
 val TASK_JITTER = 30.minutes
 
-suspend fun runTasks(applicationData: ApplicationData) {
-    CronManager.init(applicationData)
+context(_: ApplicationData)
+suspend fun runTasks() {
+    CronManager.init()
 
-    CronManager.registerTask("auto_ban", 12.hours, applicationData) {
-        UsersManager.checkIllegalStats(applicationData)
+    CronManager.registerTask("auto_ban", 12.hours) {
+        UsersManager.checkIllegalStats()
     }
 
-    CronManager.registerTask("clear_old_levels", 24.hours, applicationData) {
-        LevelsManager.clearOldDeletedLevels(applicationData)
+    CronManager.registerTask("clear_old_levels", 24.hours) {
+        LevelsManager.clearOldDeletedLevels()
     }
 
     while (true) {
@@ -53,7 +54,7 @@ suspend fun runTasks(applicationData: ApplicationData) {
 
         delay(fullDelay)
 
-        CronManager.tick(applicationData)
+        CronManager.tick()
     }
 }
 
@@ -108,19 +109,21 @@ fun Application.module() {
     configureSerialization()
     configureRouting()
 
-    configureAuthentication(applicationData, cronToken)
-    configureLevels(applicationData)
-    configureComments(applicationData)
-    configureUsers(applicationData)
-    configureAccounts(applicationData)
-    configureSongs(applicationData)
+    context(applicationData) {
+        configureAuthentication(cronToken)
+        configureLevels()
+        configureComments()
+        configureUsers()
+        configureAccounts()
+        configureSongs()
 
-    configureApiAccounts(applicationData)
-    configureApiLevels(applicationData)
-    configureApiComments(applicationData)
-    configureApiActions(applicationData)
-    configureApiSongs(applicationData)
-    configureApiUsers(applicationData)
+        configureApiAccounts()
+        configureApiLevels()
+        configureApiComments()
+        configureApiActions()
+        configureApiSongs()
+        configureApiUsers()
+    }
 
     routing {
         get("/checkUpdate.php") {
@@ -147,10 +150,12 @@ fun Application.module() {
         }
     }
 
-    val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
-    if (scheduleTasks) {
-        launch {
-            runTasks(applicationData)
+    context(applicationData) {
+        val scheduleTasks = cronConfig.property("internal_schedule").getString() == "true"
+        if (scheduleTasks) {
+            launch {
+                runTasks()
+            }
         }
     }
 }

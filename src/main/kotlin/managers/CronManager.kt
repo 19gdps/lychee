@@ -22,17 +22,18 @@ object CronManager {
     )
     private val tasks = mutableMapOf<String, Task>()
 
-    fun init(application: ApplicationData) {
-        val registeredTasks = getTasks(application)
+    context(_: ApplicationData)
+    fun init() {
+        val registeredTasks = getTasks()
         registeredTasks.forEach { task ->
             tasks[task.name] = Task(task.name, task.nextExecution)
         }
     }
 
+    context(_: ApplicationData)
     suspend fun registerTask(
         name: String,
         executionInterval: Duration = 24.hours,
-        application: ApplicationData,
         callback: suspend () -> Unit,
     ) {
         val task = tasks[name]
@@ -42,7 +43,7 @@ object CronManager {
             val task = Task(name, nextExecution, executionInterval, callback)
             tasks[name] = task
 
-            updateNextTaskTime(name, nextExecution, application)
+            updateNextTaskTime(name, nextExecution)
 
             return
         }
@@ -51,7 +52,8 @@ object CronManager {
         task.callback = callback
     }
 
-    suspend fun performTask(name: String, application: ApplicationData) {
+    context(_: ApplicationData)
+    suspend fun performTask(name: String) {
         val task = tasks[name] ?: return
 
         val taskFailed = try {
@@ -66,24 +68,26 @@ object CronManager {
 
         // even if it fails, we want to wait a little bit before trying again
         if (taskFailed) {
-            updateNextTaskTime(name, nextExecution, application)
+            updateNextTaskTime(name, nextExecution)
         } else {
-            updateTaskTime(name, nextExecution, application)
+            updateTaskTime(name, nextExecution)
         }
     }
 
-    suspend fun tick(application: ApplicationData) {
+    context(_: ApplicationData)
+    suspend fun tick() {
         tasks.filter { (_, task) ->
             val nextExecution = task.nextExecution
             if (nextExecution != null) {
                 Clock.System.now() > nextExecution
             } else false
         }.forEach { (name, _) ->
-            performTask(name, application)
+            performTask(name)
         }
     }
 
-    suspend fun updateTaskTime(name: String, nextExecution: Instant, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateTaskTime(name: String, nextExecution: Instant) {
         val now = OffsetDateTime.now()
         val next = nextExecution.toJavaInstant().atOffset(ZoneOffset.UTC)
 
@@ -97,7 +101,8 @@ object CronManager {
             .awaitSingle()
     }
 
-    suspend fun updateNextTaskTime(name: String, nextExecution: Instant, application: ApplicationData) {
+    context(application: ApplicationData)
+    suspend fun updateNextTaskTime(name: String, nextExecution: Instant) {
         val next = nextExecution.toJavaInstant().atOffset(ZoneOffset.UTC)
 
         application.dsl.insertInto(Tasks.TASKS,
@@ -109,7 +114,8 @@ object CronManager {
             .awaitSingle()
     }
 
-    fun getTasks(application: ApplicationData): List<ApiTask> {
+    context(application: ApplicationData)
+    fun getTasks(): List<ApiTask> {
         return application.dsl.selectFrom(Tasks.TASKS)
             .orderBy(Tasks.TASKS.NAME.desc())
             .map {

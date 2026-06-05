@@ -25,8 +25,8 @@ import java.net.UnknownHostException
 import kotlin.math.max
 import kotlin.time.measureTimedValue
 
-
-fun Application.configureApiActions(applicationData: ApplicationData) {
+context(applicationData: ApplicationData)
+fun Application.configureApiActions() {
     routing {
         authenticate("api") {
             get("/v2/actions/top") {
@@ -36,7 +36,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(ActionsManager.getTopActions(applicationData)))
+                call.respond(SuccessResponse(ActionsManager.getTopActions()))
             }
 
             get("/v2/actions") {
@@ -76,7 +76,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     allowIp = account.permissions >= 3,
                 )
 
-                val actions = ActionsManager.listActions(params, applicationData)
+                val actions = ActionsManager.listActions(params)
 
                 call.respond(SuccessResponse(actions))
             }
@@ -87,7 +87,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
-                call.respond(SuccessResponse(CronManager.getTasks(applicationData)))
+                call.respond(SuccessResponse(CronManager.getTasks()))
             }
         }
 
@@ -97,7 +97,7 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
                     ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
                 application.launch {
-                    CronManager.performTask(taskName, applicationData)
+                    CronManager.performTask(taskName)
                 }
 
                 call.respond(HttpStatusCode.Accepted)
@@ -105,11 +105,11 @@ fun Application.configureApiActions(applicationData: ApplicationData) {
         }
 
         get("/v2/stats") {
-            call.respond(SuccessResponse(ActionsManager.getFullStats(applicationData)))
+            call.respond(SuccessResponse(ActionsManager.getFullStats()))
         }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
-            val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch, applicationData) }
+            val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch) }
 
             val statsDesc = levelStats.entries.map { (type, value) ->
                 when (type) {
