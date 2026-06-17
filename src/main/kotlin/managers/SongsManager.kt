@@ -109,7 +109,13 @@ object SongsManager {
         }
 
         if (!search.isNullOrEmpty()) {
-            query.addConditions(Songs.SONGS.TITLE.containsIgnoreCase(search))
+            val possibleId = search.toIntOrNull()
+            if (possibleId != null) {
+                query.addConditions(Songs.SONGS.TITLE.containsIgnoreCase(search)
+                    .or(Songs.SONGS.SONG_ID.eq(possibleId)))
+            } else {
+                query.addConditions(Songs.SONGS.TITLE.containsIgnoreCase(search))
+            }
         }
 
         if (reuploadOnly) {
