@@ -144,6 +144,10 @@ fun createRateWebhook(
 
     val id = if (toolsUrl == null) level.id else "[${level.id}](${toolsUrl}/levels/${level.id})"
 
+    val byLink = if (toolsUrl == null)
+        "${escapeMarkdown(actionBy.name)} (${actionBy.id})"
+    else "[${escapeMarkdown(actionBy.name)}](${toolsUrl}/accounts/${actionBy.id})"
+
     val container = ContainerComponent(
         components = listOf(
             TextDisplayComponent("## $actionEmoji Level $actionTitle$actionSuffix\n${reasonText}"),
@@ -170,7 +174,7 @@ fun createRateWebhook(
             TextDisplayComponent(
                 """
                         ${emotes?.note ?: "🎵"} _${escapeMarkdown(song.title)}_ by ${escapeMarkdown(song.author)}
-                        -# $actionName ${escapeMarkdown(actionBy.name)} (${actionBy.id})
+                        -# $actionName $byLink
                     """.trimIndent()
             ),
         )

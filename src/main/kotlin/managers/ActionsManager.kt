@@ -695,16 +695,25 @@ object ActionsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun postGenericWebhook(type: WebhookType, title: String, details: String, actionBy: RateWebhookActionBy, accentColor: Int? = null) {
+    suspend fun postGenericWebhook(
+        type: WebhookType,
+        title: String,
+        details: String,
+        actionBy: RateWebhookActionBy,
+        accentColor: Int? = null
+    ) {
         val url = when (type) {
             WebhookType.PUBLIC_ACTIONS -> application.webhookConfig.publicActionsUrl
             WebhookType.SENDS -> application.webhookConfig.sendsUrl
             WebhookType.MOD_ACTIONS -> application.webhookConfig.actionsUrl
         } ?: return
 
+        val toolsUrl = application.generalConfig.toolsPageUrl
+        val byLink = "[${escapeMarkdown(actionBy.name)}](${toolsUrl}/accounts/${actionBy.id})"
+
         val container = ContainerComponent(
             listOf(TextDisplayComponent(
-                "## $title\n$details\n-# Performed by ${actionBy.name} (${actionBy.id})"
+                "## $title\n$details\n-# Performed by $byLink"
             )),
             accentColor = accentColor
         )
