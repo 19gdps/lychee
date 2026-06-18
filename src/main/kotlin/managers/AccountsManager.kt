@@ -77,7 +77,7 @@ object AccountsManager {
             .returningResult(Accounts.ACCOUNTS.ACCOUNT_ID)
             .awaitSingle().value1()!!
 
-        if (!this.checkForOwner()) {
+        if (!this.checkForAccount()) {
             this.promoteAccount(registeredId, 3)
         }
 
@@ -258,12 +258,11 @@ object AccountsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun checkForOwner(): Boolean {
+    suspend fun checkForAccount(): Boolean {
         return application.dsl.select(
             DSL.exists(
                 application.dsl.selectOne()
                     .from(Accounts.ACCOUNTS)
-                    .where(Accounts.ACCOUNTS.PERMISSION_LEVEL.eq(3))
             )
         ).awaitSingle().value1()
     }
