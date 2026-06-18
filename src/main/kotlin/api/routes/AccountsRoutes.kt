@@ -34,13 +34,19 @@ data class LoginResponseData(val authkey: String)
 data class LoginRequestData(val username: String, val password: String)
 
 @Serializable
-data class RegisterRequestData(val username: String, val password: String, val email: String)
+data class RegisterRequestData(val username: String, val password: String, val email: String, val challenge: String)
 
 @Serializable
 data class MeResponseData(val accountId: Int, val id: Int?, val name: String, val user: ApiUser?, val permissionLevel: Int)
 
 @Serializable
-data class ExtraAccountInfo(val devices: List<ApiDevice>, val hasLegacyToken: Boolean, val hasSession: Boolean)
+data class ExtraAccountInfo(
+    val devices: List<ApiDevice>,
+    val hasLegacyToken: Boolean,
+    val hasSession: Boolean,
+    val email: String,
+    val emailVerified: Boolean
+)
 
 @Serializable
 data class CreateLegacyTokenBody(val password: String)
@@ -203,6 +209,10 @@ fun Application.configureApiAccounts() {
             val params = call.receive<RegisterRequestData>()
 
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "register")) {
+                return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+            }
+
             if (AccountsManager.checkAccountLimit(clientIp) > 1) {
                 call.respond(FailureResponse(ApiRatelimitedError()))
                 return@post
@@ -294,6 +304,7 @@ fun Application.configureApiAccounts() {
             AuthManager.clearAuthAttempts(actingId)
 
             AccountsManager.clearResetToken(actingId)
+            AccountsManager.verifyAccountEmail(actingId)
 
             /*
             val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
@@ -350,7 +361,15 @@ fun Application.configureApiAccounts() {
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 val hasSession = AuthManager.checkSession(account.accountId, clientIp) != null
 
-                call.respond(SuccessResponse(ExtraAccountInfo(devices, hasLegacyToken, hasSession)))
+                val (email, emailVerified) = AccountsManager.getEmailInfo(account.accountId)
+
+                call.respond(SuccessResponse(ExtraAccountInfo(
+                    devices,
+                    hasLegacyToken,
+                    hasSession,
+                    email,
+                    emailVerified
+                )))
             }
 
             get("/v2/accounts/devices") {

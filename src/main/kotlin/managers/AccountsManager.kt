@@ -400,12 +400,34 @@ object AccountsManager {
     }
 
     context(application: ApplicationData)
+    suspend fun verifyAccountEmail(accountId: Int) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.EMAIL_VERIFIED, true)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    context(application: ApplicationData)
     suspend fun verifyToken(token: String) {
         application.dsl.update(Accounts.ACCOUNTS)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_KEY)
             .setNull(Accounts.ACCOUNTS.ACTIVATION_TIME)
             .set(Accounts.ACCOUNTS.ACTIVATED, true)
+            .set(Accounts.ACCOUNTS.EMAIL_VERIFIED, true)
             .where(Accounts.ACCOUNTS.ACTIVATION_KEY.eq(token))
             .awaitSingle()
+    }
+
+    context(application: ApplicationData)
+    suspend fun getEmailInfo(accountId: Int): Pair<String, Boolean> {
+        val info = application.dsl.select(Accounts.ACCOUNTS.EMAIL, Accounts.ACCOUNTS.EMAIL_VERIFIED)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        return Pair(
+            info.value1()!!,
+            info.value2()!!
+        )
     }
 }
