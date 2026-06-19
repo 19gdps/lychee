@@ -94,10 +94,6 @@ suspend fun loginAccount(call: RoutingCall): String {
         throw InvalidGJRequestException()
     }
 
-    // block the wine udid (old 1.9 bug)
-    val deviceUser = if (udid.isNullOrEmpty() || udid == "S15210001000") null
-        else UsersManager.getUser(udid, userName)!!
-
     val clientIp = withContext(Dispatchers.IO) {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
@@ -116,6 +112,10 @@ suspend fun loginAccount(call: RoutingCall): String {
         is AuthManager.AccountLoginResult.Disabled -> throw GJError(-12)
         else -> throw GJError(-11)
     }
+
+    // block the wine udid (old 1.9 bug)
+    val deviceUser = if (udid.isNullOrEmpty() || udid == "S15210001000") null
+        else UsersManager.getUser(udid, userName)!!
 
     if (userId != null && deviceUser == null) {
         return "$accountId,$userId"

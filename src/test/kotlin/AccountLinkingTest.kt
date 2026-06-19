@@ -16,6 +16,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import org.jooq.lychee.enums.BanTypes
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNotNull
@@ -266,6 +267,38 @@ class AccountLinkingTest {
 
         val newUser = UsersManager.createUser(deviceId, "hi")
         assertNotEquals(expUser.userId, newUser.userId)
+    }
+
+    @Test
+    fun `skipping user creation on invalid login`() = testApplicationWithContext {
+        val deviceId = "test-device"
+        val userName = "test-name"
+        val password = "test password"
+
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+
+        application {
+            configureSerialization()
+            configureRouting()
+            configureAuthentication()
+
+            configureAccounts()
+        }
+
+        val response = client.post("/accounts/loginGJAccount.php") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "secret" to "Wmfv3899gc9",
+                "udid" to deviceId,
+                "username" to userName,
+                "password" to "incorrect password",
+            ).formUrlEncode())
+        }
+
+        assertEquals("-11", response.bodyAsText())
+
+        assertNull(UsersManager.getUser(deviceId, null))
     }
 
     @Test
