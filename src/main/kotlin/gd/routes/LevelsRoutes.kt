@@ -80,7 +80,8 @@ suspend fun uploadLevel(call: RoutingCall): Int {
     }
 
     val levelName = assertGJNonNull(formParameters["levelName"]
-        ?.run { WordFilter.filterAndCheck(this) })
+        ?.run { WordFilter.filterAndCheck(this) }
+        ?.takeIf { it.isNotEmpty() })
 
     // nice parsing. lol
     val info = LevelsManager.UploadLevelData(

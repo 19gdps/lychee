@@ -641,7 +641,11 @@ object LevelsManager {
 
     context(application: ApplicationData)
     private suspend fun getLevelData(filename: String): String {
-        val levelPath = application.levelsDirectory.resolve(filename)
+        val levelPath = application.levelsDirectory.resolve(filename).normalize()
+        if (!levelPath.startsWith(application.levelsDirectory)) {
+            throw IllegalStateException("getLevelData: attempted to traverse outside of levelsDirectory with filename=$filename")
+        }
+
         if (!levelPath.isRegularFile()) {
             return ""
         }
@@ -653,7 +657,11 @@ object LevelsManager {
 
     context(application: ApplicationData)
     suspend fun clearLevelData(filename: String) {
-        val levelPath = application.levelsDirectory.resolve(filename)
+        val levelPath = application.levelsDirectory.resolve(filename).normalize()
+
+        if (!levelPath.startsWith(application.levelsDirectory)) {
+            throw IllegalStateException("clearLevelData: attempted to traverse outside of levelsDirectory with filename=$filename")
+        }
 
         withContext(Dispatchers.IO) {
             levelPath.deleteIfExists()

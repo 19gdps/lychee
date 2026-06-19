@@ -61,7 +61,7 @@ object UsersManager {
             .where(Users.USERS.DEVICE_ID.eq(deviceId))
             .awaitFirstOrNull()
 
-        if (user == null && username != null) {
+        if (user == null && !username.isNullOrEmpty()) {
             return this.createUser(deviceId, username)
         }
 

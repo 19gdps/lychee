@@ -93,13 +93,13 @@ fun Application.module() {
             .level = Level.DEBUG
     }
 
-    val currentDir = Paths.get("").toAbsolutePath().resolve("data/levels")
-    val saveDir = Paths.get("").toAbsolutePath().resolve("data/saves")
+    val levelsDir = Paths.get("data", "levels").toAbsolutePath().normalize()
+    val saveDir = Paths.get("data", "saves").toAbsolutePath().normalize()
 
-    currentDir.createDirectories()
+    levelsDir.createDirectories()
     saveDir.createDirectories()
 
-    val applicationData = ApplicationData(environment.config, saveDir, currentDir)
+    val applicationData = ApplicationData(environment.config, saveDir, levelsDir)
 
     val cronConfig = environment.config.config("cron")
     val cronToken = cronConfig.propertyOrNull("endpoint_token")?.getString()

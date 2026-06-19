@@ -16,6 +16,7 @@ import java.security.MessageDigest
 import java.time.OffsetDateTime
 import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
@@ -206,7 +207,11 @@ object AccountsManager {
 
     context(application: ApplicationData)
     private suspend fun deleteBackupData(filename: String) {
-        val savePath = application.saveDirectory.resolve(filename)
+        val savePath = application.saveDirectory.resolve(filename).normalize()
+
+        if (!savePath.startsWith(application.saveDirectory)) {
+            throw IllegalStateException("deleteBackupData: attempted to traverse outside of saveDirectory with filename=$filename")
+        }
 
         withContext(Dispatchers.IO) {
             savePath.deleteIfExists()
@@ -242,7 +247,15 @@ object AccountsManager {
     context(application: ApplicationData)
     suspend fun getSaveData(accountId: Int): String? {
         val filename = this.getBackupFilename(accountId) ?: return null
-        val savePath = application.saveDirectory.resolve(filename)
+        val savePath = application.saveDirectory.resolve(filename).normalize()
+
+        if (!savePath.startsWith(application.saveDirectory)) {
+            throw IllegalStateException("getSaveData: attempted to traverse outside of saveDirectory with filename=$filename")
+        }
+
+        if (!savePath.isRegularFile()) {
+            return null
+        }
 
         return withContext(Dispatchers.IO) {
             savePath.readText()
