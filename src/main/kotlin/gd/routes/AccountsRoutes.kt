@@ -85,7 +85,7 @@ suspend fun loginAccount(call: RoutingCall): String {
         throw InvalidGJRequestException()
     }
 
-    val userName = assertGJNonNull(formParameters["userName"])
+    val loginName = assertGJNonNull(formParameters["userName"])
     val udid = formParameters["udid"]
 
     // we want to do the rest of validation first
@@ -100,10 +100,10 @@ suspend fun loginAccount(call: RoutingCall): String {
 
      val loginResult = if (formParameters.contains("password")) {
         val password = formParameters["password"]!!
-        AuthManager.checkLoginLimited(clientIp, userName, password)
+        AuthManager.checkLoginLimited(clientIp, loginName, password)
     } else {
         val gjp2 = formParameters["gjp2"]!!
-        AuthManager.checkGJP2Limited(clientIp, userName, gjp2)
+        AuthManager.checkGJP2Limited(clientIp, loginName, gjp2)
     }
 
     val (accountId, userId) = when (loginResult) {
@@ -113,18 +113,27 @@ suspend fun loginAccount(call: RoutingCall): String {
         else -> throw GJError(-11)
     }
 
+    // can't trust the username given (in case capitalization differs...)
+    val userName = AccountsManager.getAccountDetails(accountId)!!.username
+
     // block the wine udid (old 1.9 bug)
     val deviceUser = if (udid.isNullOrEmpty() || udid == "S15210001000") null
         else UsersManager.getUser(udid, userName)!!
 
-    if (userId != null && deviceUser == null) {
-        return "$accountId,$userId"
+    // update user's name to reflect account name, if they don't match
+    if (userId != null) {
+        // account already has a user, which we're either returning or merging into
+        val currentName = UsersManager.getUserFromID(userId)!!.userName
+        if (currentName != userName) {
+            UsersManager.updateUsername(userId, userName)
+        }
+    } else if (deviceUser != null && userName != deviceUser.userName) {
+        // account has no user, so we're performing a user move and thus need this user to be correct
+        UsersManager.updateUsername(deviceUser.userId, userName)
     }
 
-    // there should never be a case in which getUser returns a linked account, as those users have their device id cleared
-    if (deviceUser?.accountId != null && accountId != deviceUser.accountId) {
-        call.application.log.warn("loginAccount: getUser returned a user with an already linked account")
-        throw GJError(-10)
+    if (userId != null && deviceUser == null) {
+        return "$accountId,$userId"
     }
 
     if (deviceUser == null) {
@@ -135,24 +144,20 @@ suspend fun loginAccount(call: RoutingCall): String {
         return "$accountId,${newUser.userId}"
     }
 
+    // there should never be a case in which getUser returns a linked account, as those users have their device id cleared
+    if (deviceUser.accountId != null && accountId != deviceUser.accountId) {
+        throw GJError(-10)
+    }
+
     if (userId == null) {
         AccountsManager.updateAccountUser(accountId, deviceUser.userId)
         UsersManager.clearUserDevice(deviceUser.userId)
-
-        if (deviceUser.userName != userName) {
-            UsersManager.updateUsername(deviceUser.userId, userName)
-        }
 
         return "$accountId,${deviceUser.userId}"
     }
 
     if (deviceUser.userId != userId) {
         UsersManager.mergeUser(deviceUser.userId, userId)
-    }
-
-    // update user's name to reflect account name, if they don't match
-    if (deviceUser.userName != userName) {
-        UsersManager.updateUsername(userId, userName)
     }
 
     return "$accountId,$userId"

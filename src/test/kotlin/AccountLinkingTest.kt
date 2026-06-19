@@ -131,6 +131,43 @@ class AccountLinkingTest {
     }
 
     @Test
+    fun `linking with user move, capitalization differs`() = testApplicationWithContext {
+        val deviceId = "test-device"
+        val userName = "test-name"
+        val password = "test password"
+
+        val expUser = UsersManager.getUser(deviceId, "TEST-NAME")
+        assertNotNull(expUser)
+
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+
+        application {
+            configureSerialization()
+            configureRouting()
+            configureAuthentication()
+
+            configureAccounts()
+        }
+
+        val response = client.post("/accounts/loginGJAccount.php") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "secret" to "Wmfv3899gc9",
+                "udid" to deviceId,
+                "username" to "TEST-NAME",
+                "password" to password,
+            ).formUrlEncode())
+        }
+
+        val expUserId = expUser.userId
+        assertEquals("$accountId,$expUserId", response.bodyAsText())
+
+        val userAfter = UsersManager.getUserFromID(expUserId)
+        assertEquals(userName, userAfter?.userName)
+    }
+
+    @Test
     fun `linking with user move and rename`() = testApplicationWithContext {
         val deviceId = "test-device"
         val userName = "test-name"
@@ -239,17 +276,21 @@ class AccountLinkingTest {
     }
 
     @Test
-    fun `linking with user merge and different name`() = testApplicationWithContext {
+    fun `linking with user merge, post account rename`() = testApplicationWithContext {
         val userName = "test-name"
+        val renameName = "test-name-2"
+
         val password = "test password"
 
-        val expUser = UsersManager.getUser("test-device", "test-name")
+        val expUser = UsersManager.getUser("test-device", userName)
         assertNotNull(expUser)
 
         val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
         AccountsManager.verifyAccount(accountId, true)
         AccountsManager.updateAccountUser(accountId, expUser.userId)
         UsersManager.clearUserDevice(expUser.userId)
+
+        AccountsManager.updateAccountName(accountId, renameName)
 
         application {
             configureSerialization()
@@ -259,16 +300,12 @@ class AccountLinkingTest {
             configureAccounts()
         }
 
-        val deviceId2 = "test-device2"
-        val user2 = UsersManager.getUser(deviceId2, "test-name-2")
-        assertNotNull(user2)
-
         val response = client.post("/accounts/loginGJAccount.php") {
             header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
             setBody(listOf(
                 "secret" to "Wmfv3899gc9",
-                "udid" to deviceId2,
-                "username" to userName,
+                "udid" to "test-device",
+                "username" to renameName,
                 "password" to password,
             ).formUrlEncode())
         }
@@ -277,7 +314,7 @@ class AccountLinkingTest {
         assertEquals("$accountId,$expUserId", response.bodyAsText())
 
         val userAfter = UsersManager.getUserFromID(expUserId)
-        assertEquals(userName, userAfter?.userName)
+        assertEquals(renameName, userAfter?.userName)
     }
 
     @Test
@@ -312,6 +349,47 @@ class AccountLinkingTest {
 
         val expUserId = expUser.userId
         assertEquals("$accountId,$expUserId", response.bodyAsText())
+    }
+
+    @Test
+    fun `linking merge with invalid device, post account rename`() = testApplicationWithContext {
+        val userName = "test-name"
+        val renameName = "test-name-2"
+
+        val password = "test password"
+
+        val expUser = UsersManager.getUser("test-device", userName)
+        assertNotNull(expUser)
+
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+        AccountsManager.updateAccountUser(accountId, expUser.userId)
+        UsersManager.clearUserDevice(expUser.userId)
+
+        AccountsManager.updateAccountName(accountId, renameName)
+
+        application {
+            configureSerialization()
+            configureRouting()
+            configureAuthentication()
+
+            configureAccounts()
+        }
+
+        val response = client.post("/accounts/loginGJAccount.php") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "secret" to "Wmfv3899gc9",
+                "username" to renameName,
+                "password" to password,
+            ).formUrlEncode())
+        }
+
+        val expUserId = expUser.userId
+        assertEquals("$accountId,$expUserId", response.bodyAsText())
+
+        val userAfter = UsersManager.getUserFromID(expUserId)
+        assertEquals(renameName, userAfter?.userName)
     }
 
     @Test
