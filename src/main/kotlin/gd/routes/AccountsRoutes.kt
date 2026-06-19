@@ -189,6 +189,10 @@ suspend fun backupAccount(call: RoutingCall): String {
     }
 
     val saveData = assertGJNonNull(formParameters["saveData"])
+    if (saveData.isEmpty()) {
+        throw GJError(-1)
+    }
+
     val saveMaxSize = 2 shl 25 // 64 MiB
     if (saveData.length > saveMaxSize) {
         throw GJError(-1)
