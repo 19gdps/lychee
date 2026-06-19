@@ -138,6 +138,11 @@ suspend fun loginAccount(call: RoutingCall): String {
     if (userId == null) {
         AccountsManager.updateAccountUser(accountId, deviceUser.userId)
         UsersManager.clearUserDevice(deviceUser.userId)
+
+        if (deviceUser.userName != userName) {
+            UsersManager.updateUsername(deviceUser.userId, userName)
+        }
+
         return "$accountId,${deviceUser.userId}"
     }
 

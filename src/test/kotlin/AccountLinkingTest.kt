@@ -131,6 +131,43 @@ class AccountLinkingTest {
     }
 
     @Test
+    fun `linking with user move and rename`() = testApplicationWithContext {
+        val deviceId = "test-device"
+        val userName = "test-name"
+        val password = "test password"
+
+        val expUser = UsersManager.getUser(deviceId, "invalid-name")
+        assertNotNull(expUser)
+
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+
+        application {
+            configureSerialization()
+            configureRouting()
+            configureAuthentication()
+
+            configureAccounts()
+        }
+
+        val response = client.post("/accounts/loginGJAccount.php") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "secret" to "Wmfv3899gc9",
+                "udid" to deviceId,
+                "username" to userName,
+                "password" to password,
+            ).formUrlEncode())
+        }
+
+        val expUserId = expUser.userId
+        assertEquals("$accountId,$expUserId", response.bodyAsText())
+
+        val userAfter = UsersManager.getUserFromID(expUserId)
+        assertEquals(userName, userAfter?.userName)
+    }
+
+    @Test
     fun `linking with forced new user`() = testApplicationWithContext {
         val deviceId = "S15210001000"
         val userName = "test-name"
@@ -199,6 +236,48 @@ class AccountLinkingTest {
 
         val expUserId = expUser.userId
         assertEquals("$accountId,$expUserId", response.bodyAsText())
+    }
+
+    @Test
+    fun `linking with user merge and different name`() = testApplicationWithContext {
+        val userName = "test-name"
+        val password = "test password"
+
+        val expUser = UsersManager.getUser("test-device", "test-name")
+        assertNotNull(expUser)
+
+        val accountId = AccountsManager.registerAccount(userName, password, "test@test.test", InetAddress.getLocalHost())
+        AccountsManager.verifyAccount(accountId, true)
+        AccountsManager.updateAccountUser(accountId, expUser.userId)
+        UsersManager.clearUserDevice(expUser.userId)
+
+        application {
+            configureSerialization()
+            configureRouting()
+            configureAuthentication()
+
+            configureAccounts()
+        }
+
+        val deviceId2 = "test-device2"
+        val user2 = UsersManager.getUser(deviceId2, "test-name-2")
+        assertNotNull(user2)
+
+        val response = client.post("/accounts/loginGJAccount.php") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf(
+                "secret" to "Wmfv3899gc9",
+                "udid" to deviceId2,
+                "username" to userName,
+                "password" to password,
+            ).formUrlEncode())
+        }
+
+        val expUserId = expUser.userId
+        assertEquals("$accountId,$expUserId", response.bodyAsText())
+
+        val userAfter = UsersManager.getUserFromID(expUserId)
+        assertEquals(userName, userAfter?.userName)
     }
 
     @Test

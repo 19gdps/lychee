@@ -64,6 +64,64 @@ class AuthenticationTest {
     }
 
     @Test
+    fun `device authentication with no username, nonexisting user`() = testApplicationWithContext {
+        val deviceId = "test-device"
+
+        application {
+            configureAuthentication()
+        }
+
+        routing {
+            authenticate("base") {
+                post("/testAuth") {
+                    val (user, accountId) = call.principal<GJUserPrincipal>()!!
+                    val userInfo = UsersManager.getUserFromID(user)
+
+                    call.respondText("$user,$accountId,${userInfo?.userName}")
+                }
+            }
+        }
+
+        val response = client.post("/testAuth") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf("udid" to deviceId).formUrlEncode())
+        }
+
+        assertEquals("-1", response.bodyAsText())
+    }
+
+    @Test
+    fun `device authentication with no username, existing user`() = testApplicationWithContext {
+        val deviceId = "test-device"
+        val userName = "test-name"
+
+        val user = UsersManager.getUser(deviceId, userName)
+        assertNotNull(user)
+
+        application {
+            configureAuthentication()
+        }
+
+        routing {
+            authenticate("base") {
+                post("/testAuth") {
+                    val (user, accountId) = call.principal<GJUserPrincipal>()!!
+                    val userInfo = UsersManager.getUserFromID(user)
+
+                    call.respondText("$user,$accountId,${userInfo?.userName}")
+                }
+            }
+        }
+
+        val response = client.post("/testAuth") {
+            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
+            setBody(listOf("udid" to deviceId).formUrlEncode())
+        }
+
+        assertEquals("${user.userId},${user.accountId},$userName", response.bodyAsText())
+    }
+
+    @Test
     fun `device authentication with username overwriting`() = testApplicationWithContext {
         val deviceId = "test-device"
 
