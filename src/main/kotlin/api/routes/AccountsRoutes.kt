@@ -45,7 +45,8 @@ data class ExtraAccountInfo(
     val hasLegacyToken: Boolean,
     val hasSession: Boolean,
     val email: String,
-    val emailVerified: Boolean
+    val emailVerified: Boolean,
+    val saveSize: Long?,
 )
 
 @Serializable
@@ -361,14 +362,15 @@ fun Application.configureApiAccounts() {
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 val hasSession = AuthManager.checkSession(account.accountId, clientIp) != null
 
-                val (email, emailVerified) = AccountsManager.getEmailInfo(account.accountId)
+                val (email, emailVerified, saveSize) = AccountsManager.getExtraAccountInfo(account.accountId)
 
                 call.respond(SuccessResponse(ExtraAccountInfo(
                     devices,
                     hasLegacyToken,
                     hasSession,
                     email,
-                    emailVerified
+                    emailVerified,
+                    saveSize
                 )))
             }
 

@@ -16,6 +16,7 @@ import java.security.MessageDigest
 import java.time.OffsetDateTime
 import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
+import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.random.Random
@@ -263,6 +264,20 @@ object AccountsManager {
     }
 
     context(application: ApplicationData)
+    fun getSaveFileSize(filename: String): Long? {
+        val savePath = application.saveDirectory.resolve(filename).normalize()
+        if (!savePath.startsWith(application.saveDirectory)) {
+            throw IllegalStateException("getSaveFileSize: attempted to traverse outside of saveDirectory with filename=$filename")
+        }
+
+        if (!savePath.isRegularFile()) {
+            return null
+        }
+
+        return savePath.fileSize()
+    }
+
+    context(application: ApplicationData)
     suspend fun updateAccountUser(accountId: Int, userId: Int) {
         application.dsl.update(Accounts.ACCOUNTS)
             .set(Accounts.ACCOUNTS.USER_ID, userId)
@@ -431,15 +446,21 @@ object AccountsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun getEmailInfo(accountId: Int): Pair<String, Boolean> {
-        val info = application.dsl.select(Accounts.ACCOUNTS.EMAIL, Accounts.ACCOUNTS.EMAIL_VERIFIED)
+    suspend fun getExtraAccountInfo(accountId: Int): Triple<String, Boolean, Long?> {
+        val info = application.dsl.select(Accounts.ACCOUNTS.EMAIL, Accounts.ACCOUNTS.EMAIL_VERIFIED, Accounts.ACCOUNTS.BACKUP_FILENAME)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
             .awaitSingle()
 
-        return Pair(
+        val backupFilename = info.value3()
+        val size = if (backupFilename != null) {
+            getSaveFileSize(backupFilename)
+        } else null
+
+        return Triple(
             info.value1()!!,
-            info.value2()!!
+            info.value2()!!,
+            size
         )
     }
 }
