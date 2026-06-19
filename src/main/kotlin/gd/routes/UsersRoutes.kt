@@ -76,10 +76,11 @@ suspend fun getTopCreators(call: RoutingCall): String {
 
     val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
 
-    val accountId = formParameters["accountID"]?.toIntOrNull()
-    val keepId = formParameters["udid"].takeIf {
-        accountId == null || accountId == 0
-    }
+    val accountId = formParameters["accountID"]
+        ?.toIntOrNull()
+        ?.takeUnless { it == 0 }
+
+    val keepId = formParameters["udid"].takeIf { accountId == null }
 
     val creators = UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count)
     return creators.joinToString("|") { user ->
@@ -97,12 +98,13 @@ suspend fun getScores(call: RoutingCall): String {
         throw InvalidGJRequestException()
     }
 
+    // to follow gd server behavior, we explicitly don't check auth in this endpoint
     val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
-    val accountId = formParameters["accountID"]?.toIntOrNull()
+    val accountId = formParameters["accountID"]
+        ?.toIntOrNull()
+        ?.takeUnless { it == 0 }
 
-    val keepId = formParameters["udid"].takeIf {
-        accountId == null || accountId == 0
-    }
+    val keepId = formParameters["udid"].takeIf { accountId == null }
 
     val userId = if (accountId != null) {
         AccountsManager.userForAccount(accountId)
