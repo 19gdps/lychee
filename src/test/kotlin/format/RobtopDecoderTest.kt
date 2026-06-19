@@ -9,42 +9,65 @@ import kotlinx.serialization.*
 internal class RobtopDecoderTest {
     @Test
     @ExperimentalSerializationApi
-    fun testBasicDecode() {
+    fun `basic decode`() {
         val decoded = decodeFromGJFormat<ExampleBasicObject>("1:a:2:4")
 
-        assertEquals(decoded, ExampleBasicObject("a", 4))
+        assertEquals(ExampleBasicObject("a", 4), decoded)
     }
 
     @Test
     @ExperimentalSerializationApi
-    fun testAdvancedDecode() {
+    fun `advanced decode (separator and gaps in keys)`() {
         val decoded = decodeFromGJFormat<ExampleAdvancedObject>("1,332,4,0,5,meow")
-        assertEquals(decoded, ExampleAdvancedObject("332", false, "meow"))
+        assertEquals(ExampleAdvancedObject("332", false, "meow"), decoded)
     }
 
     @Test
     @ExperimentalSerializationApi
-    fun testNullableDecode() {
+    fun `nullable decode`() {
         val decoded = decodeFromGJFormat<ExampleNullableObject>("1:baa3:3:hi")
-        assertEquals(decoded, ExampleNullableObject("baa3", null, "hi"))
+        assertEquals(ExampleNullableObject("baa3", null, "hi"), decoded)
     }
 
     @Test
     @ExperimentalSerializationApi
-    fun testSongDecode() {
-        val decoded = decodeFromGJFormat<GJSong>("1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~http%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3~|~16~|~~|~7~|~~|~11~|~2~|~12~|~~|~13~|~~|~14~|~0")
-        assertEquals(decoded, GJSong(
+    fun `song decode`() {
+        val decoded = decodeFromGJFormat<GJSong>("1~|~1~|~2~|~Chilled 1~|~3~|~8~|~4~|~Recoil~|~5~|~0.07~|~6~|~~|~10~|~https%3A%2F%2Faudio.ngfiles.com%2F0%2F1_newgrounds_consin.mp3~|~16~|~~|~7~|~~|~11~|~2~|~12~|~~|~13~|~~|~14~|~0")
+        assertEquals(GJSong(
             id = 1,
             title = "Chilled 1",
             artistId = 8,
             artistName = "Recoil",
             size = 0.07f,
-            download = "http://audio.ngfiles.com/0/1_newgrounds_consin.mp3",
+            download = "https://audio.ngfiles.com/0/1_newgrounds_consin.mp3",
             youtube = "",
-            artistYoutube = null,
+            artistYoutube = "",
             artistApproved = null,
             priority = null,
             ingameSongSource = 2
-        ))
+        ), decoded)
+    }
+
+    @Test
+    @ExperimentalSerializationApi
+    fun `song decode with unknown fields`() {
+        val decoded = decodeFromGJFormat<GJSong>("1~|~10012989~|~2~|~whatdoyousee~|~3~|~10004849~|~4~|~Glitch Cat~|~5~|~2.38~|~6~|~~|~10~|~https%3A%2F%2Fncs.io%2Fwhatdoyousee?utm_source=gd&utm_medium=referral&utm_campaign=gd~|~16~|~~|~7~|~~|~11~|~1~|~12~|~10004958~|~13~|~1~|~14~|~25")
+        assertEquals(10012989, decoded.id)
+    }
+
+    @Test
+    @ExperimentalSerializationApi
+    fun `decode with unknown fields`() {
+        val decoded = decodeFromGJFormat<ExampleBasicObject>("1:a:2:4:3:1:4:6")
+
+        assertEquals(ExampleBasicObject("a", 4), decoded)
+    }
+
+    @Test
+    @ExperimentalSerializationApi
+    fun `decode with unknown and uneven fields`() {
+        val decoded = decodeFromGJFormat<ExampleBasicObject>("1:a:2:4:3:1:4:")
+
+        assertEquals(ExampleBasicObject("a", 4), decoded)
     }
 }

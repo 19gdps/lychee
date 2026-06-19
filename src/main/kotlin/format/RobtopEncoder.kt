@@ -98,6 +98,7 @@ data class GJDecoderOptions(
 class RobtopDecoder(val input: String, val options: GJDecoderOptions? = null) : AbstractDecoder() {
     var separator = ":"
     var data = ArrayDeque<String>()
+    var initialDataSize = 0
 
     override val serializersModule: SerializersModule = EmptySerializersModule()
 
@@ -149,13 +150,18 @@ class RobtopDecoder(val input: String, val options: GJDecoderOptions? = null) : 
         while (elementIndex == null) {
             val index = data.removeFirstOrNull()?.toIntOrNull()
 
-            // if we're at the end of the structure and there's a nullable value remaining,
-            // select them to clear until none remain
-            elementIndex =
-                if (index == null)
-                    checkNullableValue()
-                        ?: return CompositeDecoder.DECODE_DONE
-                else mappingCache[index]
+            if (index == null && data.isEmpty()) {
+                // if we're at the end of the structure and there's a nullable value remaining,
+                // select them to clear until none remain
+                elementIndex = checkNullableValue()
+                    ?: return CompositeDecoder.DECODE_DONE
+            } else {
+                // make sure we're actually on an index before checking mappings
+                val selectedCount = initialDataSize - data.size
+                if (selectedCount % 2 == 0) continue
+
+                elementIndex = mappingCache[index]
+            }
         }
 
         requiredNullables.remove(elementIndex)
@@ -178,6 +184,7 @@ class RobtopDecoder(val input: String, val options: GJDecoderOptions? = null) : 
         }
 
         data = ArrayDeque(input.split(separator))
+        initialDataSize = data.size
 
         return this
     }
