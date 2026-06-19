@@ -9,7 +9,7 @@ import kotlin.math.min
 
 fun mapPermissionLevel(level: Int) = when (level) {
     1 -> 1 shl 14
-    2 -> 1 shl 15
+    2, 3 -> 1 shl 15
     else -> 0
 }
 
