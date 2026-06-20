@@ -4,8 +4,10 @@ import dev.xyze.lychee.ApplicationData
 import jakarta.mail.Authenticator
 import jakarta.mail.Message
 import jakarta.mail.PasswordAuthentication
+import jakarta.mail.SendFailedException
 import jakarta.mail.Session
 import jakarta.mail.Transport
+import jakarta.mail.internet.AddressException
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMessage
 import kotlinx.coroutines.Dispatchers
@@ -14,9 +16,9 @@ import java.util.Properties
 
 object EmailManager {
     context(application: ApplicationData)
-    suspend fun sendMailGeneric(subject: String, text: String, to: String) {
+    suspend fun sendMailGeneric(subject: String, text: String, to: String): Result<Unit> {
         if (application.emailConfig == null) {
-            return
+            return Result.success(Unit)
         }
 
         val props = Properties().apply {
@@ -37,7 +39,11 @@ object EmailManager {
             InternetAddress(application.emailConfig.sender, "1.9 GDPS Support")
         }
 
-        val toAddress = withContext(Dispatchers.IO) { InternetAddress(to) }
+        val toAddress = try {
+            withContext(Dispatchers.IO) { InternetAddress(to) }
+        } catch (e: AddressException) {
+            return Result.failure(e)
+        }
 
         message.setFrom(fromAddress)
         message.setRecipient(Message.RecipientType.TO, toAddress)
@@ -45,16 +51,22 @@ object EmailManager {
         message.subject = subject
         message.setText(text)
 
-        withContext(Dispatchers.IO) {
-            Transport.send(message)
+        try {
+            withContext(Dispatchers.IO) {
+                Transport.send(message)
+            }
+        } catch (e: SendFailedException) {
+            return Result.failure(e)
         }
+
+        return Result.success(Unit)
     }
 
     context(application: ApplicationData)
-    suspend fun sendPasswordResetEmail(to: String, token: String) {
+    suspend fun sendPasswordResetEmail(to: String, token: String): Result<Unit> {
         val resetUrl = application.generalConfig.toolsPageUrl + "/account/continue-reset?k=$token"
 
-        this.sendMailGeneric(
+        return this.sendMailGeneric(
             "1.9 GDPS Password Reset",
             """
                 Reset your password at the following link:
@@ -68,10 +80,10 @@ object EmailManager {
     }
 
     context(application: ApplicationData)
-    suspend fun sendAccountVerificationEmail(to: String, token: String) {
+    suspend fun sendAccountVerificationEmail(to: String, token: String): Result<Unit> {
         val resetUrl = application.generalConfig.toolsPageUrl + "/account/verify-account?k=$token"
 
-        this.sendMailGeneric(
+        return this.sendMailGeneric(
             "1.9 GDPS Account Verification",
             """
                 Thank you for creating a 1.9 GDPS account! Please verify your account with the following link:

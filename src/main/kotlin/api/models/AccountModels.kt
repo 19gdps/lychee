@@ -25,3 +25,7 @@ data class ApiMinimalAccountPair(
 @Serializable
 @SerialName("invalid_registration")
 data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()
+
+@Serializable
+@SerialName("invalid_email")
+class ApiInvalidEmailError : ApiError()

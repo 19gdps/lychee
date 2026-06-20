@@ -264,8 +264,21 @@ fun Application.configureApiAccounts() {
             }
 
             val token = AccountsManager.beginReset(params.email, params.verification)
-            EmailManager.sendPasswordResetEmail(params.email, token)
-            call.respond(HttpStatusCode.Created)
+
+            val emailResult = if (params.verification) {
+                EmailManager.sendAccountVerificationEmail(params.email, token)
+            } else {
+                EmailManager.sendPasswordResetEmail(params.email, token)
+            }
+
+            emailResult.fold(
+                onSuccess = {
+                    call.respond(HttpStatusCode.Created)
+                },
+                onFailure = { e ->
+                    call.respond(FailureResponse(ApiInvalidEmailError()))
+                }
+            )
         }
 
         post("/v2/accounts/check-reset") {
