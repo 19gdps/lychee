@@ -8,6 +8,7 @@ import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -18,6 +19,7 @@ import io.ktor.http.formUrlEncode
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
@@ -337,6 +339,40 @@ class AuthenticationTest {
                 "accountID" to accountId.toString(),
                 "gjp2" to gjHashWithSalt(gjp2Token, GJSalt.GJP2)
             ).formUrlEncode())
+        }
+
+        assertEquals("1,1", response.bodyAsText())
+    }
+
+    @Test
+    fun `token auth`() = testApplicationWithContext {
+        val user = UsersManager.getUser("test-device", "test-name")
+        assertNotNull(user)
+
+        val accountId = AccountsManager.registerAccount("test-name", "test password", "test@test.test", InetAddress.getLocalHost())
+        assertNotNull(accountId)
+        AccountsManager.updateAccountUser(accountId, user.userId)
+
+        val token = AuthManager.createToken(
+            accountId,
+            InetAddress.getByAddress(byteArrayOf(1, 2, 3, 4))
+        )
+
+        application {
+            configureAuthentication()
+        }
+
+        routing {
+            authenticate("base") {
+                get("/testAuth") {
+                    val (user, accountId) = call.principal<GJUserPrincipal>()!!
+                    call.respondText("$user,$accountId")
+                }
+            }
+        }
+
+        val response = client.get("/testAuth") {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
 
         assertEquals("1,1", response.bodyAsText())

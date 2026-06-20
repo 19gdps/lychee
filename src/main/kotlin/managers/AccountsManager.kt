@@ -13,13 +13,13 @@ import org.jooq.lychee.tables.Accounts
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.OffsetDateTime
 import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
-import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -352,8 +352,12 @@ object AccountsManager {
     }
 
     private fun genEmailToken(email: String): String {
-        val tokenData = Random.nextBytes(32) + email.toByteArray()
-        val encodedData = MessageDigest.getInstance("SHA-256").digest(tokenData)
+        val randomBytes = ByteArray(32)
+        SecureRandom.getInstanceStrong().nextBytes(randomBytes)
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(randomBytes)
+        val encodedData = digest.digest(email.toByteArray())
 
         return Base64.UrlSafe.encode(encodedData)
     }
