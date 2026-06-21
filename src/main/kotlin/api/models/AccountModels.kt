@@ -23,6 +23,14 @@ data class ApiMinimalAccountPair(
 )
 
 @Serializable
+data class ApiMinimalAccount(
+    val username: String,
+    val id: Int,
+    val userId: Int?,
+    val created: Instant,
+)
+
+@Serializable
 @SerialName("invalid_registration")
 data class ApiInvalidRegistrationError(val errorCode: RegistrationResult) : ApiError()
 

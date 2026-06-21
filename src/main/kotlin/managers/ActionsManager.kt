@@ -303,6 +303,7 @@ object ActionsManager {
         val password: Boolean = false,
         @SerialName("permission_level")
         val permissionLevel: Int? = null,
+        val verified: Boolean? = null,
     )
 
     context(_: ApplicationData)

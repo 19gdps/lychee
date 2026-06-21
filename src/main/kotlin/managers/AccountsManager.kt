@@ -1,7 +1,9 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.ApiMinimalAccount
 import dev.xyze.lychee.api.models.ApiMinimalAccountPair
+import dev.xyze.lychee.api.models.Paginated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -20,6 +22,7 @@ import kotlin.io.path.deleteIfExists
 import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -151,7 +154,8 @@ object AccountsManager {
         val validUsername = userName.all { c ->
             c.isLetterOrDigit() || c == ' '
         }
-        if (userName.length > 20 || !validUsername) {
+
+        if (userName.length > 20 || !validUsername || userName.isBlank()) {
             return RegistrationResult.USERNAME_TOO_LONG
         }
 
@@ -167,6 +171,42 @@ object AccountsManager {
         }
 
         return RegistrationResult.SUCCESS
+    }
+
+    context(application: ApplicationData)
+    suspend fun searchAccounts(query: String, page: Int, count: Int, byRecent: Boolean): Paginated<ApiMinimalAccount> {
+        val possibleId = query.toIntOrNull()
+        val searchQuery = if (possibleId != null)
+            Accounts.ACCOUNTS.NAME.startsWith(query)
+                .or(Accounts.ACCOUNTS.ACCOUNT_ID.eq(possibleId))
+            else Accounts.ACCOUNTS.NAME.startsWith(query)
+
+        val total = application.dsl.selectCount()
+            .from(Accounts.ACCOUNTS)
+            .where(searchQuery)
+            .awaitSingle()
+            .value1()
+
+        val offset = page * count
+
+        val order = if (byRecent) Accounts.ACCOUNTS.REGISTRATION.desc()
+            else DSL.length(Accounts.ACCOUNTS.NAME)
+        val data = application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.REGISTRATION)
+            .from(Accounts.ACCOUNTS)
+            .where(searchQuery)
+            .orderBy(order)
+            .offset(offset)
+            .limit(count)
+            .map {
+                ApiMinimalAccount(
+                    username = it.value2()!!,
+                    id = it.value1()!!,
+                    userId = it.value3(),
+                    created = it.value4()!!.toInstant().toKotlinInstant()
+                )
+            }
+
+        return Paginated(data, total)
     }
 
     /**

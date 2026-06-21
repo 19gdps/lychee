@@ -13,10 +13,12 @@ from psycopg.types.json import Jsonb
 parser = argparse.ArgumentParser(prog="lychee migrate script")
 parser.add_argument("postgresql_url")
 parser.add_argument("mysql_url")
+parser.add_argument("-o", "--owner", help="Account ID to be granted owner permissions", type=int)
 
 args = parser.parse_args()
 postgresql_url = args.postgresql_url
 mysql_url = args.mysql_url
+owner_id = args.owner
 
 # the servers were hacked in 2017 and caused some users to be permanently deleted
 deleted_users = (2484, 2482)
@@ -186,17 +188,18 @@ def create_reupload_user(mconn: mysql.connector.MySQLConnection, pconn: psycopg.
             if cur.fetchone():
                 return reupload_user_id, reupload_acc_id
 
-            cur.execute("""INSERT INTO accounts
-                    (account_id, name, password, gjp2, email)
-                OVERRIDING SYSTEM VALUE
-                VALUES
-                    (%s, 'Reupload', '', '', '')""", (reupload_acc_id,))
-
             cur.execute("""INSERT INTO users
                     (user_id, name, system)
                 OVERRIDING SYSTEM VALUE
                 VALUES
                     (%s, 'Reupload', TRUE)""", (reupload_user_id,))
+
+            cur.execute("""INSERT INTO accounts
+                       (account_id, name, password, gjp2, email, user_id)
+                   OVERRIDING SYSTEM VALUE
+                   VALUES
+                       (%s, 'Reupload', '', '', '', %s)""", (reupload_acc_id, reupload_user_id))
+
 
     return reupload_user_id, reupload_acc_id
 
@@ -326,6 +329,12 @@ def map_account(account, system_account):
         permission_level = 2
     elif account["isAdmin"]:
         permission_level = 1
+
+    if account["accountID"] == owner_id:
+        if permission_level < 2:
+            print("warning: ownership is being given to someone who is not currently admin")
+
+        permission_level = 3
 
     account_register = datetime.datetime.fromtimestamp(account["registerDate"], datetime.timezone.utc)
 

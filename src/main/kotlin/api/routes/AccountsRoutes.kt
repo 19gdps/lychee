@@ -187,6 +187,15 @@ fun Application.configureApiAccounts() {
                     put("message", "Session created!")
             })
         }
+        get("/v2/accounts") {
+            val query = call.request.queryParameters["query"] ?: ""
+            val page = call.request.queryParameters["page"]?.toIntOrNull() ?: 0
+
+            val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+            val byRecent = call.request.queryParameters["sort"] == "registered"
+
+            call.respond(SuccessResponse(AccountsManager.searchAccounts(query, page, count, byRecent)))
+        }
         post("/v2/accounts/login") {
             val params = call.receive<LoginRequestData>()
 
@@ -497,7 +506,6 @@ fun Application.configureApiAccounts() {
                     ActionsManager.AccountEditData(
                         password = true,
                     ),
-                    application
                 )
                 */
                 call.respond(HttpStatusCode.NoContent)
@@ -506,19 +514,32 @@ fun Application.configureApiAccounts() {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                if (account.permissions <= 2) {
-                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
-                }
-
                 val targetAccountId = call.parameters["id"]?.toIntOrNull()
                     ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
                 val params = call.receive<ManualVerificationBody>()
 
+                val minimumPermissions = if (params.reset) 3 else 1
+                if (account.permissions < minimumPermissions) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
                 AccountsManager.verifyAccount(targetAccountId, !params.reset)
                 if (params.reset) {
                     AuthManager.removeAllDevices(targetAccountId)
                 }
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                ActionsManager.insertAccountEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    ),
+                    targetAccountId,
+                    ActionsManager.AccountEditData(
+                        verified = !params.reset,
+                    ),
+                )
 
                 call.respond(HttpStatusCode.NoContent)
             }
