@@ -166,9 +166,13 @@ suspend fun uploadComment(call: RoutingCall): String {
         body = Base64.UrlSafe.decode(body).decodeToString()
     }
 
-    body = WordFilter.filter(body)
-
     val userInfo = call.principal<GJUserPrincipal>()!!
+
+    body = if (userInfo.permissions >= 1) {
+        WordFilter.clean(body)
+    } else {
+        WordFilter.filter(body)
+    }
 
     if (!applicationData.generalConfig.unregisteredSubmissions && userInfo.accountId == null) {
         throw InvalidGJRequestException()

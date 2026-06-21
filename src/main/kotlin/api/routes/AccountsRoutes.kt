@@ -562,8 +562,7 @@ fun Application.configureApiAccounts() {
 
                 val params = call.receive<ChangeOtherUsernameBody>()
 
-                val username = WordFilter.filterAndCheck(params.username)
-                    ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.GENERIC)))
+                val username = WordFilter.clean(params.username)
 
                 val checkResult = AccountsManager.checkUsername(username)
                 if (checkResult != RegistrationResult.SUCCESS) {

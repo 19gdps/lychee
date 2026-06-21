@@ -11,8 +11,10 @@ private fun readWordFilter(): List<String> = object {}.javaClass
 object WordFilter {
     private val wordList = readWordFilter()
 
+    fun clean(s: String) = s.filter { it.code in 32..126 || it.code == 8226 }
+
     fun filter(s: String): String {
-        var cleaned = s.filter { it.code in 32..126 || it.code == 8226 }
+        var cleaned = clean(s)
 
         wordList.forEach { blocked ->
             cleaned = cleaned.replace(blocked, "*".repeat(blocked.length))
@@ -22,7 +24,7 @@ object WordFilter {
     }
 
     fun filterAndCheck(s: String): String? {
-        val cleaned = s.filter { it.code in 32..126 || it.code == 8226 }
+        val cleaned = clean(s)
 
         return cleaned.takeUnless {
             wordList.any {
