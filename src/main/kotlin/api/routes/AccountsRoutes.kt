@@ -62,6 +62,9 @@ data class ChangePasswordBody(val currentPassword: String, val newPassword: Stri
 data class ChangeUsernameBody(val password: String, val username: String)
 
 @Serializable
+data class ChangeOtherUsernameBody(val username: String)
+
+@Serializable
 data class PromoteAccountBody(val permissionLevel: Int)
 
 @Serializable
@@ -315,7 +318,7 @@ fun Application.configureApiAccounts() {
 
             val checkResult = AccountsManager.checkPassword(params.password)
             if (checkResult != RegistrationResult.SUCCESS) {
-                call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                return@post call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
             }
 
             val actingId = allowedAccounts.find {
@@ -447,7 +450,7 @@ fun Application.configureApiAccounts() {
 
                 val checkResult = AccountsManager.checkUsername(username)
                 if (checkResult != RegistrationResult.SUCCESS) {
-                    call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                    return@post call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
                 }
 
                 if (accountInfo.userId != null) {
@@ -488,7 +491,7 @@ fun Application.configureApiAccounts() {
 
                 val checkResult = AccountsManager.checkPassword(params.newPassword)
                 if (checkResult != RegistrationResult.SUCCESS) {
-                    call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                    return@post call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
                 }
 
                 AuthManager.changeAccountPassword(account.accountId, params.newPassword)
@@ -544,6 +547,50 @@ fun Application.configureApiAccounts() {
                 call.respond(HttpStatusCode.NoContent)
             }
 
+            post("/v2/accounts/{id}/change-username") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 3) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val targetAccountId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val accountInfo = AccountsManager.getAccountDetails(targetAccountId)!!
+
+                val params = call.receive<ChangeOtherUsernameBody>()
+
+                val username = WordFilter.filterAndCheck(params.username)
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.GENERIC)))
+
+                val checkResult = AccountsManager.checkUsername(username)
+                if (checkResult != RegistrationResult.SUCCESS) {
+                    return@post call.respond(FailureResponse(ApiInvalidRegistrationError(checkResult)))
+                }
+
+                if (accountInfo.userId != null) {
+                    UsersManager.updateUsername(accountInfo.userId, username)
+                }
+
+                AccountsManager.updateAccountName(accountInfo.accountId, username)
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                ActionsManager.insertAccountEdit(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    ),
+                    accountInfo.accountId,
+                    ActionsManager.AccountEditData(
+                        username = username,
+                    ),
+                )
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+
             post("/v2/accounts/{id}/promote") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -569,6 +616,11 @@ fun Application.configureApiAccounts() {
                     }
 
                     if (params.permissionLevel >= account.permissions) {
+                        return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                    }
+
+                    // probably redundant
+                    if (account.permissions < 1) {
                         return@post call.respond(FailureResponse(ApiUnauthorizedError()))
                     }
                 }
