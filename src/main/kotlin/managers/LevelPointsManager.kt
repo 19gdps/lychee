@@ -8,6 +8,7 @@ import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.PointShares
 import org.jooq.lychee.tables.Users
+import java.math.BigDecimal
 
 object LevelPointsManager {
 
@@ -267,5 +268,38 @@ object LevelPointsManager {
                 }
             )
         }
+    }
+
+    context(application: ApplicationData)
+    fun getUserSharedPoints(userId: Int): List<Int> {
+        return application.dsl.select(PointShares.POINT_SHARES.LEVEL_ID)
+            .from(PointShares.POINT_SHARES)
+            .where(PointShares.POINT_SHARES.USER_ID.eq(userId))
+            .mapNotNull { it.value1() }
+    }
+
+    context(application: ApplicationData)
+    suspend fun recalculateUserPoints(userId: Int) {
+        val sharedPoints = application.dsl.select(DSL.coalesce(DSL.sum(Levels.LEVELS.GIVEN_POINTS), BigDecimal.ZERO))
+            .from(PointShares.POINT_SHARES)
+            .join(Levels.LEVELS)
+            .on(Levels.LEVELS.LEVEL_ID.eq(PointShares.POINT_SHARES.LEVEL_ID))
+            .where(PointShares.POINT_SHARES.USER_ID.eq(userId))
+            .awaitSingle()
+            .value1().toInt()
+
+        val ratedPoints = application.dsl.select(DSL.coalesce(DSL.sum(Levels.LEVELS.GIVEN_POINTS), BigDecimal.ZERO))
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.AUTHOR_ID.eq(userId))
+            .and(Levels.LEVELS.DISABLE_POINTS.eq(false))
+            .awaitSingle()
+            .value1().toInt()
+
+        val totalPoints = sharedPoints + ratedPoints
+
+        application.dsl.update(Users.USERS)
+            .set(Users.USERS.POINTS, totalPoints)
+            .where(Users.USERS.USER_ID.eq(userId))
+            .awaitSingle()
     }
 }

@@ -15,7 +15,6 @@ import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Levels
 import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.LevelActions
-import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.impl.DSL.*
 import kotlin.math.max
 import kotlinx.coroutines.reactive.awaitFirstOrNull
@@ -278,7 +277,6 @@ object UsersManager {
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
             .`as`("GEN_USER_KEPT_ID")
-        val deviceIdFieldNamed = field("\"GEN_USER_KEPT_ID\"", String::class.java)
 
         // this is to avoid repeating ourselves, the alias is necessary for the cte
         val userIdField = Users.USERS.USER_ID.`as`("GEN_USER_ID")
@@ -456,71 +454,112 @@ object UsersManager {
             .awaitSingle()
     }
 
-    context(application: ApplicationData)
+    context(applicationData: ApplicationData)
     suspend fun mergeUser(oldUserId: Int, newId: Int) {
-        application.dsl.transactionCoroutine { trx ->
-            val oldUserBans = trx.dsl().select(Bans.BANS.TYPE)
+        applicationData.withTransactionContext {
+            val application = contextOf<ApplicationData>()
+
+            val oldUserBans = application.dsl.select(Bans.BANS.TYPE)
                 .from(Bans.BANS)
                 .where(Bans.BANS.USER_ID.eq(oldUserId))
                 .mapNotNull { it.value1() }
 
-            val newUserBans = trx.dsl().select(Bans.BANS.TYPE)
-                .from(Bans.BANS)
-                .where(Bans.BANS.USER_ID.eq(newId))
-                .mapNotNull { it.value1() }
+            if (oldUserBans.isNotEmpty()) {
+                val newUserBans = application.dsl.select(Bans.BANS.TYPE)
+                    .from(Bans.BANS)
+                    .where(Bans.BANS.USER_ID.eq(newId))
+                    .mapNotNull { it.value1() }
 
-            val neededBans = oldUserBans.filterNot { newUserBans.contains(it) }
+                val neededBans = oldUserBans.filterNot { newUserBans.contains(it) }
 
-            trx.dsl().update(Bans.BANS)
-                .set(Bans.BANS.USER_ID, newId)
-                .where(Bans.BANS.USER_ID.eq(oldUserId))
-                .and(Bans.BANS.TYPE.`in`(neededBans))
-                .execute()
+                if (neededBans.isNotEmpty()) {
+                    application.dsl.update(Bans.BANS)
+                        .set(Bans.BANS.USER_ID, newId)
+                        .where(Bans.BANS.USER_ID.eq(oldUserId))
+                        .and(Bans.BANS.TYPE.`in`(neededBans))
+                        .execute()
+                }
+            }
 
-            trx.dsl().update(Chests.CHESTS)
-                .set(Chests.CHESTS.USER_ID, newId)
-                .where(Chests.CHESTS.USER_ID.eq(oldUserId))
-                .execute()
-
-            trx.dsl().update(PointShares.POINT_SHARES)
-                .set(PointShares.POINT_SHARES.USER_ID, newId)
+            val oldPointShares = application.dsl.select(PointShares.POINT_SHARES.LEVEL_ID)
+                .from(PointShares.POINT_SHARES)
                 .where(PointShares.POINT_SHARES.USER_ID.eq(oldUserId))
-                .execute()
+                .mapNotNull { it.value1() }
 
-            trx.dsl().update(UserStatGains.USER_STAT_GAINS)
-                .set(UserStatGains.USER_STAT_GAINS.USER_ID, newId)
-                .where(UserStatGains.USER_STAT_GAINS.USER_ID.eq(oldUserId))
-                .execute()
+            if (oldPointShares.isNotEmpty()) {
+                val newPointShares = application.dsl.select(PointShares.POINT_SHARES.LEVEL_ID)
+                    .from(PointShares.POINT_SHARES)
+                    .where(PointShares.POINT_SHARES.USER_ID.eq(newId))
+                    .mapNotNull { it.value1() }
 
-            trx.dsl().update(Levels.LEVELS)
+                val neededShares = oldPointShares.filterNot { newPointShares.contains(it) }
+
+                if (neededShares.isNotEmpty()) {
+                    application.dsl.update(PointShares.POINT_SHARES)
+                        .set(PointShares.POINT_SHARES.USER_ID, newId)
+                        .where(PointShares.POINT_SHARES.USER_ID.eq(oldUserId))
+                        .and(PointShares.POINT_SHARES.LEVEL_ID.`in`(neededShares))
+                        .execute()
+                }
+            }
+
+            application.dsl.update(Levels.LEVELS)
                 .set(Levels.LEVELS.AUTHOR_ID, newId)
                 .where(Levels.LEVELS.AUTHOR_ID.eq(oldUserId))
                 .execute()
 
-            trx.dsl().update(Comments.COMMENTS)
+            // we may move a share to the creator of the level, or move a level to someone with shared points
+            // either way, we should clean that up
+            val overwrittenShares = application.dsl.select(PointShares.POINT_SHARES.SHARE_ID)
+                .from(PointShares.POINT_SHARES)
+                .join(Levels.LEVELS)
+                .on(Levels.LEVELS.LEVEL_ID.eq(PointShares.POINT_SHARES.LEVEL_ID))
+                .where(PointShares.POINT_SHARES.USER_ID.eq(newId))
+                .and(Levels.LEVELS.AUTHOR_ID.eq(newId))
+                .mapNotNull { it.value1() }
+
+            if (overwrittenShares.isNotEmpty()) {
+                application.dsl.deleteFrom(PointShares.POINT_SHARES)
+                    .where(PointShares.POINT_SHARES.SHARE_ID.`in`(overwrittenShares))
+                    .awaitSingle()
+            }
+
+            application.dsl.update(Chests.CHESTS)
+                .set(Chests.CHESTS.USER_ID, newId)
+                .where(Chests.CHESTS.USER_ID.eq(oldUserId))
+                .execute()
+
+            application.dsl.update(UserStatGains.USER_STAT_GAINS)
+                .set(UserStatGains.USER_STAT_GAINS.USER_ID, newId)
+                .where(UserStatGains.USER_STAT_GAINS.USER_ID.eq(oldUserId))
+                .execute()
+
+            application.dsl.update(Comments.COMMENTS)
                 .set(Comments.COMMENTS.AUTHOR_ID, newId)
                 .where(Comments.COMMENTS.AUTHOR_ID.eq(oldUserId))
                 .execute()
 
-            trx.dsl().update(LevelActions.LEVEL_ACTIONS)
+            application.dsl.update(LevelActions.LEVEL_ACTIONS)
                 .set(LevelActions.LEVEL_ACTIONS.USER_ID, newId)
                 .where(LevelActions.LEVEL_ACTIONS.USER_ID.eq(oldUserId))
                 .execute()
 
-            trx.dsl().update(CommentActions.COMMENT_ACTIONS)
+            application.dsl.update(CommentActions.COMMENT_ACTIONS)
                 .set(CommentActions.COMMENT_ACTIONS.USER_ID, newId)
                 .where(CommentActions.COMMENT_ACTIONS.USER_ID.eq(oldUserId))
                 .execute()
 
-            trx.dsl().update(Actions.ACTIONS)
+            application.dsl.update(Actions.ACTIONS)
                 .set(Actions.ACTIONS.BY_USER, newId)
                 .where(Actions.ACTIONS.BY_USER.eq(oldUserId))
                 .execute()
 
             // at this point, all ties should be removed
-            trx.dsl().delete(Users.USERS)
+            application.dsl.delete(Users.USERS)
                 .where(Users.USERS.USER_ID.eq(oldUserId))
                 .execute()
+
+            LevelPointsManager.recalculateUserPoints(newId)
         }
     }
 
