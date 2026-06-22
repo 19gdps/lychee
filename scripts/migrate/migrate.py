@@ -266,12 +266,11 @@ def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
         for user in mysql_cursor:
             known_users.add(user["userID"])
 
-            # skip reupload
-            if user["userID"] == reupload_user:
-                continue
-
             nuser, nchests, nbans = map_user(user, reupload_id)
-            users.extend(nuser)
+
+            # skip reupload
+            if user["userID"] != reupload_user:
+                users.extend(nuser)
             chests.extend(nchests)
             bans.extend(nbans)
 

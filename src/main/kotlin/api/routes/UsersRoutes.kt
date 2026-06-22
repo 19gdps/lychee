@@ -9,6 +9,7 @@ import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.ActionsManager
+import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.utils.webhook.RateWebhookActionBy
@@ -186,6 +187,21 @@ fun Application.configureApiUsers() {
                         name = details?.username ?: "Unknown"
                     ),
                 )
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+            post("/v2/users/{id}/recalculate-points") {
+                val userId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 2) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                LevelPointsManager.recalculateUserPoints(userId)
 
                 call.respond(HttpStatusCode.NoContent)
             }
