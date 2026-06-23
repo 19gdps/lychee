@@ -65,18 +65,27 @@ class SendCommand : BaseCommand() {
             ),
         )
 
+        val difficultyType = DifficultyType.fromString(difficultyName)
+            ?: DifficultyType.NA
+
+        val ratingType = when (rating) {
+            1 -> RatingType.FEATURE
+            2 -> RatingType.SUPER
+            else -> RatingType.NONE
+        }
+
         if (sendWebhook) {
-            val difficultyType = DifficultyType.fromString(difficultyName)
-                ?: DifficultyType.NA
-
-            val ratingType = when (rating) {
-                1 -> RatingType.FEATURE
-                2 -> RatingType.SUPER
-                else -> RatingType.NONE
-            }
-
             LevelActionsManager.createRateWebhook(
                 ActionType.SEND,
+                userInfo.accountId,
+                userInfo.levelId,
+                difficultyType,
+                stars,
+                ratingType,
+                reason,
+            )
+        } else {
+            LevelActionsManager.createResendWebhook(
                 userInfo.accountId,
                 userInfo.levelId,
                 difficultyType,

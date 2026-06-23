@@ -201,6 +201,13 @@ object LevelActionsManager {
 
     context(application: ApplicationData)
     suspend fun sendLevel(levelId: Int, accountId: Int, ip: InetAddress, params: SendLevelParams): Boolean {
+        val rateCheck = application.dsl.select(Levels.LEVELS.LAST_SENT, Levels.LEVELS.STARS)
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        val wasSent = rateCheck.value1() != null || (rateCheck.value2() ?: 0) > 0
+
         val inet = Inet.inet(ip)
 
         application.dsl.insertInto(
@@ -221,7 +228,7 @@ object LevelActionsManager {
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
 
-        return true
+        return !wasSent
     }
 
     context(application: ApplicationData)
@@ -325,6 +332,64 @@ object LevelActionsManager {
             ActionsManager.WebhookType.PUBLIC_ACTIONS,
             "Command - Rate",
             "_${levelName}_ by $author ($levelId) was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
+            actionBy = RateWebhookActionBy(
+                name = byName,
+                id = byAccount
+            ),
+        )
+    }
+
+    context(application: ApplicationData)
+    suspend fun createResendWebhook(
+        byAccount: Int,
+        levelId: Int,
+        difficulty: DifficultyType,
+        stars: Int,
+        rating: RatingType,
+        reason: String?,
+    ) {
+        val levelRecord = application.dsl.select(
+            Levels.LEVELS.AUTHOR_ID, LevelData.LEVEL_DATA.NAME, Users.USERS.NAME
+        )
+            .from(
+                Levels.LEVELS
+                    .join(LevelData.LEVEL_DATA)
+                    .on(
+                        LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+                    .join(Users.USERS)
+                    .on(
+                        Users.USERS.USER_ID.eq(Levels.LEVELS.AUTHOR_ID)
+                    )
+            )
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitFirstOrNull() ?: return
+
+        val levelName = levelRecord.value2()!!
+        val author = levelRecord.value3()!!
+
+        val byName = application.dsl.select(Users.USERS.NAME)
+            .from(Accounts.ACCOUNTS)
+            .join(Users.USERS)
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(byAccount))
+            .awaitSingle().value1()!!
+
+        val reasonText = reason ?: "No reason provided."
+
+        val difficultyName = difficulty.description.replaceFirstChar { it.uppercase() }
+
+        val ratingName = when (rating) {
+            RatingType.NONE if stars == 0 -> "Unrated"
+            RatingType.NONE -> "Rated"
+            RatingType.FEATURE -> "Featured"
+            RatingType.SUPER -> "Super'd"
+        }
+
+        ActionsManager.postGenericWebhook(
+            ActionsManager.WebhookType.SENDS,
+            "Command - Send",
+            "_${levelName}_ by $author ($levelId) was sent for ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
             actionBy = RateWebhookActionBy(
                 name = byName,
                 id = byAccount
