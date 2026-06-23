@@ -46,6 +46,9 @@ suspend fun registerAccountInner(userName: String, password: String, email: Stri
 
     val accountId = AccountsManager.registerAccount(filteredUsername, password, email, ip)
 
+    val user = UsersManager.createUser(null, filteredUsername)
+    AccountsManager.updateAccountUser(accountId, user.userId)
+
     if (application.generalConfig.accountVerification) {
         val token = AccountsManager.beginReset(email, true)
         EmailManager.sendAccountVerificationEmail(email, token)

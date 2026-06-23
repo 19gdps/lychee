@@ -242,6 +242,9 @@ fun Application.configureApiAccounts() {
 
             val accountId = AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp)
 
+            val user = UsersManager.createUser(null, filteredUsername)
+            AccountsManager.updateAccountUser(accountId, user.userId)
+
             if (applicationData.generalConfig.accountVerification) {
                 val token = AccountsManager.beginReset(params.email, true)
                 EmailManager.sendAccountVerificationEmail(params.email, token)
