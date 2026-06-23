@@ -55,6 +55,10 @@ data class GJLevel(
 
 	@GJIndex(45)
 	val objects: Int,
+
+	@GJIndex(62)
+	val uploadTimestamp: Long? = null,
+	val updateTimestamp: Long? = null,
 ) {
 	companion object {
 		fun fromApiLevel(level: ApiLevel, forwardsCompat: Boolean = false): GJLevel {
@@ -106,7 +110,9 @@ data class GJLevel(
                 songId = levelData.songId ?: 0,
                 capacityString = levelData.capacityString,
                 epic = epic,
-                objects = levelData.objects
+                objects = levelData.objects,
+				uploadTimestamp = level.uploadDate?.epochSeconds,
+				updateTimestamp = levelData.createdAt?.epochSeconds,
             )
 		}
 	}
