@@ -14,6 +14,7 @@ import io.ktor.server.netty.EngineMain
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
 import dev.xyze.lychee.managers.CronManager
+import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
@@ -43,6 +44,10 @@ suspend fun runTasks() {
 
     CronManager.registerTask("clear_old_levels", 24.hours) {
         LevelsManager.clearOldDeletedLevels()
+    }
+
+    CronManager.registerTask("clean_old_actions", 24.hours) {
+        LevelActionsManager.cleanOldActions()
     }
 
     while (true) {

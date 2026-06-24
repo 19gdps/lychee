@@ -152,6 +152,7 @@ object LevelActionsManager {
 
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.LAST_REPORTED, DSL.currentOffsetDateTime())
+            .set(Levels.LEVELS.REPORT_COUNT, Levels.LEVELS.REPORT_COUNT.plus(1))
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
@@ -171,6 +172,11 @@ object LevelActionsManager {
             LevelActions.LEVEL_ACTIONS.USER_ID)
             .values(levelId, rating, LevelActionTypes.DIFFICULTY, inet, userId)
             .awaitSingle()
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.DIFFICULTY_VOTES, Levels.LEVELS.DIFFICULTY_VOTES.plus(1))
+            .set(Levels.LEVELS.DIFFICULTY_VOTES_SUM, Levels.LEVELS.DIFFICULTY_VOTES_SUM.plus(rating))
+            .awaitSingle()
     }
 
     context(application: ApplicationData)
@@ -187,6 +193,11 @@ object LevelActionsManager {
             LevelActions.LEVEL_ACTIONS.TYPE, LevelActions.LEVEL_ACTIONS.IP,
             LevelActions.LEVEL_ACTIONS.USER_ID)
             .values(levelId, rating, LevelActionTypes.STARS, inet, userId)
+            .awaitSingle()
+
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.STAR_VOTES, Levels.LEVELS.STAR_VOTES.plus(1))
+            .set(Levels.LEVELS.STAR_VOTES_SUM, Levels.LEVELS.STAR_VOTES_SUM.plus(rating))
             .awaitSingle()
     }
 
@@ -527,22 +538,30 @@ object LevelActionsManager {
     context(application: ApplicationData)
     suspend fun getMostReported(page: Int, count: Int): Paginated<ApiReport> {
         val data = application.dsl.select(
-            LevelActions.LEVEL_ACTIONS.LEVEL_ID, DSL.count()
-        ).from(LevelActions.LEVEL_ACTIONS)
-            .where(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.REPORT))
-            .groupBy(LevelActions.LEVEL_ACTIONS.LEVEL_ID)
-            .orderBy(DSL.count().desc())
+            Levels.LEVELS.LEVEL_ID, Levels.LEVELS.REPORT_COUNT
+        ).from(Levels.LEVELS)
+            .where(Levels.LEVELS.REPORT_COUNT.greaterThan(0))
+            .orderBy(Levels.LEVELS.REPORT_COUNT.desc())
             .limit(count)
             .offset(page * count)
             .map {
                 ApiReport(it.value1()!!, it.value2()!!)
             }
 
-        val count = application.dsl.select(DSL.count(LevelActions.LEVEL_ACTIONS.LEVEL_ID))
-            .from(LevelActions.LEVEL_ACTIONS)
-            .where(LevelActions.LEVEL_ACTIONS.TYPE.eq(LevelActionTypes.REPORT))
+        val count = application.dsl.selectCount()
+            .from(Levels.LEVELS)
+            .where(Levels.LEVELS.REPORT_COUNT.greaterThan(0))
             .awaitSingle().value1()
 
         return Paginated(data, count)
+    }
+
+    context(application: ApplicationData)
+    suspend fun cleanOldActions() {
+        val timestamp = OffsetDateTime.now().minusYears(1)
+
+        application.dsl.deleteFrom(LevelActions.LEVEL_ACTIONS)
+            .where(LevelActions.LEVEL_ACTIONS.TIMESTAMP.le(timestamp))
+            .awaitSingle()
     }
 }

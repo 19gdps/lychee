@@ -6,6 +6,7 @@ import datetime
 import base64
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from collections import defaultdict
 
 # logging.basicConfig(level=logging.DEBUG, format="%(asctime)s %(levelname)s %(message)s")
 # logging.getLogger("psycopg").setLevel(logging.DEBUG)
@@ -973,6 +974,7 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
 
             translated_actions += 1
 
+        reported_levels = defaultdict(int)
         mysql_cursor.execute("SELECT *, INET6_NTOA(hostname) as unencodedIp FROM reports")
         for report in mysql_cursor:
             action = map_action_report(report)
@@ -981,6 +983,7 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
                 continue
             level_actions.append(action)
 
+            reported_levels[action[0]] += 1
             translated_actions += 1
 
         # 3 = like level, 4 = like comment, 7 = download level
@@ -1002,6 +1005,11 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
 
     print(f"copying {translated_actions} actions (skipped {orphaned_actions} orphaned actions)")
     copy_action_data(pconn, level_actions, comment_actions)
+
+    with pconn.transaction():
+        with pconn.cursor() as curr:
+            curr.executemany("UPDATE levels SET last_reported=NOW(), report_count=%s WHERE level_id=%s", [(v, k) for k, v in reported_levels.items()])
+
     return translated_actions
 
 def map_suggest(suggest):
