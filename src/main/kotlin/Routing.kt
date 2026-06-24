@@ -12,13 +12,13 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 
 fun isApiPath(call: ApplicationCall): Boolean {
-    val path = call.request.path()
-    return path.startsWith("/v2") || path.startsWith("/api")
+    val path = call.request.path().trimStart('/')
+    return path.startsWith("v2") || path.startsWith("api")
 }
 
 suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
     call.respondText(text = "500: $cause", status = HttpStatusCode.InternalServerError)
-    call.application.environment.log.error("500: ${cause.stackTraceToString()}")
+    call.application.environment.log.error("internal error during request [${call.request.uri}]", cause)
 }
 
 fun Application.configureRouting() {
