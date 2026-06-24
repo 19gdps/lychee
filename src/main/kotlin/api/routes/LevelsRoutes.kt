@@ -28,6 +28,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
+import kotlin.uuid.Uuid
 
 @Serializable
 data class CreateMapPackBody(
@@ -54,11 +55,60 @@ fun Application.configureApiLevels() {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                if (account.permissions == 0) {
+                if (account.permissions < 2) {
                     return@get call.respond(FailureResponse(ApiUnauthorizedError()))
                 }
 
                 call.respond(SuccessResponse(LevelsManager.getLevelRevisions(levelId)))
+            }
+            get("/v2/levels/{id}/revisions/{revision}") {
+                val revisionString = call.parameters["revision"]
+                    ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val revisionId = Uuid.parseOrNull(revisionString)
+                    ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@get call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 2) {
+                    return@get call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                call.respond(SuccessResponse(LevelsManager.getLevelRevision(revisionId)))
+            }
+            post("/v2/levels/{id}/revisions/{revision}/restore") {
+                val revisionString = call.parameters["revision"]
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val revisionId = Uuid.parseOrNull(revisionString)
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 2) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                LevelsManager.restoreRevision(revisionId)
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+            post("/v2/levels/{id}/restore") {
+                val levelId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                if (account.permissions < 2) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                LevelsManager.removeLevelDeletion(levelId)
+
+                call.respond(HttpStatusCode.NoContent)
             }
             post("/v2/levels/reupload") {
                 val account = call.principal<GJAccountPrincipal>()

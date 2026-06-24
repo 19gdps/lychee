@@ -56,7 +56,7 @@ suspend fun uploadLevel(call: RoutingCall): Int {
         return -1
     }
 
-    val (user, account) = call.principal<GJUserPrincipal>()!!
+    val (user, account, permissions) = call.principal<GJUserPrincipal>()!!
 
     if (!applicationData.generalConfig.unregisteredSubmissions && account == null) {
         throw InvalidGJRequestException()
@@ -71,11 +71,11 @@ suspend fun uploadLevel(call: RoutingCall): Int {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
-    if (LevelsManager.hasUploadedInPastHour(user, clientIp)) {
+    if (LevelsManager.hasUploadedInPastMinute(user, clientIp)) {
         return -1
     }
 
-    if (LevelsManager.uploadedInPastDay(user, clientIp) >= 5) {
+    if (permissions < 1 && LevelsManager.uploadedInPastDay(user, clientIp) >= 5) {
         return -1
     }
 

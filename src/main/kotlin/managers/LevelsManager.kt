@@ -23,13 +23,11 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
-import org.jooq.DSLContext
 import org.jooq.JoinType
 import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.impl.DSL.inline
-import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.ActionTypes
 import org.jooq.lychee.tables.Accounts
 import org.jooq.lychee.tables.Actions
@@ -54,6 +52,7 @@ import kotlin.text.toIntOrNull
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 import kotlin.uuid.toKotlinUuid
 
 const val MAIN_LEVEL_DEMONS = 3
@@ -161,9 +160,9 @@ object LevelsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun hasUploadedInPastHour(userId: Int, ip: InetAddress): Boolean {
+    suspend fun hasUploadedInPastMinute(userId: Int, ip: InetAddress): Boolean {
         val inet = Inet.inet(ip)
-        val targetTime = OffsetDateTime.now().minusHours(1)
+        val targetTime = OffsetDateTime.now().minusMinutes(1)
 
         return application.dsl.select(
             DSL.exists(
@@ -576,6 +575,8 @@ object LevelsManager {
             song = songInfo,
             capacityString = if (record.field(LevelData.LEVEL_DATA.CAPACITY_STRING) != null)
                 record.get(LevelData.LEVEL_DATA.CAPACITY_STRING) else null,
+            abandonedSince = if (record.field(LevelData.LEVEL_DATA.ABANDONED_SINCE) != null)
+                record.get(LevelData.LEVEL_DATA.ABANDONED_SINCE)?.toInstant()?.toKotlinInstant() else null,
             objects = record.get(LevelData.LEVEL_DATA.OBJECT_COUNT)!!
         )
 
@@ -619,6 +620,22 @@ object LevelsManager {
         }
 
         return Paginated(levels, totalCount)
+    }
+
+    context(application: ApplicationData)
+    suspend fun getLevelRevision(revisionId: Uuid): ApiLevelData? {
+        val record = application.dsl.select(LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+            LevelData.LEVEL_DATA.VERSION, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
+            LevelData.LEVEL_DATA.PASSWORD, LevelData.LEVEL_DATA.CREATED_AT,
+            LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
+            LevelData.LEVEL_DATA.OBJECT_COUNT,  LevelData.LEVEL_DATA.LENGTH,
+            LevelData.LEVEL_DATA.DATA_ID, LevelData.LEVEL_DATA.ABANDONED_SINCE, LevelData.LEVEL_DATA.CAPACITY_STRING
+        )
+            .from(LevelData.LEVEL_DATA)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(revisionId.toJavaUuid()))
+            .awaitFirstOrNull() ?: return null
+
+        return mapApiLevelDataRecord(record, null, true)
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -711,7 +728,7 @@ object LevelsManager {
                     id = it.packId!!,
                     name = it.name,
                     levels = it.levels
-                        .split(",").mapNotNull { it.trim().toIntOrNull() },
+                        .split(",").mapNotNull { levels -> levels.trim().toIntOrNull() },
                     stars = it.stars,
                     coins = it.coins,
                     difficulty = it.difficulty,
@@ -737,7 +754,7 @@ object LevelsManager {
                         id = it.packId!!,
                         name = it.name,
                         levels = it.levels
-                            .split(",").mapNotNull { it.trim().toIntOrNull() },
+                            .split(",").mapNotNull { levels -> levels.trim().toIntOrNull() },
                         stars = it.stars,
                         coins = it.coins,
                         difficulty = it.difficulty,
@@ -861,6 +878,38 @@ object LevelsManager {
             .awaitSingle()
 
         LevelPointsManager.updateLevelPoints(levelId)
+    }
+
+    context(application: ApplicationData)
+    suspend fun removeLevelDeletion(levelId: Int) {
+        application.dsl.update(Levels.LEVELS)
+            .setNull(Levels.LEVELS.SOFT_DELETED)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+
+        LevelPointsManager.updateLevelPoints(levelId)
+    }
+
+    context(application: ApplicationData)
+    suspend fun restoreRevision(revisionId: Uuid) {
+        val uuid = revisionId.toJavaUuid()
+
+        val levelId = application.dsl.select(LevelData.LEVEL_DATA.LEVEL_ID)
+            .from(LevelData.LEVEL_DATA)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(uuid))
+            .awaitSingle().value1() ?: return
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .set(LevelData.LEVEL_DATA.ABANDONED_SINCE, DSL.currentOffsetDateTime())
+            .where(
+                LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull
+                    .and(LevelData.LEVEL_DATA.LEVEL_ID.eq(levelId)))
+            .awaitFirstOrNull()
+
+        application.dsl.update(LevelData.LEVEL_DATA)
+            .setNull(LevelData.LEVEL_DATA.ABANDONED_SINCE)
+            .where(LevelData.LEVEL_DATA.DATA_ID.eq(uuid))
+            .awaitFirstOrNull()
     }
 
     context(application: ApplicationData)
