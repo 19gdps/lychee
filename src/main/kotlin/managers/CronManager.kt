@@ -68,7 +68,8 @@ object CronManager {
             true
         }
 
-        val nextExecution = Clock.System.now() + task.executionInterval
+        val delayOffset = Random.nextLong(-TASK_JITTER.inWholeSeconds, TASK_JITTER.inWholeSeconds)
+        val nextExecution = Clock.System.now() + task.executionInterval + delayOffset.seconds
         task.nextExecution = nextExecution
 
         // even if it fails, we want to wait a little bit before trying again
