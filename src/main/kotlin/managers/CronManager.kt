@@ -6,12 +6,16 @@ import kotlinx.coroutines.reactive.awaitSingle
 import org.jooq.lychee.tables.Tasks
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
+
+val TASK_JITTER = 1.hours
 
 object CronManager {
     private data class Task(
@@ -38,7 +42,8 @@ object CronManager {
     ) {
         val task = tasks[name]
         if (task == null) {
-            val nextExecution = Clock.System.now() + executionInterval
+            val delayOffset = Random.nextLong(-TASK_JITTER.inWholeSeconds, TASK_JITTER.inWholeSeconds)
+            val nextExecution = Clock.System.now() + executionInterval + delayOffset.seconds
 
             val task = Task(name, nextExecution, executionInterval, callback)
             tasks[name] = task

@@ -8,9 +8,7 @@ import java.nio.file.Paths
 import kotlin.io.path.createDirectories
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.seconds
 import io.ktor.server.netty.EngineMain
 
 import dev.xyze.lychee.gd.routes.*
@@ -33,8 +31,7 @@ fun main(args: Array<String>) {
     EngineMain.main(args)
 }
 
-val TASK_TICK = 1.hours
-val TASK_JITTER = 30.minutes
+val TASK_TICK = 30.minutes
 
 context(_: ApplicationData)
 suspend fun runTasks() {
@@ -49,10 +46,7 @@ suspend fun runTasks() {
     }
 
     while (true) {
-        val delayOffset = Random.nextLong(-TASK_JITTER.inWholeSeconds, TASK_JITTER.inWholeSeconds)
-        val fullDelay = TASK_TICK + delayOffset.seconds
-
-        delay(fullDelay)
+        delay(TASK_TICK)
 
         CronManager.tick()
     }
