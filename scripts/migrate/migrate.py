@@ -20,8 +20,8 @@ postgresql_url = args.postgresql_url
 mysql_url = args.mysql_url
 owner_id = args.owner
 
-# the servers were hacked in 2017 and caused some users to be permanently deleted
-deleted_users = (2484, 2482)
+# i think someone ran a users cleanup job. a lot of them were removed...
+known_users = set()
 
 def connect_mysql_url(url: str):
     parsed = urllib.parse.urlparse(url)
@@ -260,8 +260,6 @@ def translate_user_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQLC
     print("fetching users")
 
     with mconn.cursor(dictionary=True) as mysql_cursor:
-        known_users = set()
-
         mysql_cursor.execute("SELECT * FROM users")
         for user in mysql_cursor:
             known_users.add(user["userID"])
@@ -774,7 +772,7 @@ def translate_level_data(pconn: psycopg.Connection, mconn: mysql.connector.MySQL
         mysql_cursor.execute("SELECT * FROM levels")
         for level in mysql_cursor:
             # manual fix for orphaned levels (their users were deleted)
-            if level["userID"] in deleted_users:
+            if level["userID"] not in known_users:
                 level["userID"] = reupload_user
 
             nlevels, nactions, nlevel_data = map_level(level, reupload_acc)
@@ -850,7 +848,7 @@ def translate_comment_data(pconn: psycopg.Connection, mconn: mysql.connector.MyS
                 orphaned_comments += 1
                 continue
 
-            if comment["userID"] in deleted_users:
+            if comment["userID"] not in known_users:
                 comment["userID"] = system_user
 
             comments.append(map_comment(comment))
@@ -943,7 +941,7 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
         mysql_cursor.execute("SELECT levelID FROM levels")
         levels_list = {row["levelID"] for row in mysql_cursor}
 
-        mysql_cursor.execute("SELECT *, INET6_NTOA(ip) as unencodedIp FROM actions_likes")
+        mysql_cursor.execute("SELECT *, INET6_NTOA(ip) as unencodedIp FROM actions_likes WHERE uploadDate > NOW() - INTERVAL 1 YEAR")
         for like in mysql_cursor:
             # skip over actions on deleted items
             action = map_action_like(like)
@@ -965,7 +963,7 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
 
             translated_actions += 1
 
-        mysql_cursor.execute("SELECT *, INET6_NTOA(ip) as unencodedIp FROM actions_downloads")
+        mysql_cursor.execute("SELECT *, INET6_NTOA(ip) as unencodedIp FROM actions_downloads WHERE uploadDate > NOW() - INTERVAL 1 YEAR")
         for download in mysql_cursor:
             action = map_action_download(download)
             if action[0] not in levels_list:
@@ -986,7 +984,7 @@ def translate_level_actions_data(pconn: psycopg.Connection, mconn: mysql.connect
             translated_actions += 1
 
         # 3 = like level, 4 = like comment, 7 = download level
-        mysql_cursor.execute("SELECT * FROM actions WHERE type IN (3, 4, 7)")
+        mysql_cursor.execute("SELECT * FROM actions WHERE type IN (3, 4, 7) AND timestamp > UNIX_TIMESTAMP(NOW() - INTERVAL 1 YEAR)")
         for action in mysql_cursor:
             maction = map_level_action(action)
             if action["type"] in (3, 7):
