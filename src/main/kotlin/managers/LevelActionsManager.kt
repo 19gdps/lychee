@@ -18,6 +18,7 @@ import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.LevelActionTypes
 import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
 import org.jooq.lychee.tables.LevelSends
@@ -562,6 +563,10 @@ object LevelActionsManager {
 
         application.dsl.deleteFrom(LevelActions.LEVEL_ACTIONS)
             .where(LevelActions.LEVEL_ACTIONS.TIMESTAMP.le(timestamp))
+            .awaitSingle()
+
+        application.dsl.deleteFrom(CommentActions.COMMENT_ACTIONS)
+            .where(CommentActions.COMMENT_ACTIONS.TIMESTAMP.le(timestamp))
             .awaitSingle()
     }
 }
