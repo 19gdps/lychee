@@ -633,7 +633,7 @@ class UnlistCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
-        if (rating.stars >= 0) {
+        if (rating.stars > 0) {
             return false
         }
 
