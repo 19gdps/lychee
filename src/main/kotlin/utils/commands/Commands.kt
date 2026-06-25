@@ -139,6 +139,12 @@ class RateCommand : BaseCommand() {
             ),
         )
 
+        // only refresh rate date if the rating is increasing
+        if ((originalRating.stars == 0 && stars != 0) || originalRating.rating > rating) {
+            LevelsManager.refreshRateDate(userInfo.levelId)
+        }
+
+        // only show full webhook in the case that we are either giving the level its full stars, or taking away stars
         if ((originalRating.stars == 0 || stars == 0) && originalRating.stars != stars) {
             val isUnrate = stars == 0
             val action = if (isUnrate) ActionType.UNRATE else ActionType.RATE
@@ -265,6 +271,8 @@ class FeatureCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, 1)
+        LevelsManager.refreshRateDate(userInfo.levelId)
+
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
@@ -308,6 +316,8 @@ class EpicCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         updateLevelRating(userInfo, 2)
+        LevelsManager.refreshRateDate(userInfo.levelId)
+
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,

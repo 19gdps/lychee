@@ -510,7 +510,7 @@ object LevelsManager {
                     query.addOrderBy(Levels.LEVELS.RATE_DATE.desc().nullsLast(), Levels.LEVELS.UPLOAD_DATE.desc())
                 }
                 SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC -> {
-                    query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc())
+                    query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc(), Levels.LEVELS.LEVEL_ID.desc())
                 }
                 SearchLevelType.MOST_DOWNLOADED -> {
                     query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
@@ -997,6 +997,14 @@ object LevelsManager {
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
         LevelPointsManager.updateLevelPoints(levelId)
+    }
+
+    context(application: ApplicationData)
+    suspend fun refreshRateDate(levelId: Int) {
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.RATE_DATE, DSL.currentOffsetDateTime())
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
     }
 
     context(application: ApplicationData)
