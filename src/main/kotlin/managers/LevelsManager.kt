@@ -236,7 +236,7 @@ object LevelsManager {
         SEARCH_STRING, MOST_DOWNLOADED, MOST_LIKED,
         TRENDING, RECENT, USER_LEVELS, FEATURED, MAGIC, MAP_PACK,
         AWARDED, FOLLOWED, FRIENDS, SUPER, REPORTED, LIST, SENT,
-        SELF_UNLISTED;
+        SELF_UNLISTED, LAST_UPDATED;
 
         companion object {
             fun fromInt(type: Int) = when (type) {
@@ -519,7 +519,10 @@ object LevelsManager {
                     query.addOrderBy(Levels.LEVELS.LIKES.desc())
                 }
                 SearchLevelType.REPORTED -> {
-                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc())
+                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc(), Levels.LEVELS.REPORT_COUNT.desc())
+                }
+                SearchLevelType.LAST_UPDATED -> {
+                    query.addOrderBy(LevelData.LEVEL_DATA.CREATED_AT.desc(), Levels.LEVELS.LEVEL_ID.desc())
                 }
                 SearchLevelType.SENT -> {
                     query.addOrderBy(Levels.LEVELS.LAST_SENT.desc())
