@@ -107,6 +107,11 @@ fun Application.configureApiActions() {
         get("/v2/stats") {
             call.respond(SuccessResponse(ActionsManager.getFullStats()))
         }
+        get("/v2/stats-short") {
+            call.respond(SuccessResponse(ActionsManager.getStatsShort(
+                ShortStatTypes.entries.toList()
+            )))
+        }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
             val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch) }

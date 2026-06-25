@@ -1,5 +1,6 @@
 package dev.xyze.lychee.api.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Instant
@@ -47,14 +48,23 @@ data class LeaderboardStats(
     val pointsRewarded: Int,
 )
 
+@Serializable
 enum class ShortStatTypes {
+    @SerialName("total_levels")
     TOTAL_LEVELS,
+    @SerialName("total_songs")
     TOTAL_SONGS,
+    @SerialName("total_comments")
     TOTAL_COMMENTS,
+    @SerialName("total_users")
     TOTAL_USERS,
+    @SerialName("total_accounts")
     TOTAL_ACCOUNTS,
+    @SerialName("stars_collected")
     STARS_COLLECTED,
+    @SerialName("demons_collected")
     DEMONS_COLLECTED,
+    @SerialName("points_collected")
     POINTS_COLLECTED
 }
 
