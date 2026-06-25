@@ -340,10 +340,13 @@ object LevelActionsManager {
             RatingType.SUPER -> "Super'd"
         }
 
+        val toolsUrl = application.generalConfig.toolsPageUrl
+        val levelLink = "([$levelId](${toolsUrl}/levels/${levelId}))"
+
         ActionsManager.postGenericWebhook(
             ActionsManager.WebhookType.PUBLIC_ACTIONS,
             "Command - Rate",
-            "_${levelName}_ by $author ($levelId) was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
+            "_${levelName}_ by $author $levelLink was rerated to ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
             actionBy = RateWebhookActionBy(
                 name = byName,
                 id = byAccount
@@ -398,10 +401,13 @@ object LevelActionsManager {
             RatingType.SUPER -> "Super'd"
         }
 
+        val toolsUrl = application.generalConfig.toolsPageUrl
+        val levelLink = "([$levelId](${toolsUrl}/levels/${levelId}))"
+
         ActionsManager.postGenericWebhook(
             ActionsManager.WebhookType.SENDS,
             "Command - Send",
-            "_${levelName}_ by $author ($levelId) was sent for ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
+            "_${levelName}_ by $author $levelLink was sent for ${stars}* $difficultyName ($ratingName)\nReason: $reasonText",
             actionBy = RateWebhookActionBy(
                 name = byName,
                 id = byAccount
