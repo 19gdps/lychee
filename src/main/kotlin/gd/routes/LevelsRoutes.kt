@@ -137,15 +137,15 @@ suspend fun searchLevels(call: RoutingCall): String {
     val realGameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
     val gameVersion = min(realGameVersion, 19)
 
-    val typeParam = assertGJNonNull(formParameters["type"]?.toIntOrNull())
+    val typeParam = formParameters["type"]?.toIntOrNull() ?: 0
 
     val params = LevelsManager.SearchLevelData(
-        query = assertGJNonNull(formParameters["str"]),
+        query = formParameters["str"] ?: "",
         type = LevelsManager.SearchLevelType.fromInt(typeParam),
         diff = formParameters["diff"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         page = assertGJNonNull(formParameters["page"]?.toIntOrNull()),
-        total = assertGJNonNull(formParameters["total"]?.toIntOrNull()),
+        total = formParameters["total"]?.toIntOrNull() ?: 10,
         onlyCompleted = formParameters["onlyCompleted"] == "1",
         uncompleted = formParameters["uncompleted"] == "1",
         featured = formParameters["featured"] == "1",
