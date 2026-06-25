@@ -54,7 +54,8 @@ data class GJUser(
 	val commentHistoryState: Int? = null,
 	val color3: Int? = null,
 
-	@GJIndex(53)
+	@GJIndex(52)
+	val moons: Int? = null,
 	val swing: Int? = null,
 	val jetpack: Int? = null,
 ) {
@@ -95,6 +96,7 @@ data class GJUser(
 			color3 = user.color3,
 			swing = user.swing,
 			jetpack = user.jetpack,
+			moons = 0,
         )
 	}
 }

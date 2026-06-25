@@ -7,7 +7,6 @@ import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import io.ktor.server.auth.*
 import dev.xyze.lychee.format.*
-import dev.xyze.lychee.gd.GDPSUserAgent
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJUser
@@ -20,7 +19,6 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.collections.joinToString
 import kotlin.math.max
 import kotlin.text.toIntOrNull
-import kotlin.math.min
 
 context(_: ApplicationData)
 suspend fun updateUserScore(call: RoutingCall): Int {
@@ -74,7 +72,7 @@ suspend fun getTopCreators(call: RoutingCall): String {
         throw InvalidGJRequestException()
     }
 
-    val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
+    val count = formParameters["count"]?.toIntOrNull()?.coerceIn(0, 250) ?: 100
 
     val accountId = formParameters["accountID"]
         ?.toIntOrNull()
@@ -99,7 +97,7 @@ suspend fun getScores(call: RoutingCall): String {
     }
 
     // to follow gd server behavior, we explicitly don't check auth in this endpoint
-    val count = min(formParameters["count"]?.toIntOrNull() ?: 100, 100)
+    val count = formParameters["count"]?.toIntOrNull()?.coerceIn(0, 250) ?: 100
     val accountId = formParameters["accountID"]
         ?.toIntOrNull()
         ?.takeUnless { it == 0 }
@@ -112,7 +110,7 @@ suspend fun getScores(call: RoutingCall): String {
         UsersManager.getUser(keepId, null)?.userId
     } else null
 
-    val type = assertGJNonNull(formParameters["type"])
+    val type = formParameters["type"] ?: "top"
 
     val gameVersion = formParameters["gameVersion"]?.toIntOrNull() ?: 19
 
@@ -200,6 +198,9 @@ fun Application.configureUsers() {
         post("/submitGJUserInfo.php") {
             // udid=%s&accountID=%i&secret=%&levelsInfo=
             call.respondText("-1")
+        }
+        post("/getGJScores.php") {
+            call.respondText(getScores(call))
         }
         post("/getGJScores19.php") {
             call.respondText(getScores(call))
