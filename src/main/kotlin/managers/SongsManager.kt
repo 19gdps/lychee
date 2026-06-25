@@ -8,7 +8,7 @@ import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.client.call.*
 import io.ktor.client.request.forms.submitForm
-import io.ktor.client.request.head
+import io.ktor.client.request.prepareGet
 import io.ktor.http.*
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -186,8 +186,8 @@ object SongsManager {
         if (url.contains("www.dropbox.com")) {
             return url
                 .replace("www.dropbox.com", "dl.dropboxusercontent.com")
-                .replace("?dl=0", "")
-                .replace("?dl=1", "")
+                .replace("&dl=0", "&dl=1")
+                .replace("?dl=0", "?dl=1")
         }
 
         val gDriveRegex = """/drive\.google\.com/file/d/(\S+)/view""".toRegex()
@@ -215,6 +215,17 @@ object SongsManager {
     }
 
     context(application: ApplicationData)
+    suspend fun getSongInfo(url: Url): Pair<String?, Long?> {
+        // dropbox acts unusually when provided a head request
+        return application.webClient.prepareGet(url).execute { response ->
+            val contentType = response.contentType()?.toString()
+            val contentLength = response.contentLength()
+
+            Pair(contentType, contentLength)
+        }
+    }
+
+    context(application: ApplicationData)
     suspend fun reuploadSong(stringUrl: String, overrideName: String?, overrideArtist: String?): Int {
         val url = Url(fixSongUrl(stringUrl))
 
@@ -237,13 +248,11 @@ object SongsManager {
 
         val name = WordFilter.filter(overrideName ?: fixSongName(url.segments.lastOrNull()))
 
-        val response = application.webClient.head(url)
-        val size = response.headers["Content-Length"]?.toIntOrNull() ?: 0
-        val type = response.headers["Content-Type"]
+        val (type, size) = getSongInfo(url)
 
         // bytes -> mb
-        val ingameSize = size.toDouble() / (1024 * 1024)
-        if (!(type?.startsWith("audio/") ?: false)) {
+        val ingameSize = (size?.toDouble() ?: 0.0) / (1024 * 1024)
+        if (type == null || !type.startsWith("audio/")) {
             return -4
         }
 
