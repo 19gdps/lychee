@@ -239,6 +239,9 @@ suspend fun deleteComment(call: RoutingCall): String {
 context(_: ApplicationData)
 fun Application.configureComments() {
     routing {
+        post("/getGJComments.php") {
+            call.respondText(searchComments(call))
+        }
         post("/getGJComments19.php") {
             call.respondText(searchComments(call))
         }

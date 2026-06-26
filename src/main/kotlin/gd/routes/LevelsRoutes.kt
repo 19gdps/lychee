@@ -144,7 +144,7 @@ suspend fun searchLevels(call: RoutingCall): String {
         type = LevelsManager.SearchLevelType.fromInt(typeParam),
         diff = formParameters["diff"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
-        page = assertGJNonNull(formParameters["page"]?.toIntOrNull()),
+        page = formParameters["page"]?.toIntOrNull() ?: 0,
         total = formParameters["total"]?.toIntOrNull() ?: 10,
         onlyCompleted = formParameters["onlyCompleted"] == "1",
         uncompleted = formParameters["uncompleted"] == "1",
@@ -304,9 +304,11 @@ suspend fun listMapPacks(call: RoutingCall): String {
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
 
     val page = assertGJNonNull(formParameters["page"]?.toIntOrNull())
-    val isVerify = formParameters["isVerify"]?.toIntOrNull() == 1
+    val isVerify = formParameters["isVerify"] == "1"
+    val isBrowser = formParameters["gdbrowser"] == "1"
 
-    val response = if (isVerify)
+    // gdbrowser would make a million requests to fetch the map pack list if nothing was stopping it
+    val response = if (isVerify || isBrowser)
         LevelsManager.getAllMapPacks()
     else LevelsManager.getMapPacks(page)
 
