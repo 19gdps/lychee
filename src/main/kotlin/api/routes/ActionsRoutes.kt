@@ -112,6 +112,11 @@ fun Application.configureApiActions() {
                 ShortStatTypes.entries.toList()
             )))
         }
+        get("/v2/ping") {
+            call.respond(SuccessResponse(
+                ActionsManager.getPingNumber()
+            ))
+        }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
             val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch) }

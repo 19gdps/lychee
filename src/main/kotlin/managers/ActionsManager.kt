@@ -647,6 +647,13 @@ object ActionsManager {
     }
 
     context(application: ApplicationData)
+    suspend fun getPingNumber(): Int {
+        return application.dsl.select(count())
+            .from(Levels.LEVELS)
+            .awaitSingle().value1()
+    }
+
+    context(application: ApplicationData)
     suspend fun getStatsShort(toFetch: Collection<ShortStatTypes>): Map<ShortStatTypes, Int> {
         // for the purposes of time measurement, we always fetch stats
         val leaderboardStats = this.getLeaderboardsStats()

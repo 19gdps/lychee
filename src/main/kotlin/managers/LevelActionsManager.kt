@@ -331,7 +331,8 @@ object LevelActionsManager {
 
         val reasonText = reason ?: "No reason provided."
 
-        val difficultyName = difficulty.description.replaceFirstChar { it.uppercase() }
+        val difficultyName = if (difficulty == DifficultyType.NA) "N/A"
+            else difficulty.description.replaceFirstChar { it.uppercase() }
 
         val ratingName = when (rating) {
             RatingType.NONE if stars == 0 -> "Unrated"
@@ -392,7 +393,8 @@ object LevelActionsManager {
 
         val reasonText = reason ?: "No reason provided."
 
-        val difficultyName = difficulty.description.replaceFirstChar { it.uppercase() }
+        val difficultyName = if (difficulty == DifficultyType.NA) "N/A"
+            else difficulty.description.replaceFirstChar { it.uppercase() }
 
         val ratingName = when (rating) {
             RatingType.NONE if stars == 0 -> "Unrated"
