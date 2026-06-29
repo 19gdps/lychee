@@ -3,6 +3,7 @@ package dev.xyze.lychee.gd.routes
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.format.GJEncoderOptions
 import dev.xyze.lychee.format.encodeToGJFormat
+import dev.xyze.lychee.gd.GDPSUserAgent
 import dev.xyze.lychee.gd.assertGJNonNull
 import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJMapPack
@@ -116,6 +117,11 @@ suspend fun loginAccount(call: RoutingCall): String {
         else -> throw GJError(-11)
     }
 
+    // silly thing for pre u9, allow making sessions ingame through requests that actually have auth
+    if (formParameters.contains("password") && GDPSUserAgent.parse(call.request.userAgent()) == null) {
+        AuthManager.createSession(accountId, clientIp)
+    }
+
     // can't trust the username given (in case capitalization differs...)
     val userName = AccountsManager.getAccountDetails(accountId)!!.username
 
@@ -191,6 +197,10 @@ suspend fun backupAccount(call: RoutingCall): String {
         else -> throw GJError(-2)
     }
 
+    if (GDPSUserAgent.parse(call.request.userAgent()) == null) {
+        AuthManager.createSession(accountId, clientIp)
+    }
+
     val saveData = assertGJNonNull(formParameters["saveData"])
     if (saveData.isEmpty()) {
         throw GJError(-1)
@@ -229,6 +239,10 @@ suspend fun syncAccount(call: RoutingCall): String {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
         is AuthManager.AccountLoginResult.Limited -> throw GJError(-5)
         else -> throw GJError(-2)
+    }
+
+    if (GDPSUserAgent.parse(call.request.userAgent()) == null) {
+        AuthManager.createSession(accountId, clientIp)
     }
 
     return AccountsManager.getSaveData(accountId)
