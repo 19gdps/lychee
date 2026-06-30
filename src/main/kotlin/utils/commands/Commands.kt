@@ -20,6 +20,8 @@ data class CommandUserInfo(
     val ip: InetAddress,
 )
 
+open class CommandUserError(var displayMessage: String) : Exception("CommandUserError: $displayMessage")
+
 abstract class BaseCommand {
     abstract val name: String
     open val requiredPermissions = 0
@@ -39,14 +41,17 @@ class SendCommand : BaseCommand() {
     ): Boolean {
         val isBanned = UsersManager.hasBan(userInfo.userId, BanTypes.SEND)
         if (isBanned) {
-            return false
+            throw CommandUserError("You are send banned")
         }
 
-        val difficultyName = args.getOrNull(0)?.lowercase() ?: return false
+        val difficultyName = args.getOrNull(0)?.lowercase()
+            ?: throw CommandUserError("Missing difficulty")
         val (difficulty, demon, auto) = DifficultyType.fromString(difficultyName)?.toGJValues()
-            ?: return false
-        val stars = args.getOrNull(1)?.toIntOrNull() ?: return false
-        val rating = args.getOrNull(2)?.toIntOrNull()?.coerceIn(0, 2) ?: return false
+            ?: throw CommandUserError("Invalid difficulty")
+        val stars = args.getOrNull(1)?.toIntOrNull()
+            ?: throw CommandUserError("Invalid or missing stars")
+        val rating = args.getOrNull(2)?.toIntOrNull()?.coerceIn(0, 2)
+            ?: throw CommandUserError("Invalid or missing rating")
         val reason = args.drop(3).joinToString(" ").takeUnless {
             it.isBlank()
         }
@@ -108,12 +113,14 @@ class RateCommand : BaseCommand() {
         userInfo: CommandUserInfo,
         args: List<String>
     ): Boolean {
-        val difficultyName = args.getOrNull(0)?.lowercase() ?: return false
+        val difficultyName = args.getOrNull(0)?.lowercase()
+            ?: throw CommandUserError("Missing difficulty")
         val (difficulty, demon, auto) = DifficultyType.fromString(difficultyName)?.toGJValues()
-            ?: return false
-
-        val stars = args.getOrNull(1)?.toIntOrNull() ?: return false
-        val rating = args.getOrNull(2)?.toIntOrNull()?.coerceIn(0, 2) ?: return false
+            ?: throw CommandUserError("Invalid difficulty")
+        val stars = args.getOrNull(1)?.toIntOrNull()
+            ?: throw CommandUserError("Invalid or missing stars")
+        val rating = args.getOrNull(2)?.toIntOrNull()?.coerceIn(0, 2)
+            ?: throw CommandUserError("Invalid or missing rating")
         val reason = args.drop(3).joinToString(" ").takeUnless {
             it.isBlank()
         }
@@ -203,7 +210,7 @@ class DeleteCommand : BaseCommand() {
         // block deleting rated levels
         val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
         if (rating.stars > 0) {
-            return false
+            throw CommandUserError("Cannot delete a rated level")
         }
 
         val reason = args.joinToString(" ").takeUnless {
@@ -408,8 +415,9 @@ class SharePointsCommand : BaseCommand() {
     ): Boolean {
         val targetAcc = args.joinToString(" ").takeUnless {
             it.isBlank()
-        } ?: return false
-        val targetId = UsersManager.lookupTarget(targetAcc) ?: return false
+        } ?: throw CommandUserError("Missing user")
+        val targetId = UsersManager.lookupTarget(targetAcc)
+            ?: throw CommandUserError("Failed to lookup user")
 
         LevelPointsManager.sharePoints(userInfo.levelId, targetId)
         ActionsManager.insertLevelSharePoints(
@@ -460,8 +468,9 @@ class SetAccountCommand : BaseCommand() {
     ): Boolean {
         val targetAcc = args.joinToString(" ").takeUnless {
             it.isBlank()
-        } ?: return false
-        val targetId = UsersManager.lookupTarget(targetAcc) ?: return false
+        } ?: throw CommandUserError("Missing user")
+        val targetId = UsersManager.lookupTarget(targetAcc)
+            ?: throw CommandUserError("Failed to lookup user")
 
         val originalId = LevelsManager.getLevelCreator(userInfo.levelId)
 
@@ -495,7 +504,7 @@ class RenameCommand : BaseCommand() {
     ): Boolean {
         val newName = args.joinToString(" ").takeUnless {
             it.isBlank()
-        } ?: return false
+        } ?: throw CommandUserError("Missing name")
 
         val oldName = LevelsManager.renameLevel(userInfo.levelId, newName)
         ActionsManager.insertLevelRename(
@@ -536,10 +545,11 @@ class PasswordCommand : BaseCommand() {
         args: List<String>
     ): Boolean {
         // format in 1xxxxxx where the x is the password, 0 padded to fix
-        val newPasswordPre = args.firstOrNull()?.toIntOrNull() ?: return false
+        val newPasswordPre = args.firstOrNull()?.toIntOrNull()
+            ?: throw CommandUserError("Invalid password")
         val passwordString = "1" + newPasswordPre.toString().padStart(6, '0')
         if (passwordString.length != 7) {
-            return false
+            throw CommandUserError("Password too long")
         }
 
         val newPassword = passwordString.toInt()
@@ -590,7 +600,8 @@ class SongCommand : BaseCommand() {
         userInfo: CommandUserInfo,
         args: List<String>
     ): Boolean {
-        val newSong = args.firstOrNull()?.toIntOrNull() ?: return false
+        val newSong = args.firstOrNull()?.toIntOrNull()
+            ?: throw CommandUserError("Missing song id")
         val oldSong = LevelsManager.changeLevelSongId(userInfo.levelId, newSong)
         ActionsManager.insertLevelSongChange(
             ActionsManager.ActionsUserIdentifier(
@@ -617,7 +628,7 @@ class DescriptionCommand : BaseCommand() {
     ): Boolean {
         val newDescription = args.joinToString(" ").takeUnless {
             it.isBlank()
-        } ?: return false
+        } ?: throw CommandUserError("Missing description")
         val oldDescription = LevelsManager.changeLevelDescription(userInfo.levelId, newDescription)
         ActionsManager.insertLevelDescriptionChange(
             ActionsManager.ActionsUserIdentifier(
@@ -644,7 +655,7 @@ class UnlistCommand : BaseCommand() {
     ): Boolean {
         val rating = LevelsManager.getOriginalLevelRating(userInfo.levelId)
         if (rating.stars > 0) {
-            return false
+            throw CommandUserError("Cannot unlist a rated level")
         }
 
         LevelsManager.updateLevelPublicity(userInfo.levelId, true)

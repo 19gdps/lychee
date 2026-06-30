@@ -15,12 +15,15 @@ import dev.xyze.lychee.plugins.*
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CommentsManager
 import dev.xyze.lychee.managers.LevelsManager
+import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import dev.xyze.lychee.utils.WordFilter
+import dev.xyze.lychee.utils.commands.CommandUserError
 import io.ktor.server.plugins.origin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
 import kotlin.io.encoding.Base64
 
@@ -57,12 +60,21 @@ suspend fun searchComments(call: RoutingCall): String {
         ),
     )
 
+    val userInfo = call.principal<GJUserPrincipal>()
+
+    val potentialComment = if (userInfo != null)
+        CommentsManager.checkEphemeralComment(userInfo.userId, levelId)
+    else null
+
+    val items = if (potentialComment != null) listOf(potentialComment) + records.items else records.items
+    val totalCount = if (potentialComment != null) records.count + 1 else records.count
+
     val offset = page * count
 
-    val pageString = "${records.count}:$offset:$count"
+    val pageString = "$totalCount:$offset:$count"
 
     if (gameVersion >= 21) {
-        val commentString = records.items.joinToString("|") { comment ->
+        val commentString = items.joinToString("|") { comment ->
             val gjComment = GJComment.fromApiComment(comment, true, true)
             val gjUser = GJUser.fromApiUser(comment.author)
 
@@ -77,7 +89,7 @@ suspend fun searchComments(call: RoutingCall): String {
         val comments = mutableListOf<GJComment>()
         val users = mutableMapOf<Int, Triple<Int, String, Int>>()
 
-        for (record in records.items) {
+        for (record in items) {
             val comment = GJComment.fromApiComment(record, false, false)
 
             comments.add(comment)
@@ -191,12 +203,31 @@ suspend fun uploadComment(call: RoutingCall): String {
             clientIp
         )
 
-        if (CommentsManager.dispatchCommand(body.drop(1), commandInfo)) {
-            return if (gameVersion >= 21) {
-                "temp_0_Command executed successfully!"
-            } else {
-                "-10"
+        try {
+            if (CommentsManager.dispatchCommand(body.drop(1), commandInfo)) {
+                return if (gameVersion >= 21) {
+                    "temp_0_Command executed successfully!"
+                } else {
+                    "-10"
+                }
             }
+        } catch (e: CommandUserError) {
+            return if (gameVersion >= 21) {
+                "temp_5_Command failed, ${e.displayMessage}"
+            } else {
+                CommentsManager.addEphemeralComment(
+                    userInfo.userId, levelId, "Your command failed: ${e.displayMessage}\nThis is an automated message that only you can see."
+                )
+                "1"
+            }
+        }
+    }
+
+    if (UsersManager.hasBan(userInfo.userId, BanTypes.COMMENT)) {
+        return if (gameVersion >= 21) {
+            "temp_3020399"
+        } else {
+            "-10"
         }
     }
 
@@ -239,14 +270,16 @@ suspend fun deleteComment(call: RoutingCall): String {
 context(_: ApplicationData)
 fun Application.configureComments() {
     routing {
-        post("/getGJComments.php") {
-            call.respondText(searchComments(call))
-        }
-        post("/getGJComments19.php") {
-            call.respondText(searchComments(call))
-        }
-        post("/getGJComments21.php") {
-            call.respondText(searchComments(call))
+        authenticate("base", optional = true) {
+            post("/getGJComments.php") {
+                call.respondText(searchComments(call))
+            }
+            post("/getGJComments19.php") {
+                call.respondText(searchComments(call))
+            }
+            post("/getGJComments21.php") {
+                call.respondText(searchComments(call))
+            }
         }
         post("/getGJCommentHistory.php") {
             call.respondText(searchUserComments(call))

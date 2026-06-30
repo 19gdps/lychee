@@ -12,18 +12,27 @@ import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
-import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.tables.Accounts
-import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.Comments
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import kotlin.math.max
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 object CommentsManager {
+    data class EphemeralCommentObject(
+        val comment: String,
+        val levelId: Int,
+        val created: Instant = Clock.System.now(),
+    )
+
+    private val ephemeralComments: HashMap<Int, EphemeralCommentObject> = hashMapOf()
+
     private fun mapRecord(record: Record) = ApiComment(
             levelId = record.getValue(Comments.COMMENTS.LEVEL_ID)!!,
             body = record.getValue(Comments.COMMENTS.BODY)!!,
@@ -49,19 +58,6 @@ object CommentsManager {
     context(application: ApplicationData)
     suspend fun uploadComment(levelId: Int, authorId: Int, comment: String, percent: Int, ip: InetAddress): Long {
         val inet = Inet.inet(ip)
-
-        val isBanned = application.dsl.select(
-            DSL.exists(
-                application.dsl.selectOne().from(Bans.BANS)
-                    .where(
-                        Bans.BANS.USER_ID.eq(authorId)
-                            .and(Bans.BANS.TYPE.eq(BanTypes.COMMENT))
-                    )
-            )
-        ).awaitSingle().value1()
-        if (isBanned) {
-            return -10
-        }
 
         if (!LevelsManager.checkLevelExists(levelId)) {
             return -1
@@ -314,5 +310,54 @@ object CommentsManager {
             .set(Comments.COMMENTS.HIDDEN, hide)
             .where(Comments.COMMENTS.COMMENT_ID.`in`(list))
             .awaitSingle()
+    }
+
+    fun addEphemeralComment(userId: Int, levelId: Int, comment: String) {
+        ephemeralComments[userId] = EphemeralCommentObject(comment, levelId)
+    }
+
+    context(application: ApplicationData)
+    suspend fun checkEphemeralComment(userId: Int, levelId: Int): ApiComment? {
+        val comment = ephemeralComments[userId] ?: return null
+        if (comment.levelId != levelId) {
+            return null
+        }
+
+        val expiredCutoff = Clock.System.now() - 5.minutes
+
+        if (comment.created < expiredCutoff) {
+            return null
+        }
+
+        ephemeralComments.remove(userId)
+
+        return getEphemeralCommentObject(comment.comment)
+    }
+
+    context(application: ApplicationData)
+    suspend fun getEphemeralCommentObject(comment: String): ApiComment {
+        val systemUser = UsersManager.getSystemUser()
+
+        return ApiComment(
+            id = -1,
+            levelId = 0,
+            author = ApiUser(
+                id = systemUser.userId,
+                accountId = systemUser.accountId,
+                name = systemUser.userName,
+                icon = 0,
+                iconType = 0,
+                color = 0,
+                color2 = 3,
+                color3 = 0,
+                special = 0,
+                permissionLevel = 3,
+            ),
+            body = comment,
+            likes = 0,
+            hidden = false,
+            percent = 0,
+            created = Clock.System.now(),
+        )
     }
 }
