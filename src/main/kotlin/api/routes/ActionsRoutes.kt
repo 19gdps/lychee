@@ -19,11 +19,28 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.jooq.lychee.enums.ActionTypes
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.Properties
 import kotlin.math.max
 import kotlin.time.measureTimedValue
+
+fun getVersion(): String? {
+    val properties = Properties()
+    val stream = object {}.javaClass.classLoader.getResourceAsStream("version.properties")
+
+    return if (stream != null) {
+        properties.load(stream)
+        properties.getProperty("version")
+    } else null
+}
+
+object VersionInfo {
+    val version by lazy { getVersion() }
+}
 
 context(_: ApplicationData)
 fun Application.configureApiActions() {
@@ -113,9 +130,13 @@ fun Application.configureApiActions() {
             )))
         }
         get("/v2/ping") {
-            call.respond(SuccessResponse(
-                ActionsManager.getPingNumber()
-            ))
+            val (pingCheck, duration) = measureTimedValue { ActionsManager.getPingNumber() }
+
+            call.respond(SuccessResponse(buildJsonObject {
+                put("database_check", pingCheck)
+                put("database_ping", duration.toIsoString())
+                put("version", VersionInfo.version)
+            }))
         }
         get("/") {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
@@ -134,8 +155,10 @@ fun Application.configureApiActions() {
                 }
             }.toList()
 
+            val version = VersionInfo.version
+
             call.respond("""
-                Hello from Lychee! :)
+                Hello from Lychee v$version! :)
 
                 Source: <https://codeberg.org/qimiko/lychee>
 

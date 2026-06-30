@@ -648,8 +648,7 @@ object ActionsManager {
 
     context(application: ApplicationData)
     suspend fun getPingNumber(): Int {
-        return application.dsl.select(count())
-            .from(Levels.LEVELS)
+        return application.dsl.select(one())
             .awaitSingle().value1()
     }
 

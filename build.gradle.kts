@@ -11,13 +11,30 @@ plugins {
 }
 
 group = "dev.xyze.lychee"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 
 tasks.test {
     useJUnitPlatform()
 
     testLogging {
         showStandardStreams = true
+    }
+}
+
+val embedVersion by tasks.registering {
+    inputs.property("version", project.version.toString())
+
+    description = "Embeds the current lychee version into resources"
+
+    val outputDir = layout.buildDirectory.dir("generated/resources/version")
+    outputs.dir(outputDir)
+
+    val versionProvider = project.provider { project.version.toString() }
+
+    doLast {
+        val propertiesFile = outputDir.get().file("version.properties").asFile
+        propertiesFile.parentFile.mkdirs()
+        propertiesFile.writeText("version=${versionProvider.get()}\n")
     }
 }
 
@@ -117,6 +134,7 @@ tasks.named("jooqCodegen") {
 sourceSets {
     this.main {
         kotlin.srcDir("${layout.buildDirectory.get()}/generated-sources/jooq/")
+        resources.srcDir(embedVersion)
     }
 }
 

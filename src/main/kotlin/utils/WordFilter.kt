@@ -9,7 +9,7 @@ private fun readWordFilter(): List<String> = object {}.javaClass
     } ?: emptyList()
 
 object WordFilter {
-    private val wordList = readWordFilter()
+    private val wordList by lazy { readWordFilter() }
 
     fun clean(s: String) = s.filter { it.code in 32..126 || it.code == 8226 }
 
