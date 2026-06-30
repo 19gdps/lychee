@@ -71,6 +71,8 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                     }
 
                     principal = GJUserPrincipal(result.userId, null, 0)
+                } else {
+                    cause = AuthenticationFailedCause.NoCredentials
                 }
             }
         } else {
@@ -89,6 +91,9 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                     principal = GJUserPrincipal(
                         result.userId, accountId, result.permissionLevel
                     )
+                } else {
+                    // deliberately ignore auth failures with missing sessions
+                    cause = AuthenticationFailedCause.NoCredentials
                 }
             }
         }
