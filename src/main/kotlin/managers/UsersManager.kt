@@ -860,7 +860,7 @@ object UsersManager {
         val userData = application.dsl.select(Users.USERS.USER_ID, Users.USERS.NAME, Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Users.USERS)
             .leftJoin(Accounts.ACCOUNTS)
-            .on(Accounts.ACCOUNTS.ACCOUNT_ID.eq(Users.USERS.USER_ID))
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .where(Users.USERS.SYSTEM.isTrue)
             .limit(1)
             .awaitFirst()

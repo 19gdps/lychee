@@ -339,7 +339,8 @@ object CommentsManager {
         val systemUser = UsersManager.getSystemUser()
 
         return ApiComment(
-            id = -1,
+            // i forgot 1.9 hardcodes -1 as a deleted comment
+            id = -100,
             levelId = 0,
             author = ApiUser(
                 id = systemUser.userId,

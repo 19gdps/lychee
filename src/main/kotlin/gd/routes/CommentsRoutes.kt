@@ -216,7 +216,7 @@ suspend fun uploadComment(call: RoutingCall): String {
                 "temp_5_Command failed, ${e.displayMessage}"
             } else {
                 CommentsManager.addEphemeralComment(
-                    userInfo.userId, levelId, "Your command failed: ${e.displayMessage}\nThis is an automated message that only you can see."
+                    userInfo.userId, levelId, "Your command failed: ${e.displayMessage}\nThis is a temporary comment that only you can see."
                 )
                 "1"
             }
