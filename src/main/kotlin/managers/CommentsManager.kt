@@ -4,6 +4,7 @@ import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiComment
 import dev.xyze.lychee.api.models.ApiUser
 import dev.xyze.lychee.api.models.Paginated
+import dev.xyze.lychee.utils.ExpiringMap
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
@@ -21,18 +22,9 @@ import java.net.InetAddress
 import kotlin.math.max
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 object CommentsManager {
-    data class EphemeralCommentObject(
-        val comment: String,
-        val levelId: Int,
-        val created: Instant = Clock.System.now(),
-    )
-
-    private val ephemeralComments: HashMap<Int, EphemeralCommentObject> = hashMapOf()
-
     private fun mapRecord(record: Record) = ApiComment(
             levelId = record.getValue(Comments.COMMENTS.LEVEL_ID)!!,
             body = record.getValue(Comments.COMMENTS.BODY)!!,
@@ -312,26 +304,23 @@ object CommentsManager {
             .awaitSingle()
     }
 
-    fun addEphemeralComment(userId: Int, levelId: Int, comment: String) {
-        ephemeralComments[userId] = EphemeralCommentObject(comment, levelId)
+    private data class EphemeralCommentKey(val userId: Int, val levelId: Int, val ip: InetAddress)
+
+    private val ephemeralComments: ExpiringMap<EphemeralCommentKey, String> = ExpiringMap(5.minutes)
+
+    fun addEphemeralComment(userId: Int, levelId: Int, ip: InetAddress, comment: String) {
+        val commentKey = EphemeralCommentKey(userId, levelId, ip)
+        ephemeralComments.put(commentKey, comment)
     }
 
     context(application: ApplicationData)
-    suspend fun checkEphemeralComment(userId: Int, levelId: Int): ApiComment? {
-        val comment = ephemeralComments[userId] ?: return null
-        if (comment.levelId != levelId) {
-            return null
-        }
+    suspend fun checkEphemeralComment(userId: Int, levelId: Int, ip: InetAddress): ApiComment? {
+        val commentKey = EphemeralCommentKey(userId, levelId, ip)
+        val comment = ephemeralComments.get(commentKey) ?: return null
 
-        val expiredCutoff = Clock.System.now() - 5.minutes
+        ephemeralComments.remove(commentKey)
 
-        if (comment.created < expiredCutoff) {
-            return null
-        }
-
-        ephemeralComments.remove(userId)
-
-        return getEphemeralCommentObject(comment.comment)
+        return getEphemeralCommentObject(comment)
     }
 
     context(application: ApplicationData)

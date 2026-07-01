@@ -62,8 +62,15 @@ suspend fun searchComments(call: RoutingCall): String {
 
     val userInfo = call.principal<GJUserPrincipal>()
 
-    val potentialComment = if (userInfo != null)
-        CommentsManager.checkEphemeralComment(userInfo.userId, levelId)
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
+    }
+
+    // early 1.9 sends userID for this endpoint and no other auth
+    // in this case we will trust userID, as we validate by ip as well
+    val userId = userInfo?.userId ?: formParameters["userID"]?.toIntOrNull()
+    val potentialComment = if (userId != null && userId != 0)
+        CommentsManager.checkEphemeralComment(userId, levelId, clientIp)
     else null
 
     val items = if (potentialComment != null) listOf(potentialComment) + records.items else records.items
@@ -216,7 +223,10 @@ suspend fun uploadComment(call: RoutingCall): String {
                 "temp_5_Command failed, ${e.displayMessage}"
             } else {
                 CommentsManager.addEphemeralComment(
-                    userInfo.userId, levelId, "Your command failed: ${e.displayMessage}\nThis is a temporary comment that only you can see."
+                    userInfo.userId,
+                    levelId,
+                    clientIp,
+                    "Your command failed: ${e.displayMessage}\nThis is a temporary comment that only you can see."
                 )
                 "1"
             }
