@@ -7,6 +7,7 @@ import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.CannotTransformContentToTypeException
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -32,6 +33,14 @@ fun Application.configureRouting() {
         }
 
         exception<BadRequestException> { call, _ ->
+            if (isApiPath(call)) {
+                call.respond(FailureResponse(ApiInvalidRequestError()))
+            } else {
+                call.respondText("-1")
+            }
+        }
+
+        exception<CannotTransformContentToTypeException> { call, cause ->
             if (isApiPath(call)) {
                 call.respond(FailureResponse(ApiInvalidRequestError()))
             } else {
