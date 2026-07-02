@@ -134,7 +134,7 @@ object AuthManager {
         val accountId = application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
             .from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.NAME.eq(userName))
-            .awaitSingle().value1()
+            .awaitFirstOrNull()?.value1()
         if (accountId == null) {
             this.insertLoginAttempt(ip, userName, false)
             return AccountLoginResult.Failed
@@ -472,7 +472,7 @@ object AuthManager {
             )
 
             if (errorCodes != null && errorCodes.any { badErrorCodes.contains(it) }) {
-                logger.warn("Received bad unsuccessful response from Cloudflare: {}", response)
+                logger.warn("Received bad unsuccessful response from Cloudflare: {}", errorCodes.joinToString())
             }
 
             return false

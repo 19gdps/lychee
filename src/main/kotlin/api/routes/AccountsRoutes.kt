@@ -264,7 +264,7 @@ fun Application.configureApiAccounts() {
 
             if (params.verification) {
                 if (!AccountsManager.checkUnverifiedAccountsForEmail(params.email)) {
-                    return@post call.respond(HttpStatusCode.Created)
+                    return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
                 }
             } else {
                 if (AccountsManager.getAccountsForEmail(params.email).isEmpty()) {
