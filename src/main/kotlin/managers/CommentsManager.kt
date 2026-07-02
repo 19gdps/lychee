@@ -136,6 +136,7 @@ object CommentsManager {
         }
 
         val commentAuthor = application.dsl.select(Comments.COMMENTS.AUTHOR_ID)
+            .from(Comments.COMMENTS)
             .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .and(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .awaitFirstOrNull()?.value1() ?: return false
