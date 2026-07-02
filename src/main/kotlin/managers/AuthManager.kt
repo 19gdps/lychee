@@ -437,15 +437,19 @@ object AuthManager {
 
     @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
-    suspend fun validateCaptcha(response: String, remoteIp: InetAddress?, expectedAction: String?): Boolean {
+    suspend fun validateCaptcha(inputResponse: String, remoteIp: InetAddress?, expectedAction: String?): Boolean {
         val secretKey = application.generalConfig.turnstileSecret
                 ?: return true
+
+        if (inputResponse.isEmpty()) {
+            return false
+        }
 
         val idempotencyKey = Uuid.random()
 
         val response = webClient.submitForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", parameters {
             append("secret", secretKey)
-            append("response", response)
+            append("response", inputResponse)
 
             if (remoteIp != null) {
                 append("remoteip", remoteIp.hostAddress)
