@@ -114,6 +114,7 @@ class RobtopDecoder(val input: String, val options: GJDecoderOptions? = null) : 
         return !(next == "0" || next == "false")
     }
     override fun decodeInt() = data.removeFirst().toInt()
+    override fun decodeLong() = data.removeFirst().toLong()
     override fun decodeFloat() = data.removeFirst().toFloat()
 
     override fun decodeNotNullMark(): Boolean = !remainingNull
