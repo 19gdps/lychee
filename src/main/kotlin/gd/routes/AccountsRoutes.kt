@@ -112,7 +112,7 @@ suspend fun loginAccount(call: RoutingCall): String {
 
     val (accountId, userId) = when (loginResult) {
         is AuthManager.AccountLoginResult.Success -> loginResult.account
-        is AuthManager.AccountLoginResult.Limited -> throw GJError(-12)
+        is AuthManager.AccountLoginResult.Limited -> throw GJError(-11)
         is AuthManager.AccountLoginResult.Disabled -> throw GJError(-12)
         else -> throw GJError(-11)
     }
