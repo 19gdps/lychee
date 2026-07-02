@@ -39,6 +39,8 @@ val embedVersion by tasks.registering {
 }
 
 tasks.register("tc-start") {
+    description = "Start testcontainer and perform migrations"
+
     doLast {
         val db = PostgreSQLContainer("postgres:18-alpine")
         db.start()
@@ -60,6 +62,8 @@ tasks.register("tc-start") {
 }
 
 tasks.register("tc-stop") {
+    description = "Stop running testcontainer instance"
+
     doLast {
         val containerId = System.getProperty("testcontainer.containerid")
         val imageName = System.getProperty("testcontainer.imageName")
@@ -116,7 +120,7 @@ jooq {
 
             target {
                 packageName = "org.jooq.lychee"
-                directory = "${layout.buildDirectory.get()}/generated-sources/jooq/"
+                directory = "${layout.buildDirectory.get()}/generated/sources/jooq/"
             }
         }
     }
@@ -133,7 +137,7 @@ tasks.named("jooqCodegen") {
 
 sourceSets {
     this.main {
-        kotlin.srcDir("${layout.buildDirectory.get()}/generated-sources/jooq/")
+        kotlin.srcDir("${layout.buildDirectory.get()}/generated/sources/jooq/")
         resources.srcDir(embedVersion)
     }
 }
