@@ -18,6 +18,7 @@ import org.jooq.impl.DSL
 import org.jooq.kotlin.coroutines.transactionCoroutine
 import org.jooq.lychee.enums.LevelActionTypes
 import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.AuthAttempts
 import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.LevelActions
 import org.jooq.lychee.tables.LevelData
@@ -575,6 +576,10 @@ object LevelActionsManager {
 
         application.dsl.deleteFrom(CommentActions.COMMENT_ACTIONS)
             .where(CommentActions.COMMENT_ACTIONS.TIMESTAMP.le(timestamp))
+            .awaitSingle()
+
+        application.dsl.deleteFrom(AuthAttempts.AUTH_ATTEMPTS)
+            .where(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.le(timestamp))
             .awaitSingle()
     }
 }
