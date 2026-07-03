@@ -514,7 +514,7 @@ class AccountLinkingTest {
     )
 
     context(_: ApplicationData)
-    private suspend fun getUserCreatorPoints(userId: Int) = UsersManager.getUserInfo(userId, 19, false).creatorPoints
+    private suspend fun getUserCreatorPoints(userId: Int) = UsersManager.getUserInfo(userId, 19, false)!!.creatorPoints
 
     @Test
     suspend fun `merge point shares`() = context(applicationData) {

@@ -70,7 +70,8 @@ fun Application.configureApiUsers() {
             val userId = call.parameters["id"]?.toIntOrNull()
                 ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val user = UsersManager.getUserInfo(userId, 19,  true)
+            val user = UsersManager.getUserInfo(userId, 19, true)
+                ?: return@get call.respond(HttpStatusCode.NotFound)
 
             call.respond(SuccessResponse(user))
         }

@@ -156,6 +156,8 @@ suspend fun getUserInfo(call: RoutingCall): String {
     val userId = AccountsManager.userForAccount(accountId) ?: throw GJError(-1)
 
     val userInfo = UsersManager.getUserInfo(userId, gameVersion, true)
+        ?: throw GJError(-1)
+
     return encodeToGJFormat(GJUser.fromApiUser(userInfo))
 }
 

@@ -583,7 +583,7 @@ object UsersManager {
     }
 
     context(application: ApplicationData)
-    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, withRank: Boolean = true): ApiUser {
+    suspend fun getUserInfo(userId: Int, gameVersion: Int = 19, withRank: Boolean = true): ApiUser? {
         val user = application.dsl.select(
             Users.USERS.USER_ID,
             Users.USERS.NAME,
@@ -617,7 +617,7 @@ object UsersManager {
         ).from(Users.USERS)
             .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .where(Users.USERS.USER_ID.eq(userId))
-            .awaitSingle()
+            .awaitFirstOrNull() ?: return null
 
         val userStars = user.getValue(Users.USERS.STARS)!!
         val userStatsUpdated = user.getValue(Users.USERS.STATS_UPDATED)!!
