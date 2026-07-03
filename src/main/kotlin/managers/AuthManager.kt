@@ -28,6 +28,7 @@ import org.jooq.lychee.tables.Sessions
 import org.jooq.lychee.tables.Tokens
 import org.jooq.lychee.tables.Users
 import org.jooq.postgres.extensions.types.Inet
+import org.jooq.types.DayToSecond
 import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
@@ -110,6 +111,10 @@ object AuthManager {
             return AccountLoginResult.Limited
         }
 
+        if (this.recentAttemptCount(ip, userName, true) >= 50) {
+            return AccountLoginResult.Limited
+        }
+
         val account = this.checkLogin(userName, password)
         if (account == null) {
             this.insertLoginAttempt(ip, userName, false)
@@ -128,6 +133,10 @@ object AuthManager {
     context(application: ApplicationData)
     suspend fun checkGJP2Limited(ip: InetAddress, userName: String, password: String): AccountLoginResult {
         if (this.recentAttemptCount(ip, userName) >= 5) {
+            return AccountLoginResult.Limited
+        }
+
+        if (this.recentAttemptCount(ip, userName, true) >= 50) {
             return AccountLoginResult.Limited
         }
 
@@ -160,16 +169,18 @@ object AuthManager {
     }
 
     context(application: ApplicationData)
-    suspend fun recentAttemptCount(ip: InetAddress, userName: String): Int {
+    suspend fun recentAttemptCount(ip: InetAddress, userName: String, dailyInterval: Boolean = false): Int {
         val inet = Inet.inet(ip)
-        val targetTime = OffsetDateTime.now().minusHours(1)
+        val interval = if (dailyInterval)
+            DayToSecond(1, 0, 0, 0)
+        else DayToSecond(0, 0, 5, 0)
 
         return application.dsl.selectCount()
             .from(AuthAttempts.AUTH_ATTEMPTS)
             .where(AuthAttempts.AUTH_ATTEMPTS.IP.eq(inet)
                 .or(AuthAttempts.AUTH_ATTEMPTS.USERNAME.eq(userName)))
-            .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.greaterThan(targetTime))
-            .and(AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL.eq(false))
+            .and(AuthAttempts.AUTH_ATTEMPTS.TIMESTAMP.greaterThan(currentOffsetDateTime().minus(interval)))
+            .and(AuthAttempts.AUTH_ATTEMPTS.SUCCESSFUL.eq(DSL.inline(false)))
             .awaitSingle().value1()
     }
 
