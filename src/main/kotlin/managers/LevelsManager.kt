@@ -13,10 +13,14 @@ import dev.xyze.lychee.utils.WordFilter
 import dev.xyze.lychee.utils.commands.BaseCommand
 import dev.xyze.lychee.utils.commands.CommandUserInfo
 import io.ktor.client.call.body
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.url
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.parameters
 import io.ktor.http.userAgent
+import io.ktor.util.network.UnresolvedAddressException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
@@ -1177,18 +1181,25 @@ object LevelsManager {
 
     @OptIn(ExperimentalSerializationApi::class)
     context(application: ApplicationData)
-    suspend fun reuploadLevel(baseUrl: String, levelId: Int, userIp: InetAddress): Int? {
-        val system = UsersManager.getSystemUser()
-
-        val response = application.webClient.submitForm(baseUrl, parameters {
-            append("gameVersion", "22")
-            append("binaryVersion", "47")
-            append("dvs", "3")
-            append("levelID", levelId.toString())
-            append("inc", "0")
-            append("secret", "Wmfd2893gb7")
-        }) {
-            userAgent("")
+    suspend fun reuploadLevel(baseUrl: Url, levelId: Int, userIp: InetAddress): Int? {
+        val response = try {
+            application.webClient.submitForm(
+                formParameters = parameters {
+                    append("gameVersion", "22")
+                    append("binaryVersion", "47")
+                    append("dvs", "3")
+                    append("levelID", levelId.toString())
+                    append("inc", "0")
+                    append("secret", "Wmfd2893gb7")
+                }
+            ) {
+                url(baseUrl)
+                userAgent("")
+            }
+        } catch (_: UnresolvedAddressException) {
+            return null
+        } catch (_: ConnectTimeoutException) {
+            return null
         }
 
         if (response.status != HttpStatusCode.OK) return null
@@ -1216,6 +1227,8 @@ object LevelsManager {
             .toHexString()
 
         val levelPath = storeLevelData(gjLevel.levelData)
+
+        val system = UsersManager.getSystemUser()
 
         return uploadLevel(
             info = UploadLevelData(

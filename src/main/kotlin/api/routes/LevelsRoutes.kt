@@ -16,6 +16,8 @@ import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
 import dev.xyze.lychee.managers.LevelsManager
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLProtocol
+import io.ktor.http.parseUrl
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
@@ -116,8 +118,16 @@ fun Application.configureApiLevels() {
 
                 val params = call.receive<ReuploadLevelData>()
 
-                // no reason to be uploading a 2.0+ level to a 1.9 server
-                if (params.baseUrl.contains("www.boomlings.com") && params.levelId >= 12_000_000) {
+                val baseUrl = parseUrl(params.baseUrl)
+                    ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+
+                if (baseUrl.protocol != URLProtocol.HTTP && baseUrl.protocol != URLProtocol.HTTPS) {
+                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                }
+
+                // somewhat reasonable "pre-2.0" check, even if people are uploading 1.9 levels still (sob)
+                // https://history.geometrydash.eu/api/v1/search/level/advanced/?filter=cache_game_version%3C=19&sort=online_id:desc
+                if (baseUrl.host == "www.boomlings.com" && params.levelId >= 12_000_000) {
                     return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
                 }
 
@@ -127,11 +137,15 @@ fun Application.configureApiLevels() {
                     ip = clientIp
                 )
 
-                if (ActionsManager.checkLevelReupload(userIdentifier) >= 5) {
+                if (ActionsManager.checkLevelReuploadLimit(userIdentifier) >= 5) {
                     return@post call.respond(FailureResponse(ApiRatelimitedError()))
                 }
 
-                val levelId = LevelsManager.reuploadLevel(params.baseUrl, params.levelId, clientIp)
+                if (ActionsManager.checkLevelReuploaded(params.levelId, baseUrl.host)) {
+                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.REUPLOAD_EXISTS)))
+                }
+
+                val levelId = LevelsManager.reuploadLevel(baseUrl, params.levelId, clientIp)
                     ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.FETCH_FAILED)))
 
                 if (levelId == -1) {
@@ -140,7 +154,12 @@ fun Application.configureApiLevels() {
                     return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
                 }
 
-                ActionsManager.insertLevelReupload(userIdentifier, levelId, params.levelId)
+                ActionsManager.insertLevelReupload(
+                    userIdentifier,
+                    levelId,
+                    params.levelId,
+                    baseUrl.host
+                )
 
                 call.respond(SuccessResponse(levelId))
             }

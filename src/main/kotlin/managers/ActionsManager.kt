@@ -321,16 +321,17 @@ object ActionsManager {
     }
 
     context(_: ApplicationData)
-    suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: Int) {
+    suspend fun insertLevelReupload(user: ActionsUserIdentifier, uploadedLevel: Int, baseLevel: Int, hostname: String) {
         val data = buildJsonObject {
             put("level_id", baseLevel)
+            put("host", hostname)
         }
 
         this.insertActionGeneric(user, ActionTypes.LEVEL_REUPLOAD, uploadedLevel, data)
     }
 
     context(application: ApplicationData)
-    suspend fun checkLevelReupload(user: ActionsUserIdentifier): Int {
+    suspend fun checkLevelReuploadLimit(user: ActionsUserIdentifier): Int {
         val inet = Inet.inet(user.ip)
         val targetTime = OffsetDateTime.now().minusHours(24)
 
@@ -343,6 +344,27 @@ object ActionsManager {
             .and(Actions.ACTIONS.TIMESTAMP.greaterThan(targetTime))
             .awaitSingle()
             .value1()
+    }
+
+    context(application: ApplicationData)
+    suspend fun checkLevelReuploaded(levelId: Int, host: String): Boolean {
+        // gmdprivateserver behavior was to assume all levels came from boomlings
+        return if (host == "www.boomlings.com") {
+            application.dsl.select(exists(selectOne()
+                .from(Actions.ACTIONS)
+                .where(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_REUPLOAD))
+                .and(jsonbGetAttribute(Actions.ACTIONS.VALUE1, "level_id").eq(JSONB.valueOf(levelId.toString())))
+                .and(jsonbGetAttribute(Actions.ACTIONS.VALUE1, "host").isNull
+                    .or(jsonbGetAttributeAsText(Actions.ACTIONS.VALUE1, "host").eq(host)))))
+                .awaitSingle().value1()
+        } else {
+            application.dsl.select(exists(selectOne()
+                .from(Actions.ACTIONS)
+                .where(Actions.ACTIONS.TYPE.eq(ActionTypes.LEVEL_REUPLOAD))
+                .and(jsonbGetAttribute(Actions.ACTIONS.VALUE1, "level_id").eq(JSONB.valueOf(levelId.toString())))
+                .and(jsonbGetAttributeAsText(Actions.ACTIONS.VALUE1, "host").eq(host))))
+                .awaitSingle().value1()
+        }
     }
 
     data class ActionsSearchParams(

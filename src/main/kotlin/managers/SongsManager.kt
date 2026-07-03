@@ -7,6 +7,7 @@ import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.utils.WordFilter
 import io.ktor.client.call.*
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.prepareGet
 import io.ktor.http.*
@@ -18,6 +19,7 @@ import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.lychee.tables.ReuploadSongs
 import org.jooq.lychee.tables.Songs
+import java.nio.channels.UnresolvedAddressException
 
 internal const val SONGS_URL = "https://www.boomlings.com/database/getGJSongInfo.php"
 
@@ -215,19 +217,26 @@ object SongsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun getSongInfo(url: Url): Pair<String?, Long?> {
+    suspend fun getSongInfo(url: Url): Pair<String?, Long?>? {
         // dropbox acts unusually when provided a head request
-        return application.webClient.prepareGet(url).execute { response ->
-            val contentType = response.contentType()?.toString()
-            val contentLength = response.contentLength()
+        return try {
+            application.webClient.prepareGet(url).execute { response ->
+                val contentType = response.contentType()?.toString()
+                val contentLength = response.contentLength()
 
-            Pair(contentType, contentLength)
+                Pair(contentType, contentLength)
+            }
+        } catch (_: UnresolvedAddressException) {
+            null
+        } catch (_: ConnectTimeoutException) {
+            return null
         }
     }
 
     context(application: ApplicationData)
     suspend fun reuploadSong(stringUrl: String, overrideName: String?, overrideArtist: String?): Int {
-        val url = Url(fixSongUrl(stringUrl))
+        val url = parseUrl(fixSongUrl(stringUrl))
+            ?: return -2
 
         if (url.protocol != URLProtocol.HTTP && url.protocol != URLProtocol.HTTPS) {
             return -2
@@ -249,6 +258,7 @@ object SongsManager {
         val name = WordFilter.filter(overrideName ?: fixSongName(url.segments.lastOrNull()))
 
         val (type, size) = getSongInfo(url)
+            ?: return -4
 
         // bytes -> mb
         val ingameSize = (size?.toDouble() ?: 0.0) / (1024 * 1024)
