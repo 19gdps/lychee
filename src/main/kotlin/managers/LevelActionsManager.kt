@@ -178,6 +178,7 @@ object LevelActionsManager {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.DIFFICULTY_VOTES, Levels.LEVELS.DIFFICULTY_VOTES.plus(1))
             .set(Levels.LEVELS.DIFFICULTY_VOTES_SUM, Levels.LEVELS.DIFFICULTY_VOTES_SUM.plus(rating))
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
 
@@ -200,6 +201,7 @@ object LevelActionsManager {
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.STAR_VOTES, Levels.LEVELS.STAR_VOTES.plus(1))
             .set(Levels.LEVELS.STAR_VOTES_SUM, Levels.LEVELS.STAR_VOTES_SUM.plus(rating))
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitSingle()
     }
 
