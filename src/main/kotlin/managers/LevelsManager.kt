@@ -729,7 +729,7 @@ object LevelsManager {
     context(application: ApplicationData)
     fun getAllMapPacks(): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
-            .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
+            .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.PACK_ID.asc())
             .map {
                 ApiMapPack(
                     id = it.packId!!,
@@ -753,7 +753,7 @@ object LevelsManager {
     context(application: ApplicationData)
     suspend fun getMapPacks(page: Int): Paginated<ApiMapPack> {
         val packRecords = application.dsl.selectFrom(MapPacks.MAP_PACKS)
-                .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.ADDED.asc())
+                .orderBy(MapPacks.MAP_PACKS.STARS.asc(), MapPacks.MAP_PACKS.PACK_ID.asc())
                 .offset(page * 10)
                 .limit(10)
                 .map {
