@@ -352,6 +352,7 @@ object LevelsManager {
                     val userId = params.query.toIntOrNull() ?: 0
                     primarySearch = primarySearch.and(Levels.LEVELS.AUTHOR_ID.equal(userId))
 
+                    // bypass unlisted when searching for yourself
                     if (userId == params.currentUser) {
                         handleUnlisted = true
                     }
@@ -408,17 +409,9 @@ object LevelsManager {
         }
 
         if (!handleUnlisted) {
-            // bypass unlisted if it's your own level
-            primarySearch = if (params.currentUser != null && params.type == SearchLevelType.USER_LEVELS) {
-                primarySearch.and(
-                    Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
-                        .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-                )
-            } else {
-                primarySearch.and(
-                    Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
-                )
-            }
+            primarySearch = primarySearch.and(
+                Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
+            )
         }
 
         primarySearch = primarySearch.and(Levels.LEVELS.SOFT_DELETED.isNull)
