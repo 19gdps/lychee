@@ -367,6 +367,10 @@ object LevelsManager {
                             .toIntOrNull()
                         }
                     primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(levels))
+
+                    if (!isCount) {
+                        query.addOrderBy(Levels.LEVELS.LEVEL_ID.sortAsc(levels))
+                    }
                 }
                 // potentially diverges from gd servers (allowing non search_string to search)
                 else -> {
@@ -431,11 +435,11 @@ object LevelsManager {
         if (params.uncompleted && !params.completedLevels.isNullOrEmpty()) {
             primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
         } else if (params.onlyCompleted) {
-            if (params.completedLevels.isNullOrEmpty()) {
+            primarySearch = if (params.completedLevels.isNullOrEmpty()) {
                 // we can't search for anything if we have no levels
-                primarySearch = primarySearch.and(DSL.falseCondition())
+                primarySearch.and(DSL.falseCondition())
             } else {
-                primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
+                primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
             }
         }
 
