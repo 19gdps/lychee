@@ -14,6 +14,9 @@ import io.ktor.http.*
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.ExperimentalSerializationApi
+import org.jooq.Condition
+import org.jooq.JoinType
+import org.jooq.Operator
 import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
@@ -110,21 +113,36 @@ object SongsManager {
             )
         }
 
+        val possibleId = search?.toIntOrNull()
+        if (possibleId != null) {
+            query.addConditions(Songs.SONGS.SONG_ID.eq(possibleId))
+        }
+
+        var searchCondition: Condition = DSL.trueCondition()
+
         if (!search.isNullOrEmpty()) {
-            val possibleId = search.toIntOrNull()
-            if (possibleId != null) {
-                query.addConditions(Songs.SONGS.TITLE.containsIgnoreCase(search)
-                    .or(Songs.SONGS.SONG_ID.eq(possibleId)))
-            } else {
-                query.addConditions(Songs.SONGS.TITLE.containsIgnoreCase(search))
-            }
+            searchCondition = searchCondition.and(Songs.SONGS.TITLE.containsIgnoreCase(search))
         }
 
         if (reuploadOnly) {
-            query.addJoin(ReuploadSongs.REUPLOAD_SONGS, ReuploadSongs.REUPLOAD_SONGS.REUPLOAD_SONG_ID.eq(Songs.SONGS.SONG_ID))
+            if (possibleId != null) {
+                query.addJoin(ReuploadSongs.REUPLOAD_SONGS, JoinType.LEFT_OUTER_JOIN, ReuploadSongs.REUPLOAD_SONGS.REUPLOAD_SONG_ID.eq(Songs.SONGS.SONG_ID))
+                searchCondition.and(ReuploadSongs.REUPLOAD_SONGS.REUPLOAD_SONG_ID.isNotNull)
+            } else {
+                query.addJoin(ReuploadSongs.REUPLOAD_SONGS, ReuploadSongs.REUPLOAD_SONGS.REUPLOAD_SONG_ID.eq(Songs.SONGS.SONG_ID))
+            }
         }
 
+        query.addConditions(Operator.OR, searchCondition)
+
         if (!count) {
+            if (possibleId != null) {
+                query.addOrderBy(DSL.case_()
+                    .`when`(Songs.SONGS.SONG_ID.eq(possibleId), DSL.inline(0))
+                    .otherwise(DSL.inline(1))
+                )
+            }
+
             query.addOrderBy(Songs.SONGS.SONG_ID.desc())
 
             query.addLimit(total)

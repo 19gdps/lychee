@@ -194,7 +194,9 @@ object AccountsManager {
         val data = application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.NAME, Accounts.ACCOUNTS.USER_ID, Accounts.ACCOUNTS.REGISTRATION)
             .from(Accounts.ACCOUNTS)
             .where(searchQuery)
-            .orderBy(order)
+            .orderBy(DSL.case_()
+                .`when`(Accounts.ACCOUNTS.ACCOUNT_ID.eq(possibleId), DSL.inline(0))
+                .otherwise(DSL.inline(1)), order)
             .offset(offset)
             .limit(count)
             .map {

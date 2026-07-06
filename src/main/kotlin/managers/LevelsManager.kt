@@ -27,7 +27,9 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import org.jooq.Condition
 import org.jooq.JoinType
+import org.jooq.Operator
 import org.jooq.Record
 import org.jooq.SelectQuery
 import org.jooq.impl.DSL
@@ -302,44 +304,45 @@ object LevelsManager {
             LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
             .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
 
-        query.addConditions(LevelData.LEVEL_DATA.GAME_VERSION.lessOrEqual(params.gameVersion))
+        var primarySearch: Condition = DSL.trueCondition()
+
+        primarySearch = primarySearch.and(LevelData.LEVEL_DATA.GAME_VERSION.lessOrEqual(params.gameVersion))
 
         if (params.epic || params.type == SearchLevelType.SUPER) {
-            query.addConditions(Levels.LEVELS.RATING.greaterThan(1))
+            primarySearch = primarySearch.and(Levels.LEVELS.RATING.greaterThan(1))
         } else if (params.featured || params.type == SearchLevelType.FEATURED) {
-            query.addConditions(Levels.LEVELS.RATING.greaterThan(0))
+            primarySearch = primarySearch.and(Levels.LEVELS.RATING.greaterThan(0))
         }
 
         if (params.original) {
-            query.addConditions(LevelData.LEVEL_DATA.ORIGINAL.equal(0))
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.ORIGINAL.equal(DSL.inline(0)))
         }
 
         // these are directly copied from GMDPrivateServer
         if (params.type == SearchLevelType.TRENDING) {
-            query.addConditions(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(7)))
+            primarySearch = primarySearch.and(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(DSL.inline(7))))
         }
 
         if (params.type == SearchLevelType.MAGIC) {
-            query.addConditions(
-                LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(9999),
-                Levels.LEVELS.STARS.eq(0)
-            )
+            primarySearch = primarySearch
+                .and(LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(DSL.inline(9999)))
+                .and(Levels.LEVELS.STARS.eq(DSL.inline(0)))
         }
 
         if (params.type == SearchLevelType.REPORTED) {
-            query.addConditions(Levels.LEVELS.LAST_REPORTED.isNotNull)
+            primarySearch = primarySearch.and(Levels.LEVELS.LAST_REPORTED.isNotNull)
         }
 
         if (params.type == SearchLevelType.SENT) {
-            query.addConditions(Levels.LEVELS.LAST_SENT.isNotNull)
+            primarySearch = primarySearch.and(Levels.LEVELS.LAST_SENT.isNotNull)
         }
 
         if (params.noCreatorPoints) {
-            query.addConditions(Levels.LEVELS.DISABLE_POINTS.eq(true))
+            primarySearch = primarySearch.and(Levels.LEVELS.DISABLE_POINTS.eq(DSL.inline(true)))
         }
 
         if (params.noReupload) {
-            query.addConditions(Levels.LEVELS.REUPLOAD.eq(false))
+            primarySearch = primarySearch.and(Levels.LEVELS.REUPLOAD.eq(DSL.inline(false)))
         }
 
         var handleUnlisted = false
@@ -347,7 +350,7 @@ object LevelsManager {
             when (params.type) {
                 SearchLevelType.USER_LEVELS -> {
                     val userId = params.query.toIntOrNull() ?: 0
-                    query.addConditions(Levels.LEVELS.AUTHOR_ID.equal(userId))
+                    primarySearch = primarySearch.and(Levels.LEVELS.AUTHOR_ID.equal(userId))
 
                     if (userId == params.currentUser) {
                         handleUnlisted = true
@@ -362,102 +365,89 @@ object LevelsManager {
                             .takeWhile { it.isDigit() }
                             .toIntOrNull()
                         }
-                    query.addConditions(
-                        Levels.LEVELS.LEVEL_ID.`in`(levels)
-                    )
+                    primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(levels))
                 }
                 // potentially diverges from gd servers (allowing non search_string to search)
                 else -> {
+                    primarySearch = primarySearch.and(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
+
                     val possibleId = params.query.toIntOrNull()
                     if (possibleId != null) {
-                        query.addConditions(
-                            LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query)
-                                .or(Levels.LEVELS.LEVEL_ID.equal(possibleId)))
+                        // have direct id search bypass all filters
+                        query.addConditions(Levels.LEVELS.LEVEL_ID.equal(possibleId))
 
-                        // show unlisted iff the id matches
-                        if (params.currentUser != null) {
-                            query.addConditions(
-                                Levels.LEVELS.UNLISTED.eq(false)
-                                    .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
-                                    .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-                            )
-                        } else {
-                            query.addConditions(
-                                Levels.LEVELS.UNLISTED.eq(false)
-                                    .or(Levels.LEVELS.LEVEL_ID.eq(possibleId))
-                            )
+                        if (!isCount) {
+                            query.addOrderBy(DSL.case_()
+                                .`when`(Levels.LEVELS.LEVEL_ID.equal(possibleId), DSL.inline(0))
+                                .otherwise(DSL.inline(1)))
                         }
-
-                        handleUnlisted = true
-                    } else {
-                        query.addConditions(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
                     }
                 }
             }
         }
 
         if (params.type == SearchLevelType.SELF_UNLISTED) {
-            if (params.currentUser != null) {
-                query.addConditions(
-                    Levels.LEVELS.UNLISTED.eq(true)
+            primarySearch = if (params.currentUser != null) {
+                primarySearch.and(
+                    Levels.LEVELS.UNLISTED.eq(DSL.inline(true))
                         .and(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
                 )
             } else {
-                query.addConditions(DSL.falseCondition())
+                primarySearch.and(DSL.falseCondition())
             }
 
             handleUnlisted = true
         }
 
         if (params.type == SearchLevelType.FOLLOWED) {
-            if (params.followed.isNullOrEmpty()) {
-                query.addConditions(DSL.falseCondition())
+            primarySearch = if (params.followed.isNullOrEmpty()) {
+                primarySearch.and(DSL.falseCondition())
             } else {
-                query.addConditions(
-                    Accounts.ACCOUNTS.ACCOUNT_ID.`in`(params.followed.takeLast(100))
-                )
+                primarySearch.and(Accounts.ACCOUNTS.ACCOUNT_ID.`in`(params.followed.takeLast(100)))
             }
         }
 
         if (!handleUnlisted) {
             // bypass unlisted if it's your own level
-            if (params.currentUser != null) {
-                query.addConditions(
-                    Levels.LEVELS.UNLISTED.eq(false)
-                    .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
+            primarySearch = if (params.currentUser != null && params.type == SearchLevelType.USER_LEVELS) {
+                primarySearch.and(
+                    Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
+                        .or(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
                 )
             } else {
-                query.addConditions(Levels.LEVELS.UNLISTED.eq(false))
+                primarySearch.and(
+                    Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
+                )
             }
         }
 
-        query.addConditions(Levels.LEVELS.SOFT_DELETED.isNull)
+        primarySearch = primarySearch.and(Levels.LEVELS.SOFT_DELETED.isNull)
 
         if (params.twoPlayer) {
-            query.addConditions(LevelData.LEVEL_DATA.TWO_PLAYER.eq(true))
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.TWO_PLAYER.eq(DSL.inline(true)))
         }
 
         if (params.noStar) {
-            query.addConditions(Levels.LEVELS.STARS.eq(0))
+            primarySearch = primarySearch.and(Levels.LEVELS.STARS.eq(DSL.inline(0)))
         }
 
         if (params.star || params.type == SearchLevelType.AWARDED) {
-            query.addConditions(Levels.LEVELS.STARS.notEqual(0))
+            primarySearch = primarySearch.and(Levels.LEVELS.STARS.notEqual(DSL.inline(0)))
         }
 
         if (params.uncompleted && !params.completedLevels.isNullOrEmpty()) {
-            query.addConditions(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
+            primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
         } else if (params.onlyCompleted) {
             if (params.completedLevels.isNullOrEmpty()) {
                 // we can't search for anything if we have no levels
-                query.addConditions(DSL.falseCondition())
+                primarySearch = primarySearch.and(DSL.falseCondition())
             } else {
-                query.addConditions(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
+                primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
             }
         }
 
         if (!params.len.isNullOrEmpty()) {
-            query.addConditions(
+            primarySearch = primarySearch.and(
                 LevelData.LEVEL_DATA.LENGTH.`in`(params.len)
             )
         }
@@ -466,39 +456,41 @@ object LevelsManager {
             // special diff filter
             if (params.diff.size == 1) {
                 when (val specialFilter = params.diff.first()) {
-                    -1 -> query.addConditions(
+                    -1 -> primarySearch = primarySearch.and(
                         Levels.LEVELS.DIFFICULTY.eq(0)
-                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
-                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
-                    -2 -> query.addConditions(Levels.LEVELS.DIFFICULTY_DEMON.eq(true))
-                    -3 -> query.addConditions(Levels.LEVELS.DIFFICULTY_AUTO.eq(true))
+                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
+                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false))))
+                    -2 -> primarySearch = primarySearch.and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(true)))
+                    -3 -> primarySearch = primarySearch.and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(true)))
                     else -> if (specialFilter in 1..5)
-                        query.addConditions(
+                        primarySearch = primarySearch.and(
                             Levels.LEVELS.DIFFICULTY.eq(specialFilter)
-                            .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
-                            .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false)))
+                            .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
+                            .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false))))
                 }
             } else {
                 val diffsOnly = params.diff.filter { it in 1..5 }
-                query.addConditions(
+                primarySearch = primarySearch.and(
                     Levels.LEVELS.DIFFICULTY.`in`(diffsOnly)
-                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
-                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false))
+                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
+                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false)))
                 )
             }
         }
 
         if (params.audioTrack != null) {
-            if (params.customSong) {
-                query.addConditions(LevelData.LEVEL_DATA.SONG_ID.equal(params.audioTrack))
+            primarySearch = if (params.customSong) {
+                primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.equal(params.audioTrack))
             } else {
-                query.addConditions(
+                primarySearch.and(
                     LevelData.LEVEL_DATA.AUDIO_TRACK.equal(params.audioTrack - 1)
-                    .and(LevelData.LEVEL_DATA.SONG_ID.eq(DSL.inline(0))))
+                        .and(LevelData.LEVEL_DATA.SONG_ID.eq(DSL.inline(0))))
             }
         } else if (params.customSong) {
-            query.addConditions(LevelData.LEVEL_DATA.SONG_ID.notEqual(DSL.inline(0)))
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.notEqual(DSL.inline(0)))
         }
+
+        query.addConditions(Operator.OR, primarySearch)
 
         if (!isCount) {
             query.addJoin(
@@ -513,17 +505,17 @@ object LevelsManager {
                 SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
                     query.addOrderBy(Levels.LEVELS.RATE_DATE.desc().nullsLast(), Levels.LEVELS.UPLOAD_DATE.desc())
                 }
-                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC -> {
+                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC, SearchLevelType.FOLLOWED, SearchLevelType.FRIENDS, SearchLevelType.SELF_UNLISTED -> {
                     query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc(), Levels.LEVELS.LEVEL_ID.desc())
                 }
                 SearchLevelType.MOST_DOWNLOADED -> {
                     query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
                 }
-                SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING -> {
+                SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING, SearchLevelType.SEARCH_STRING -> {
                     query.addOrderBy(Levels.LEVELS.LIKES.desc())
                 }
                 SearchLevelType.REPORTED -> {
-                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc(), Levels.LEVELS.REPORT_COUNT.desc())
+                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc(), Levels.LEVELS.REPORT_COUNT.desc(), Levels.LEVELS.LEVEL_ID.desc())
                 }
                 SearchLevelType.LAST_UPDATED -> {
                     query.addOrderBy(LevelData.LEVEL_DATA.CREATED_AT.desc(), Levels.LEVELS.LEVEL_ID.desc())
@@ -531,7 +523,7 @@ object LevelsManager {
                 SearchLevelType.SENT -> {
                     query.addOrderBy(Levels.LEVELS.LAST_SENT.desc())
                 }
-                else -> {}
+                SearchLevelType.LIST, SearchLevelType.MAP_PACK -> {}
             }
 
             query.addOffset(max(offset, 0))

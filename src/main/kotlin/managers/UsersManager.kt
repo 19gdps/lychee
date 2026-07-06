@@ -19,6 +19,10 @@ import org.jooq.impl.DSL.*
 import kotlin.math.max
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
+import org.jooq.JoinType
+import org.jooq.Operator
+import org.jooq.Record
+import org.jooq.SelectQuery
 import org.jooq.impl.DSL
 import org.jooq.lychee.enums.BanTypes
 import org.jooq.lychee.tables.Actions
@@ -699,30 +703,57 @@ object UsersManager {
     }
 
     context(application: ApplicationData)
-    suspend fun searchUsers(query: String, page: Int, count: Int): Paginated<ApiUser> {
-        val possibleId = query.toIntOrNull()
+    fun buildUserSearchQuery(search: String, page: Int, total: Int, forCount: Boolean): SelectQuery<Record> {
+        val query = application.dsl.selectQuery()
+        query.addFrom(Users.USERS)
 
-        val data = application.dsl.select(
-            Users.USERS.USER_ID,
-            Users.USERS.NAME,
-            Users.USERS.STARS,
-            Users.USERS.DEMONS,
-            Users.USERS.POINTS,
-            Users.USERS.ICON,
-            Users.USERS.COLOR1,
-            Users.USERS.COLOR2,
-            Users.USERS.ICON_TYPE,
-            Users.USERS.COINS,
-            Users.USERS.SPECIAL,
-            Users.USERS.CREATED,
-            Accounts.ACCOUNTS.ACCOUNT_ID,
-            Accounts.ACCOUNTS.PERMISSION_LEVEL,
-        ).from(Users.USERS)
-            .leftOuterJoin(Accounts.ACCOUNTS).on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
-            .where(Users.USERS.NAME.startsWithIgnoreCase(query).or(Users.USERS.USER_ID.eq(possibleId)))
-            .orderBy(length(Users.USERS.NAME).asc(), Users.USERS.STARS.desc())
-            .limit(count)
-            .offset(page * count)
+        if (forCount) {
+            query.addSelect(count())
+        } else {
+            query.addSelect(
+                Users.USERS.USER_ID, Users.USERS.NAME, Users.USERS.STARS,
+                Users.USERS.DEMONS, Users.USERS.POINTS, Users.USERS.ICON,
+                Users.USERS.COLOR1, Users.USERS.COLOR2, Users.USERS.ICON_TYPE,
+                Users.USERS.COINS, Users.USERS.SPECIAL, Users.USERS.CREATED,
+                Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.PERMISSION_LEVEL,
+            )
+
+            query.addJoin(Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+        }
+
+        val possibleId = search.toIntOrNull()
+        if (possibleId != null) {
+            query.addConditions(Users.USERS.USER_ID.eq(possibleId))
+        }
+
+        query.addConditions(Operator.OR, Users.USERS.NAME.startsWithIgnoreCase(search))
+
+        if (!forCount) {
+            if (possibleId != null) {
+                query.addOrderBy(case_()
+                    .`when`(Users.USERS.USER_ID.eq(possibleId), inline(0))
+                    .otherwise(inline(1)))
+            }
+
+            query.addOrderBy(length(Users.USERS.NAME).asc(), Users.USERS.STARS.desc())
+
+            query.addLimit(total)
+            query.addOffset(page * total)
+        }
+
+        return query
+    }
+
+    context(application: ApplicationData)
+    suspend fun searchUsers(query: String, page: Int, count: Int): Paginated<ApiUser> {
+        val total = buildUserSearchQuery(query, page, count, true)
+            .awaitSingle().get(0, Int::class.java)
+
+        if (total == 0) {
+            return Paginated(emptyList(), 0)
+        }
+
+        val data = buildUserSearchQuery(query, page, count, false)
             .map { user ->
                 ApiUser(
                     name = user.getValue(Users.USERS.NAME)!!,
@@ -743,11 +774,6 @@ object UsersManager {
                     permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
                 )
             }
-
-        val count = application.dsl.selectCount()
-            .from(Users.USERS)
-            .where(Users.USERS.NAME.startsWithIgnoreCase(query).or(Users.USERS.USER_ID.eq(possibleId)))
-            .awaitSingle().value1()
 
         return Paginated(data, count)
     }
