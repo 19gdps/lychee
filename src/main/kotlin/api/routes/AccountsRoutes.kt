@@ -676,7 +676,8 @@ fun Application.configureApiAccounts() {
                         ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
                 }
 
-                val details = AccountsManager.getAccountDetails(accountId)!!
+                val details = AccountsManager.getAccountDetails(accountId)
+                    ?: return@get call.respond(HttpStatusCode.NotFound)
 
                 if (details.userId != null) {
                     val userData = UsersManager.getUserInfo(details.userId, 19, false)
