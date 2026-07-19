@@ -71,3 +71,7 @@ class ApiUnauthorizedError : ApiError()
 @SerialName("ratelimited")
 class ApiRatelimitedError : ApiError()
 
+@Serializable
+@SerialName("not_found")
+class ApiNotFoundError : ApiError()
+

@@ -2,6 +2,7 @@ package dev.xyze.lychee
 
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
+import dev.xyze.lychee.api.models.ApiNotFoundError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
@@ -29,6 +30,14 @@ fun Application.configureRouting() {
                 call.respond(FailureResponse(ApiInvalidCredentialsError()))
             } else {
                 call.respondText("-1")
+            }
+        }
+
+        status(HttpStatusCode.NotFound) {
+            if (isApiPath(call)) {
+                call.respond(HttpStatusCode.NotFound, FailureResponse(ApiNotFoundError()))
+            } else {
+                call.respondText("-1", status = HttpStatusCode.NotFound)
             }
         }
 
