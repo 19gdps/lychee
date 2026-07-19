@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "dev.xyze.lychee"
-version = "1.0.3"
+version = "1.1.0"
 
 tasks.test {
     useJUnitPlatform()
@@ -21,7 +21,7 @@ tasks.test {
     }
 }
 
-val embedVersion by tasks.registering {
+val embedVersion = tasks.register("embedVersion") {
     inputs.property("version", project.version.toString())
 
     description = "Embeds the current lychee version into resources"
