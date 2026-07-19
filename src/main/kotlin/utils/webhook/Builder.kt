@@ -1,5 +1,8 @@
 package dev.xyze.lychee.utils.webhook
 
+import dev.xyze.lychee.api.models.DifficultyType
+import dev.xyze.lychee.api.models.LengthType
+
 data class EmotesDefinition(
     val star: String? = null,
     val unrate: String? = null,
@@ -19,58 +22,6 @@ enum class RatingType {
     NONE,
     FEATURE,
     SUPER
-}
-
-data class GJDifficultyValues(
-    val difficulty: Int,
-    val demon: Boolean,
-    val auto: Boolean,
-)
-
-enum class DifficultyType(val description: String) {
-    NA("na"),
-    AUTO("auto"),
-    EASY("easy"),
-    NORMAL("normal"),
-    HARD("hard"),
-    HARDER("harder"),
-    INSANE("insane"),
-    DEMON("demon");
-
-    companion object {
-        fun fromString(s: String): DifficultyType? = DifficultyType.entries.find { it.description == s }
-
-        fun fromGJValues(diff: Int, demon: Boolean, auto: Boolean) =
-            if (demon) DEMON
-            else if (auto) AUTO
-            else when (diff) {
-                1 -> EASY
-                2 -> NORMAL
-                3 -> HARD
-                4 -> HARDER
-                5 -> INSANE
-                else -> NA
-            }
-    }
-
-    fun toGJValues(): GJDifficultyValues = when (this) {
-        NA -> GJDifficultyValues(0, demon = false, auto = false)
-        EASY -> GJDifficultyValues(1, demon = false, auto = false)
-        NORMAL -> GJDifficultyValues(2, demon = false, auto = false)
-        HARD -> GJDifficultyValues(3, demon = false, auto = false)
-        HARDER -> GJDifficultyValues(4, demon = false, auto = false)
-        INSANE -> GJDifficultyValues(5, demon = false, auto = false)
-        DEMON -> GJDifficultyValues(5, demon = true, auto = false)
-        AUTO -> GJDifficultyValues(1, demon = false, auto = true)
-    }
-}
-
-enum class LengthType {
-    TINY,
-    SHORT,
-    MEDIUM,
-    LONG,
-    EXTRA_LONG
 }
 
 data class RateWebhookLevel (

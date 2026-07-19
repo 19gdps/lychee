@@ -27,6 +27,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.query
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
@@ -206,7 +207,7 @@ fun Application.configureApiLevels() {
                 val query = call.queryParameters["query"] ?: ""
                 val noPoints = call.queryParameters["no_points"].toBoolean()
                 val epic = call.queryParameters["epic"].toBoolean()
-                val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+                val count = (call.queryParameters["count"]?.toIntOrNull() ?: 25).coerceIn(1, 100)
 
                 val star = call.queryParameters["star"].toBoolean()
                 val unrated = call.queryParameters["no_stars"].toBoolean()
@@ -247,6 +248,18 @@ fun Application.configureApiLevels() {
                     ),
                 )
 
+                call.respond(SuccessResponse(levels))
+            }
+            query("/v2/levels") {
+                val account = call.principal<GJAccountPrincipal>()
+                val userId = if (account != null)
+                    AccountsManager.userForAccount(account.accountId)
+                else null
+
+                val params = call.receive<LevelsManager.AdvancedSearchLevelData>()
+                val levels = LevelsManager.searchLevelsAdvanced(
+                    params.copy(unlistedBypassUser = userId, total = params.total.coerceIn(0, 100)),
+                )
                 call.respond(SuccessResponse(levels))
             }
         }

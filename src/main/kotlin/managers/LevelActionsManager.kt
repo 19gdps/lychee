@@ -3,10 +3,10 @@ package dev.xyze.lychee.managers
 import dev.xyze.lychee.ApplicationData
 import dev.xyze.lychee.api.models.ApiReport
 import dev.xyze.lychee.api.models.ApiSend
+import dev.xyze.lychee.api.models.DifficultyType
+import dev.xyze.lychee.api.models.LengthType
 import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.utils.webhook.ActionType
-import dev.xyze.lychee.utils.webhook.DifficultyType
-import dev.xyze.lychee.utils.webhook.LengthType
 import dev.xyze.lychee.utils.webhook.RateWebhookActionBy
 import dev.xyze.lychee.utils.webhook.RateWebhookLevel
 import dev.xyze.lychee.utils.webhook.RateWebhookSong
@@ -452,14 +452,7 @@ object LevelActionsManager {
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
             .awaitFirstOrNull() ?: return
 
-        val length = when (levelRecord.get(LevelData.LEVEL_DATA.LENGTH)) {
-            0 -> LengthType.TINY
-            1 -> LengthType.SHORT
-            2 -> LengthType.MEDIUM
-            3 -> LengthType.LONG
-            4 -> LengthType.EXTRA_LONG
-            else -> LengthType.EXTRA_LONG
-        }
+        val length = LengthType.fromGJValue(levelRecord.get(LevelData.LEVEL_DATA.LENGTH) ?: 0)
 
         val audioTrack = levelRecord.get(LevelData.LEVEL_DATA.AUDIO_TRACK) ?: 0
         val song = if (audioTrack != 0) {

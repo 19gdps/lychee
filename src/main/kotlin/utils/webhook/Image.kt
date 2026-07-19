@@ -1,5 +1,6 @@
 package dev.xyze.lychee.utils.webhook
 
+import dev.xyze.lychee.api.models.DifficultyType
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream

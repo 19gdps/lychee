@@ -138,6 +138,9 @@ suspend fun searchLevels(call: RoutingCall): String {
     val gameVersion = min(realGameVersion, 19)
 
     val typeParam = formParameters["type"]?.toIntOrNull() ?: 0
+    val typeValue = LevelsManager.SearchLevelType.fromInt(typeParam)
+
+    val requestedCount = if (typeValue == LevelsManager.SearchLevelType.LIST) 100 else 10
 
     val params = LevelsManager.SearchLevelData(
         query = formParameters["str"] ?: "",
@@ -145,7 +148,8 @@ suspend fun searchLevels(call: RoutingCall): String {
         diff = formParameters["diff"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
         page = formParameters["page"]?.toIntOrNull() ?: 0,
-        total = formParameters["total"]?.toIntOrNull() ?: 10,
+        total = formParameters["total"]?.toIntOrNull() ?: 0,
+        count = requestedCount,
         onlyCompleted = formParameters["onlyCompleted"] == "1",
         uncompleted = formParameters["uncompleted"] == "1",
         featured = formParameters["featured"] == "1",

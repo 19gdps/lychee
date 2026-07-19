@@ -1,11 +1,14 @@
 package dev.xyze.lychee.managers
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.AdvancedLevelSort
 import dev.xyze.lychee.api.models.ApiLevel
 import dev.xyze.lychee.api.models.ApiLevelData
 import dev.xyze.lychee.api.models.ApiLevelUser
 import dev.xyze.lychee.api.models.ApiMapPack
 import dev.xyze.lychee.api.models.ApiSong
+import dev.xyze.lychee.api.models.DifficultyType
+import dev.xyze.lychee.api.models.LengthType
 import dev.xyze.lychee.api.models.Paginated
 import dev.xyze.lychee.format.decodeFromGJFormat
 import dev.xyze.lychee.gd.models.GJLevel
@@ -27,6 +30,8 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.jooq.Condition
 import org.jooq.JoinType
 import org.jooq.Operator
@@ -48,13 +53,19 @@ import java.math.RoundingMode
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.io.encoding.Base64
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.text.toIntOrNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -211,6 +222,472 @@ object LevelsManager {
         return filename
     }
 
+    @Serializable
+    data class AdvancedSearchLevelData(
+        val byUsers: List<Int>? = null,
+        val byAccounts: List<Int>? = null,
+        val startsWith: String? = null,
+        val contains: String? = null,
+        val difficulties: List<DifficultyType>? = null,
+        val lengths: List<LengthType>? = null,
+        val idsIn: List<Int>? = null,
+        val idsNotIn: List<Int>? = null,
+        val ratingMin: Int? = null,
+        val ratingMax: Int? = null,
+        val starsMin: Int? = null,
+        val starsMax: Int? = null,
+        val objectCountMin: Int? = null,
+        val objectCountMax: Int? = null,
+        val originalId: Int? = null,
+        val twoPlayer: Boolean? = null,
+        val gameVersionMin: Int? = null,
+        val gameVersionMax: Int? = null,
+        val audioTrack: Int? = null,
+        val songId: Int? = null,
+        val customSong: Boolean? = null,
+        val noCreatorPoints: Boolean? = null,
+        val reuploaded: Boolean? = null,
+        val idMin: Int? = null,
+        val idMax: Int? = null,
+        val sent: Boolean? = null,
+        val reported: Boolean? = null,
+        val createdMin: Instant? = null,
+        val createdMax: Instant? = null,
+        val updatedMin: Instant? = null,
+        val updatedMax: Instant? = null,
+        val userPointsMin: Int? = null,
+        val userPointsMax: Int? = null,
+        val matchId: Int? = null,
+        val unlisted: Boolean? = null,
+
+        val sort: AdvancedLevelSort = AdvancedLevelSort.UPLOADED,
+        val reverseSort: Boolean = false,
+        val page: Int = 0,
+        val total: Int = 25,
+
+        // internal field that should require auth to set
+        @Transient
+        val unlistedBypassUser: Int? = null,
+    )
+
+    class AdvancedSearchLevelDataBuilder {
+        var byUsers: List<Int>? = null
+        var byAccounts: List<Int>? = null
+        var startsWith: String? = null
+        var contains: String? = null
+        var difficulties: List<DifficultyType>? = null
+        var lengths: List<LengthType>? = null
+        var idsIn: List<Int>? = null
+        var idsNotIn: List<Int>? = null
+        var ratingMin: Int? = null
+        var ratingMax: Int? = null
+        var starsMin: Int? = null
+        var starsMax: Int? = null
+        var objectCountMin: Int? = null
+        var objectCountMax: Int? = null
+        var originalId: Int? = null
+        var twoPlayer: Boolean? = null
+        var gameVersionMin: Int? = null
+        var gameVersionMax: Int? = null
+        var audioTrack: Int? = null
+        var songId: Int? = null
+        var customSong: Boolean? = null
+        var noCreatorPoints: Boolean? = null
+        var reuploaded: Boolean? = null
+        var idMin: Int? = null
+        var idMax: Int? = null
+        var sent: Boolean? = null
+        var reported: Boolean? = null
+        var createdMin: Instant? = null
+        var createdMax: Instant? = null
+        var updatedMin: Instant? = null
+        var updatedMax: Instant? = null
+        val userPointsMin: Int? = null
+        val userPointsMax: Int? = null
+        var sort: AdvancedLevelSort = AdvancedLevelSort.UPLOADED
+        var reverseSort: Boolean = false
+
+        var matchId: Int? = null
+        var unlistedBypassUser: Int? = null
+        var unlisted: Boolean? = null
+        var page: Int = 0
+        var total: Int = 10
+
+        fun build() = AdvancedSearchLevelData(
+            byUsers = byUsers,
+            byAccounts = byAccounts,
+            startsWith = startsWith,
+            contains = contains,
+            difficulties = difficulties,
+            lengths = lengths,
+            idsIn = idsIn,
+            idsNotIn = idsNotIn,
+            ratingMin = ratingMin,
+            ratingMax = ratingMax,
+            starsMin = starsMin,
+            starsMax = starsMax,
+            objectCountMin = objectCountMin,
+            objectCountMax = objectCountMax,
+            originalId = originalId,
+            twoPlayer = twoPlayer,
+            gameVersionMin = gameVersionMin,
+            gameVersionMax = gameVersionMax,
+            audioTrack = audioTrack,
+            songId = songId,
+            customSong = customSong,
+            noCreatorPoints = noCreatorPoints,
+            reuploaded = reuploaded,
+            idMin = idMin,
+            idMax = idMax,
+            sent = sent,
+            reported = reported,
+            createdMin = createdMin,
+            createdMax = createdMax,
+            updatedMin = updatedMin,
+            updatedMax = updatedMax,
+            userPointsMin = userPointsMin,
+            userPointsMax = userPointsMax,
+            sort = sort,
+            reverseSort = reverseSort,
+
+            matchId = matchId,
+            unlistedBypassUser = unlistedBypassUser,
+            unlisted = unlisted,
+            page = page,
+            total = total
+        )
+
+        companion object {
+            fun builder(block: AdvancedSearchLevelDataBuilder.() -> Unit): AdvancedSearchLevelData {
+                val obj = AdvancedSearchLevelDataBuilder()
+                obj.block()
+                return obj.build()
+            }
+        }
+    }
+
+    context(application: ApplicationData)
+    private fun buildAdvancedSearchQuery(params: AdvancedSearchLevelData, isCount: Boolean): SelectQuery<Record> {
+        val query = application.dsl.selectQuery()
+        query.addFrom(Levels.LEVELS)
+
+        // this must be first, as the song query relies on it
+        query.addJoin(
+            LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
+                .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
+
+        if (isCount) {
+            query.addSelect(DSL.count(Levels.LEVELS.LEVEL_ID))
+        } else {
+            query.addSelect(
+                Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
+                LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DIFFICULTY,
+                Levels.LEVELS.DOWNLOADS, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
+                Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING,
+                LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
+                LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
+                LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
+                LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
+                Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
+                Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
+                Songs.SONGS.DOWNLOAD, Songs.SONGS.INGAME_SONG_SOURCE,
+                Accounts.ACCOUNTS.ACCOUNT_ID,
+                Users.USERS.NAME
+            )
+
+            query.addJoin(
+                Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(
+                    Songs.SONGS.SONG_ID))
+        }
+
+        if (!isCount || !params.byAccounts.isNullOrEmpty()) {
+            query.addJoin(
+                Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(
+                    Accounts.ACCOUNTS.USER_ID))
+        }
+
+        if (!isCount || params.userPointsMin != null || params.userPointsMax != null) {
+            query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
+        }
+
+        var primarySearch: Condition = DSL.trueCondition()
+
+        if (params.byUsers != null) {
+            primarySearch = if (params.byUsers.size == 1) {
+                primarySearch.and(Levels.LEVELS.AUTHOR_ID.eq(params.byUsers.first()))
+            } else {
+                primarySearch.and(Levels.LEVELS.AUTHOR_ID.eq(DSL.any(*params.byUsers.toTypedArray())))
+            }
+        }
+        val searchingCurrentUser = params.byUsers?.size == 1 && params.byUsers.first() == params.unlistedBypassUser
+
+        if (params.byAccounts != null) {
+            primarySearch = if (params.byAccounts.size == 1) {
+                primarySearch.and(Accounts.ACCOUNTS.ACCOUNT_ID.eq(params.byAccounts.first()))
+            } else {
+                primarySearch.and(Accounts.ACCOUNTS.ACCOUNT_ID.eq(DSL.any(*params.byAccounts.toTypedArray())))
+            }
+        }
+
+        if (!params.startsWith.isNullOrEmpty()) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.startsWith))
+        }
+
+        if (!params.contains.isNullOrEmpty()) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.NAME.containsIgnoreCase(params.contains))
+        }
+
+        if (!params.difficulties.isNullOrEmpty()) {
+            val difficultyQuery = params.difficulties.fold(DSL.falseCondition()) { search: Condition, difficulty ->
+                val diffValues = difficulty.toGJValues()
+
+                if (diffValues.auto) {
+                    search.or(Levels.LEVELS.DIFFICULTY_AUTO.eq(true))
+                } else if (diffValues.demon) {
+                    search.or(Levels.LEVELS.DIFFICULTY_DEMON.eq(true))
+                } else {
+                    search.or(Levels.LEVELS.DIFFICULTY.eq(diffValues.difficulty)
+                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(false))
+                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(false))
+                    )
+                }
+            }
+
+            primarySearch = primarySearch.and(difficultyQuery)
+        }
+
+        if (!params.lengths.isNullOrEmpty()) {
+            val lengthValues = params.lengths.map {
+                it.toGJValue()
+            }
+
+            primarySearch =  if (lengthValues.size == 1) {
+                primarySearch.and(LevelData.LEVEL_DATA.LENGTH.eq(lengthValues.first()))
+            } else {
+                primarySearch.and(LevelData.LEVEL_DATA.LENGTH.eq(DSL.any(*lengthValues.toTypedArray())))
+            }
+        }
+
+        if (!params.idsIn.isNullOrEmpty()) {
+            // checking with the query planner, = 1 item is searched slightly differently than = any in array
+            primarySearch = if (params.idsIn.size == 1) {
+                primarySearch.and(Levels.LEVELS.LEVEL_ID.eq(params.idsIn.first()))
+            } else {
+                primarySearch.and(Levels.LEVELS.LEVEL_ID.eq(
+                    DSL.any(*params.idsIn.toTypedArray()))
+                )
+            }
+        }
+
+        if (!params.idsNotIn.isNullOrEmpty()) {
+            primarySearch = if (params.idsNotIn.size == 1) {
+                primarySearch.and(Levels.LEVELS.LEVEL_ID.notEqual(params.idsNotIn.first()))
+            } else {
+                primarySearch.and(Levels.LEVELS.LEVEL_ID.notEqual(
+                    DSL.all(*params.idsNotIn.toTypedArray())
+                ))
+            }
+        }
+
+        if (params.ratingMin != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.RATING.ge(params.ratingMin))
+        }
+
+        if (params.ratingMax != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.RATING.le(params.ratingMax))
+        }
+
+        if (params.starsMin != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.STARS.ge(params.starsMin))
+        }
+
+        if (params.starsMax != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.STARS.le(params.starsMax))
+        }
+
+        if (params.objectCountMin != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.OBJECT_COUNT.ge(params.objectCountMin))
+        }
+
+        if (params.objectCountMax != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.OBJECT_COUNT.le(params.objectCountMax))
+        }
+
+        if (params.originalId != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.ORIGINAL.eq(params.originalId))
+        }
+
+        if (params.twoPlayer != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.TWO_PLAYER.eq(params.twoPlayer))
+        }
+
+        if (params.gameVersionMin != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.GAME_VERSION.ge(params.gameVersionMin))
+        }
+
+        if (params.gameVersionMax != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.GAME_VERSION.le(params.gameVersionMax))
+        }
+
+        if (params.audioTrack != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.AUDIO_TRACK.eq(params.audioTrack))
+        }
+
+        if (params.songId != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.eq(params.songId))
+        }
+
+        if (params.customSong == true) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.ne(DSL.inline(0)))
+        } else if (params.customSong == false) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.eq(DSL.inline(0)))
+        }
+
+        if (params.noCreatorPoints != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.DISABLE_POINTS.eq(params.noCreatorPoints))
+        }
+
+        if (params.reuploaded != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.REUPLOAD.eq(params.reuploaded))
+        }
+
+        if (params.idMin != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.LEVEL_ID.ge(params.idMin))
+        }
+
+        if (params.idMax != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.LEVEL_ID.le(params.idMax))
+        }
+
+        if (params.reported != null) {
+            primarySearch = if (params.reported) {
+                primarySearch.and(Levels.LEVELS.LAST_REPORTED.isNotNull)
+            } else {
+                primarySearch.and(Levels.LEVELS.LAST_REPORTED.isNull)
+            }
+        }
+
+        if (params.sent != null) {
+            primarySearch = if (params.sent) {
+                primarySearch.and(Levels.LEVELS.LAST_SENT.isNotNull)
+            } else {
+                primarySearch.and(Levels.LEVELS.LAST_SENT.isNull)
+            }
+        }
+
+        if (params.createdMin != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.UPLOAD_DATE.ge(
+                params.createdMin.toJavaInstant().atOffset(ZoneOffset.UTC))
+            )
+        }
+
+        if (params.createdMax != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.UPLOAD_DATE.le(
+                params.createdMax.toJavaInstant().atOffset(ZoneOffset.UTC))
+            )
+        }
+
+        if (params.updatedMin != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.CREATED_AT.ge(
+                params.updatedMin.toJavaInstant().atOffset(ZoneOffset.UTC))
+            )
+        }
+
+        if (params.updatedMax != null) {
+            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.CREATED_AT.le(
+                params.updatedMax.toJavaInstant().atOffset(ZoneOffset.UTC))
+            )
+        }
+
+        if (params.userPointsMin != null) {
+            primarySearch = primarySearch.and(Users.USERS.POINTS.ge(params.userPointsMin))
+        }
+
+        if (params.userPointsMax != null) {
+            primarySearch = primarySearch.and(Users.USERS.POINTS.le(params.userPointsMax))
+        }
+
+        if (!searchingCurrentUser) {
+            primarySearch = primarySearch.and(Levels.LEVELS.UNLISTED.eq(DSL.inline(false)))
+        } else if (params.unlisted != null) {
+            primarySearch = primarySearch.and(Levels.LEVELS.UNLISTED.eq(params.unlisted))
+        }
+
+        if (params.matchId != null) {
+            primarySearch = primarySearch.or(Levels.LEVELS.LEVEL_ID.eq(params.matchId))
+        }
+
+        query.addConditions(Operator.OR, primarySearch)
+        query.addConditions(Levels.LEVELS.SOFT_DELETED.isNull)
+
+        if (!isCount) {
+            val offset = params.page * params.total
+
+            if (params.matchId != null) {
+                query.addOrderBy(DSL.case_()
+                    .`when`(Levels.LEVELS.LEVEL_ID.equal(params.matchId), DSL.inline(0))
+                    .otherwise(DSL.inline(1)))
+            }
+
+            when (params.sort) {
+                AdvancedLevelSort.RATED -> if (params.reverseSort)
+                    query.addOrderBy(Levels.LEVELS.RATE_DATE.asc().nullsFirst())
+                    else query.addOrderBy(Levels.LEVELS.RATE_DATE.desc().nullsLast())
+                // already covered by level id sort
+                AdvancedLevelSort.UPLOADED -> {}
+                AdvancedLevelSort.DOWNLOADS -> if (params.reverseSort)
+                    query.addOrderBy(Levels.LEVELS.DOWNLOADS.asc())
+                    else query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
+                AdvancedLevelSort.LIKES -> if (params.reverseSort)
+                    query.addOrderBy(Levels.LEVELS.LIKES.asc())
+                    else query.addOrderBy(Levels.LEVELS.LIKES.desc())
+                AdvancedLevelSort.REPORTED -> if (params.reverseSort)
+                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.asc(), Levels.LEVELS.REPORT_COUNT.asc())
+                    else query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc(), Levels.LEVELS.REPORT_COUNT.desc())
+                AdvancedLevelSort.SENT -> if (params.reverseSort)
+                    query.addOrderBy(Levels.LEVELS.LAST_SENT.asc())
+                    else query.addOrderBy(Levels.LEVELS.LAST_SENT.desc())
+                AdvancedLevelSort.UPDATED -> if (params.reverseSort)
+                    query.addOrderBy(LevelData.LEVEL_DATA.CREATED_AT.asc())
+                    else query.addOrderBy(LevelData.LEVEL_DATA.CREATED_AT.desc())
+                AdvancedLevelSort.BY_LIST -> if (!params.idsIn.isNullOrEmpty()) {
+                    // the database can handle more, but there's no use for higher counts
+                    if (params.reverseSort)
+                        query.addOrderBy(Levels.LEVELS.LEVEL_ID.sortDesc(params.idsIn.take(100)))
+                    else query.addOrderBy(Levels.LEVELS.LEVEL_ID.sortAsc(params.idsIn.take(100)))
+                }
+                AdvancedLevelSort.RANDOM -> query.addOrderBy(DSL.rand().asc())
+            }
+
+            if (params.reverseSort) {
+                query.addOrderBy(Levels.LEVELS.LEVEL_ID.asc())
+            } else {
+                query.addOrderBy(Levels.LEVELS.LEVEL_ID.desc())
+            }
+
+            query.addOffset(max(offset, 0))
+            query.addLimit(params.total)
+        }
+
+        return query
+    }
+
+    context(_: ApplicationData)
+    suspend fun searchLevelsAdvanced(params: AdvancedSearchLevelData): Paginated<ApiLevel> {
+        val totalCount = buildAdvancedSearchQuery(params, true)
+            .awaitSingle().get(0, Int::class.java)
+
+        if (totalCount == 0) {
+            return Paginated(emptyList(), 0)
+        }
+
+        val levels = buildAdvancedSearchQuery(params, false).map {
+            mapApiLevelRecord(it)
+        }
+
+        return Paginated(levels, totalCount)
+    }
+
     data class SearchLevelData(
         val query: String = "",
         val type: SearchLevelType = SearchLevelType.SEARCH_STRING,
@@ -268,266 +745,144 @@ object LevelsManager {
         }
     }
 
-    context(application: ApplicationData)
-    private fun buildSearchQuery(params: SearchLevelData, isCount: Boolean): SelectQuery<Record> {
-        val query = application.dsl.selectQuery()
-        query.addFrom(Levels.LEVELS)
-
-        if (isCount) {
-            query.addSelect(DSL.count(Levels.LEVELS.LEVEL_ID))
-        } else {
-            // beautiful fetch query
-            query.addSelect(
-                Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
-                LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DIFFICULTY,
-                Levels.LEVELS.DOWNLOADS, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
-                Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING,
-                LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
-                LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
-                LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
-                LevelData.LEVEL_DATA.LENGTH, LevelData.LEVEL_DATA.DATA_ID,
-                Songs.SONGS.TITLE, Songs.SONGS.ARTIST_ID, Songs.SONGS.ARTIST_NAME,
-                Songs.SONGS.SIZE, Songs.SONGS.VIDEO, Songs.SONGS.ARTIST_YOUTUBE,
-                Songs.SONGS.DOWNLOAD, Songs.SONGS.INGAME_SONG_SOURCE,
-                Accounts.ACCOUNTS.ACCOUNT_ID,
-                Users.USERS.NAME
-            )
+    private fun convertSearchQuery(params: SearchLevelData): AdvancedSearchLevelData = AdvancedSearchLevelDataBuilder.builder {
+        when (params.type) {
+            SearchLevelType.USER_LEVELS -> {
+                val userId = params.query.toIntOrNull()
+                byUsers = if (userId != null) listOf(userId) else emptyList()
+            }
+            SearchLevelType.MAP_PACK, SearchLevelType.LIST -> {
+                val levels = params.query.split(',')
+                    // matching the behavior of php's int to string by trimming whitespace and then stopping at first invalid
+                    .takeLast(100)
+                    .mapNotNull { s -> s
+                        .trimStart()
+                        .takeWhile { it.isDigit() }
+                        .toIntOrNull()
+                    }
+                idsIn = levels
+            }
+            else -> {
+                startsWith = params.query
+                val possibleId = params.query.toIntOrNull()
+                if (possibleId != null) {
+                    matchId = possibleId
+                }
+            }
         }
-
-        if (!isCount || params.type == SearchLevelType.FOLLOWED) {
-            query.addJoin(
-                Accounts.ACCOUNTS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(
-                    Accounts.ACCOUNTS.USER_ID))
-        }
-
-        query.addJoin(
-            LevelData.LEVEL_DATA, LevelData.LEVEL_DATA.LEVEL_ID.eq(Levels.LEVELS.LEVEL_ID)
-            .and(LevelData.LEVEL_DATA.ABANDONED_SINCE.isNull))
-
-        var primarySearch: Condition = DSL.trueCondition()
-
-        primarySearch = primarySearch.and(LevelData.LEVEL_DATA.GAME_VERSION.lessOrEqual(params.gameVersion))
 
         if (params.epic || params.type == SearchLevelType.SUPER) {
-            primarySearch = primarySearch.and(Levels.LEVELS.RATING.greaterThan(1))
+            ratingMin = 2
         } else if (params.featured || params.type == SearchLevelType.FEATURED) {
-            primarySearch = primarySearch.and(Levels.LEVELS.RATING.greaterThan(0))
+            ratingMin = 1
         }
 
         if (params.original) {
-            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.ORIGINAL.equal(DSL.inline(0)))
+            originalId = 0
         }
 
-        // these are directly copied from GMDPrivateServer
         if (params.type == SearchLevelType.TRENDING) {
-            primarySearch = primarySearch.and(Levels.LEVELS.UPLOAD_DATE.greaterThan(DSL.currentOffsetDateTime().sub(DSL.inline(7))))
+            createdMin = Clock.System.now().minus(7.days)
         }
 
         if (params.type == SearchLevelType.MAGIC) {
-            primarySearch = primarySearch
-                .and(LevelData.LEVEL_DATA.OBJECT_COUNT.greaterThan(DSL.inline(9999)))
-                .and(Levels.LEVELS.STARS.eq(DSL.inline(0)))
+            objectCountMin = 9999
+            starsMax = 0
         }
 
         if (params.type == SearchLevelType.REPORTED) {
-            primarySearch = primarySearch.and(Levels.LEVELS.LAST_REPORTED.isNotNull)
+            reported = true
         }
 
         if (params.type == SearchLevelType.SENT) {
-            primarySearch = primarySearch.and(Levels.LEVELS.LAST_SENT.isNotNull)
+            sent = true
         }
 
         if (params.noCreatorPoints) {
-            primarySearch = primarySearch.and(Levels.LEVELS.DISABLE_POINTS.eq(DSL.inline(true)))
+            noCreatorPoints = true
         }
 
         if (params.noReupload) {
-            primarySearch = primarySearch.and(Levels.LEVELS.REUPLOAD.eq(DSL.inline(false)))
+            reuploaded = false
         }
 
-        var handleUnlisted = false
-        if (params.query.isNotEmpty()) {
-            when (params.type) {
-                SearchLevelType.USER_LEVELS -> {
-                    val userId = params.query.toIntOrNull() ?: 0
-                    primarySearch = primarySearch.and(Levels.LEVELS.AUTHOR_ID.equal(userId))
-
-                    // bypass unlisted when searching for yourself
-                    if (userId == params.currentUser) {
-                        handleUnlisted = true
-                    }
-                }
-                SearchLevelType.MAP_PACK, SearchLevelType.LIST -> {
-                    val levels = params.query.split(',')
-                        // matching the behavior of php's int to string by trimming whitespace and then stopping at first invalid
-                        .takeLast(100)
-                        .mapNotNull { s -> s
-                            .trimStart()
-                            .takeWhile { it.isDigit() }
-                            .toIntOrNull()
-                        }
-                    primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(levels))
-
-                    if (!isCount) {
-                        query.addOrderBy(Levels.LEVELS.LEVEL_ID.sortAsc(levels))
-                    }
-                }
-                // potentially diverges from gd servers (allowing non search_string to search)
-                else -> {
-                    primarySearch = primarySearch.and(LevelData.LEVEL_DATA.NAME.startsWithIgnoreCase(params.query))
-
-                    val possibleId = params.query.toIntOrNull()
-                    if (possibleId != null) {
-                        // have direct id search bypass all filters
-                        query.addConditions(Levels.LEVELS.LEVEL_ID.equal(possibleId))
-
-                        if (!isCount) {
-                            query.addOrderBy(DSL.case_()
-                                .`when`(Levels.LEVELS.LEVEL_ID.equal(possibleId), DSL.inline(0))
-                                .otherwise(DSL.inline(1)))
-                        }
-                    }
-                }
-            }
-        }
-
+        unlistedBypassUser = params.currentUser
         if (params.type == SearchLevelType.SELF_UNLISTED) {
-            primarySearch = if (params.currentUser != null) {
-                primarySearch.and(
-                    Levels.LEVELS.UNLISTED.eq(DSL.inline(true))
-                        .and(Levels.LEVELS.AUTHOR_ID.eq(params.currentUser))
-                )
-            } else {
-                primarySearch.and(DSL.falseCondition())
-            }
-
-            handleUnlisted = true
+            unlisted = true
         }
 
         if (params.type == SearchLevelType.FOLLOWED) {
-            primarySearch = if (params.followed.isNullOrEmpty()) {
-                primarySearch.and(DSL.falseCondition())
-            } else {
-                primarySearch.and(Accounts.ACCOUNTS.ACCOUNT_ID.`in`(params.followed.takeLast(100)))
-            }
+            byAccounts = params.followed
         }
-
-        if (!handleUnlisted) {
-            primarySearch = primarySearch.and(
-                Levels.LEVELS.UNLISTED.eq(DSL.inline(false))
-            )
-        }
-
-        primarySearch = primarySearch.and(Levels.LEVELS.SOFT_DELETED.isNull)
 
         if (params.twoPlayer) {
-            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.TWO_PLAYER.eq(DSL.inline(true)))
+            twoPlayer = true
         }
 
         if (params.noStar) {
-            primarySearch = primarySearch.and(Levels.LEVELS.STARS.eq(DSL.inline(0)))
+            starsMax = 0
         }
 
         if (params.star || params.type == SearchLevelType.AWARDED) {
-            primarySearch = primarySearch.and(Levels.LEVELS.STARS.notEqual(DSL.inline(0)))
+            starsMin = 1
         }
 
-        if (params.uncompleted && !params.completedLevels.isNullOrEmpty()) {
-            primarySearch = primarySearch.and(Levels.LEVELS.LEVEL_ID.notIn(params.completedLevels))
+        if (params.uncompleted) {
+            idsNotIn = params.completedLevels
         } else if (params.onlyCompleted) {
-            primarySearch = if (params.completedLevels.isNullOrEmpty()) {
-                // we can't search for anything if we have no levels
-                primarySearch.and(DSL.falseCondition())
-            } else {
-                primarySearch.and(Levels.LEVELS.LEVEL_ID.`in`(params.completedLevels))
-            }
+            idsIn = params.completedLevels
         }
 
         if (!params.len.isNullOrEmpty()) {
-            primarySearch = primarySearch.and(
-                LevelData.LEVEL_DATA.LENGTH.`in`(params.len)
-            )
+            lengths = params.len.map { LengthType.fromGJValue(it) }
         }
 
         if (!params.diff.isNullOrEmpty()) {
-            // special diff filter
-            if (params.diff.size == 1) {
-                when (val specialFilter = params.diff.first()) {
-                    -1 -> primarySearch = primarySearch.and(
-                        Levels.LEVELS.DIFFICULTY.eq(0)
-                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
-                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false))))
-                    -2 -> primarySearch = primarySearch.and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(true)))
-                    -3 -> primarySearch = primarySearch.and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(true)))
-                    else -> if (specialFilter in 1..5)
-                        primarySearch = primarySearch.and(
-                            Levels.LEVELS.DIFFICULTY.eq(specialFilter)
-                            .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
-                            .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false))))
+            difficulties = params.diff.map {
+                when (it) {
+                    // special diff filter
+                    -1 -> DifficultyType.NA
+                    -2 -> DifficultyType.DEMON
+                    -3 -> DifficultyType.AUTO
+                    else -> DifficultyType.fromGJValues(it, demon = false, auto = false)
                 }
-            } else {
-                val diffsOnly = params.diff.filter { it in 1..5 }
-                primarySearch = primarySearch.and(
-                    Levels.LEVELS.DIFFICULTY.`in`(diffsOnly)
-                        .and(Levels.LEVELS.DIFFICULTY_DEMON.eq(DSL.inline(false)))
-                        .and(Levels.LEVELS.DIFFICULTY_AUTO.eq(DSL.inline(false)))
-                )
             }
         }
 
         if (params.audioTrack != null) {
-            primarySearch = if (params.customSong) {
-                primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.equal(params.audioTrack))
+            if (params.customSong) {
+                songId = params.audioTrack
             } else {
-                primarySearch.and(
-                    LevelData.LEVEL_DATA.AUDIO_TRACK.equal(params.audioTrack - 1)
-                        .and(LevelData.LEVEL_DATA.SONG_ID.eq(DSL.inline(0))))
+                audioTrack = params.audioTrack - 1
+                customSong = false
             }
         } else if (params.customSong) {
-            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.notEqual(DSL.inline(0)))
+            customSong = true
         }
 
-        query.addConditions(Operator.OR, primarySearch)
+        gameVersionMax = min(params.gameVersion, 19)
 
-        if (!isCount) {
-            query.addJoin(
-                Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(
-                    Songs.SONGS.SONG_ID))
-            query.addJoin(Users.USERS, JoinType.LEFT_OUTER_JOIN, Levels.LEVELS.AUTHOR_ID.eq(Users.USERS.USER_ID))
-
-            val total = params.count // gd is weird with this value, fix to 10 levels
-            val offset = params.page * total
-
-            when (params.type) {
-                SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED -> {
-                    query.addOrderBy(Levels.LEVELS.RATE_DATE.desc().nullsLast(), Levels.LEVELS.UPLOAD_DATE.desc())
-                }
-                SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC, SearchLevelType.FOLLOWED, SearchLevelType.FRIENDS, SearchLevelType.SELF_UNLISTED -> {
-                    query.addOrderBy(Levels.LEVELS.UPLOAD_DATE.desc(), Levels.LEVELS.LEVEL_ID.desc())
-                }
-                SearchLevelType.MOST_DOWNLOADED -> {
-                    query.addOrderBy(Levels.LEVELS.DOWNLOADS.desc())
-                }
-                SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING, SearchLevelType.SEARCH_STRING -> {
-                    query.addOrderBy(Levels.LEVELS.LIKES.desc())
-                }
-                SearchLevelType.REPORTED -> {
-                    query.addOrderBy(Levels.LEVELS.LAST_REPORTED.desc(), Levels.LEVELS.REPORT_COUNT.desc(), Levels.LEVELS.LEVEL_ID.desc())
-                }
-                SearchLevelType.LAST_UPDATED -> {
-                    query.addOrderBy(LevelData.LEVEL_DATA.CREATED_AT.desc(), Levels.LEVELS.LEVEL_ID.desc())
-                }
-                SearchLevelType.SENT -> {
-                    query.addOrderBy(Levels.LEVELS.LAST_SENT.desc())
-                }
-                SearchLevelType.LIST, SearchLevelType.MAP_PACK -> {}
-            }
-
-            query.addOffset(max(offset, 0))
-            query.addLimit(total)
+        sort = when (params.type) {
+            SearchLevelType.FEATURED, SearchLevelType.SUPER, SearchLevelType.AWARDED ->
+                AdvancedLevelSort.RATED
+            SearchLevelType.MAP_PACK, SearchLevelType.LIST ->
+                AdvancedLevelSort.BY_LIST
+            SearchLevelType.MOST_DOWNLOADED ->
+                AdvancedLevelSort.DOWNLOADS
+            SearchLevelType.MOST_LIKED, SearchLevelType.TRENDING, SearchLevelType.SEARCH_STRING ->
+                AdvancedLevelSort.LIKES
+            SearchLevelType.REPORTED ->
+                AdvancedLevelSort.REPORTED
+            SearchLevelType.LAST_UPDATED ->
+                AdvancedLevelSort.UPDATED
+            SearchLevelType.SENT ->
+                AdvancedLevelSort.SENT
+            SearchLevelType.RECENT, SearchLevelType.USER_LEVELS, SearchLevelType.MAGIC, SearchLevelType.FOLLOWED, SearchLevelType.FRIENDS, SearchLevelType.SELF_UNLISTED ->
+                AdvancedLevelSort.UPLOADED
         }
 
-        return query
+        total = params.count
+        page = params.page
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -603,20 +958,8 @@ object LevelsManager {
     }
 
     context(_: ApplicationData)
-    suspend fun searchLevels(params: SearchLevelData): Paginated<ApiLevel> {
-        val totalCount = buildSearchQuery(params, true)
-            .awaitSingle().get(0, Int::class.java)
-
-        if (totalCount == 0) {
-            return Paginated(emptyList(), 0)
-        }
-
-        val levels = buildSearchQuery(params, false).map {
-            mapApiLevelRecord(it)
-        }
-
-        return Paginated(levels, totalCount)
-    }
+    suspend fun searchLevels(params: SearchLevelData): Paginated<ApiLevel> =
+        searchLevelsAdvanced(convertSearchQuery(params))
 
     context(application: ApplicationData)
     suspend fun getLevelRevision(revisionId: Uuid): ApiLevelData? {

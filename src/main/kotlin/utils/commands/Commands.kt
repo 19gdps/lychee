@@ -1,13 +1,13 @@
 package dev.xyze.lychee.utils.commands
 
 import dev.xyze.lychee.ApplicationData
+import dev.xyze.lychee.api.models.DifficultyType
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelPointsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.webhook.ActionType
-import dev.xyze.lychee.utils.webhook.DifficultyType
 import dev.xyze.lychee.utils.webhook.RatingType
 import org.jooq.lychee.enums.BanTypes
 import java.net.InetAddress
