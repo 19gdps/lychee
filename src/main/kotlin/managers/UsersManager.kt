@@ -382,66 +382,64 @@ object UsersManager {
 
         val rankField = rowNumber()
             // seems like the database isn't aware of the aliased field, but can still order by the aggregate
-            .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
+            .over(orderBy(orderField.desc(), max(UserStatGains.USER_STAT_GAINS.TIMESTAMP).asc()))
             .`as`("GEN_USER_RANKING")
-        val rankFieldNamed = field("\"GEN_USER_RANKING\"")
 
         // only keep the device id if it is necessary for the user
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
 
-        val innerQuery = application.dsl.select(
-            sumField,
-            rankField,
-
-            Users.USERS.USER_ID,
-            deviceIdField,
-            Users.USERS.NAME,
-            demonsSumField,
-            Users.USERS.POINTS,
-            Users.USERS.ICON,
-            Users.USERS.COLOR1,
-            Users.USERS.COLOR2,
-            Users.USERS.ICON_TYPE,
-            coinsSumField,
-            Users.USERS.SPECIAL,
-        )
-            .from(UserStatGains.USER_STAT_GAINS)
-            .join(Users.USERS)
-            .on(Users.USERS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID))
+        val rankedTable = application.dsl.select(
+            UserStatGains.USER_STAT_GAINS.USER_ID,
+            rankField, sumField, demonsSumField, coinsSumField
+        ).from(UserStatGains.USER_STAT_GAINS)
             .leftOuterJoin(Bans.BANS)
             .on(Bans.BANS.USER_ID.eq(UserStatGains.USER_STAT_GAINS.USER_ID)
                 .and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD)))
             .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP
                 .ge(currentOffsetDateTime().sub(if (byDay) 1 else 7))
                 .and(Bans.BANS.USER_ID.isNull()))
-            .groupBy(Users.USERS.USER_ID)
-            .orderBy(rankFieldNamed)
+            .groupBy(UserStatGains.USER_STAT_GAINS.USER_ID)
+            .orderBy(rankField)
             .limit(count)
             .asTable("WEEK_INNER")
 
         val users = application.dsl.select(
-            asterisk(),
+            rankedTable.field(rankField),
+            rankedTable.field(sumField),
+            rankedTable.field(demonsSumField),
+            rankedTable.field(coinsSumField),
+
+            deviceIdField,
+            Users.USERS.USER_ID,
+            Users.USERS.NAME,
+            Users.USERS.POINTS,
+            Users.USERS.ICON,
+            Users.USERS.COLOR1,
+            Users.USERS.COLOR2,
+            Users.USERS.ICON_TYPE,
+            Users.USERS.SPECIAL,
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.PERMISSION_LEVEL,
-        )
-            .from(innerQuery)
+        ).from(rankedTable)
+            .join(Users.USERS)
+            .on(Users.USERS.USER_ID.eq(rankedTable.field(UserStatGains.USER_STAT_GAINS.USER_ID)))
             .leftOuterJoin(Accounts.ACCOUNTS)
-            .on(Accounts.ACCOUNTS.USER_ID.eq(innerQuery.field(Users.USERS.USER_ID)))
+            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
 
         return users.asFlow().map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
                 id = user.getValue(Users.USERS.USER_ID)!!,
-                stars = user.getValue(sumField)!!.intValueExact(),
-                demons = user.getValue(demonsSumField)!!.intValueExact(),
-                rank = user.getValue(rankField)!!,
+                stars = user.getValue(rankedTable.field(sumField))!!.toInt(),
+                demons = user.getValue(rankedTable.field(demonsSumField))!!.toInt(),
+                rank = user.getValue(rankedTable.field(rankField))!!,
                 deviceId = user.getValue(deviceIdField),
                 creatorPoints = user.getValue(Users.USERS.POINTS)!!,
                 icon = user.getValue(Users.USERS.ICON)!!,
                 color = user.getValue(Users.USERS.COLOR1)!!,
                 color2 = user.getValue(Users.USERS.COLOR2)!!,
-                coins = user.getValue(coinsSumField)!!.intValueExact(),
+                coins = user.getValue(rankedTable.field(coinsSumField))!!.toInt(),
                 iconType = user.getValue(Users.USERS.ICON_TYPE)!!,
                 special = user.getValue(Users.USERS.SPECIAL)!!,
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
