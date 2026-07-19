@@ -1,5 +1,6 @@
 package dev.xyze.lychee
 
+import dev.xyze.lychee.api.models.ApiInternalServerError
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiNotFoundError
@@ -19,7 +20,11 @@ fun isApiPath(call: ApplicationCall): Boolean {
 }
 
 suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
-    call.respondText(text = "500: $cause", status = HttpStatusCode.InternalServerError)
+    if (isApiPath(call)) {
+        call.respond(HttpStatusCode.InternalServerError, FailureResponse(ApiInternalServerError(cause.toString())))
+    } else {
+        call.respondText("500: $cause", status = HttpStatusCode.InternalServerError)
+    }
     call.application.environment.log.error("internal error during request [${call.request.uri}]", cause)
 }
 
@@ -27,9 +32,9 @@ fun Application.configureRouting() {
     install(StatusPages) {
         status(HttpStatusCode.Unauthorized) {
             if (isApiPath(call)) {
-                call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                call.respond(HttpStatusCode.Unauthorized, FailureResponse(ApiInvalidCredentialsError()))
             } else {
-                call.respondText("-1")
+                call.respondText("-1", status = HttpStatusCode.Unauthorized)
             }
         }
 
@@ -43,17 +48,17 @@ fun Application.configureRouting() {
 
         exception<BadRequestException> { call, _ ->
             if (isApiPath(call)) {
-                call.respond(FailureResponse(ApiInvalidRequestError()))
+                call.respond(HttpStatusCode.BadRequest, FailureResponse(ApiInvalidRequestError()))
             } else {
-                call.respondText("-1")
+                call.respondText("-1", status = HttpStatusCode.BadRequest)
             }
         }
 
         exception<CannotTransformContentToTypeException> { call, cause ->
             if (isApiPath(call)) {
-                call.respond(FailureResponse(ApiInvalidRequestError()))
+                call.respond(HttpStatusCode.UnsupportedMediaType, FailureResponse(ApiInvalidRequestError()))
             } else {
-                call.respondText("-1")
+                call.respondText("-1", status = HttpStatusCode.UnsupportedMediaType)
             }
         }
 

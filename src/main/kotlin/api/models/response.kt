@@ -75,3 +75,7 @@ class ApiRatelimitedError : ApiError()
 @SerialName("not_found")
 class ApiNotFoundError : ApiError()
 
+@Serializable
+@SerialName("server_error")
+class ApiInternalServerError(val cause: String? = null) : ApiError()
+
