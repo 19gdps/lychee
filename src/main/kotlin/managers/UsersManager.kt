@@ -5,9 +5,7 @@ import dev.xyze.lychee.api.models.ApiBan
 import dev.xyze.lychee.api.models.ApiStatGain
 import dev.xyze.lychee.api.models.ApiUser
 import dev.xyze.lychee.api.models.Paginated
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.reactive.asFlow
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.reactive.awaitFirst
 import org.jooq.lychee.tables.Users
 import org.jooq.lychee.tables.UserStatGains
@@ -235,8 +233,10 @@ object UsersManager {
             .and(if (maxVersion != null) Users.USERS.STATS_VERSION.le(maxVersion) else trueCondition())
             .orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc())
             .limit(count)
+            .fetchAsync()
+            .await()
 
-        return users.asFlow().map { user ->
+        return users.map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
                 id = user.getValue(Users.USERS.USER_ID)!!,
@@ -254,7 +254,7 @@ object UsersManager {
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
                 permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
-        }.toList()
+        }
     }
 
     context(application: ApplicationData)
@@ -275,40 +275,21 @@ object UsersManager {
         val rankField = rowNumber()
             .over(orderBy(orderField.desc(), Users.USERS.STATS_UPDATED.asc()))
             .`as`("GEN_USER_RANKING")
-        val rankFieldNamed = field("\"GEN_USER_RANKING\"", Int::class.java)
 
         // only keep the device id if it is necessary for the user
         val deviceIdField = choose(Users.USERS.DEVICE_ID)
             .`when`(keepId, Users.USERS.DEVICE_ID)
             .`as`("GEN_USER_KEPT_ID")
 
-        // this is to avoid repeating ourselves, the alias is necessary for the cte
-        val userIdField = Users.USERS.USER_ID.`as`("GEN_USER_ID")
-        val userIdFieldNamed = field("\"GEN_USER_ID\"", Int::class.java)
-
         val banFilter = if (sort == TopStatType.CREATOR_POINTS)
             Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.CREATOR))
         else Bans.BANS.USER_ID.eq(Users.USERS.USER_ID).and(Bans.BANS.TYPE.eq(BanTypes.LEADERBOARD))
 
-        val rankExpr = name("r").`as`(application.dsl.select(
-            userIdField,
-            deviceIdField,
-            Users.USERS.NAME,
-            Users.USERS.STARS,
-            Users.USERS.DEMONS,
-            Users.USERS.POINTS,
-            Users.USERS.ICON,
-            Users.USERS.COLOR1,
-            Users.USERS.COLOR2,
-            Users.USERS.ICON_TYPE,
-            Users.USERS.COINS,
-            Users.USERS.SPECIAL,
-            Accounts.ACCOUNTS.ACCOUNT_ID,
-            Accounts.ACCOUNTS.PERMISSION_LEVEL,
-            rankField,
+        // create a very small subquery with just the user and its rank, this uses less of the database cache
+        val rankedQuery = name("RANKED").`as`(application.dsl.select(
+            Users.USERS.USER_ID,
+            rankField
         ).from(Users.USERS)
-            .leftOuterJoin(Accounts.ACCOUNTS)
-            .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
             .leftOuterJoin(Bans.BANS)
             .on(banFilter)
             // force self user to show, even if banned
@@ -318,34 +299,61 @@ object UsersManager {
             .and(if (maxVersion != null) Users.USERS.STATS_VERSION.le(maxVersion) else trueCondition())
         )
 
-        val currentExpr = name("c").`as`(
+        val rankedQueryRankedField = rankedQuery.field(rankField)!!
+
+        val currentQuery = name("CURRENT").`as`(
             application.dsl
-                .select(rankFieldNamed)
-                .from(rankExpr)
-                .where(userIdFieldNamed.eq(userId))
+                .select(rankedQueryRankedField)
+                .from(rankedQuery)
+                .where(rankedQuery.field(Users.USERS.USER_ID)!!.eq(userId))
         )
 
+        val currentQueryRankedField = currentQuery.field(rankedQueryRankedField)!!
+
+        // join back with users for the rest of the data
         val users = application.dsl
-            .with(rankExpr)
-            .with(currentExpr)
-            .select(asterisk())
-            .from(rankExpr)
-            .where(rankFieldNamed.between(
+                .with(rankedQuery)
+                .with(currentQuery)
+            .select(
+                Users.USERS.USER_ID,
+                deviceIdField,
+                Users.USERS.NAME,
+                Users.USERS.STARS,
+                Users.USERS.DEMONS,
+                Users.USERS.POINTS,
+                Users.USERS.ICON,
+                Users.USERS.COLOR1,
+                Users.USERS.COLOR2,
+                Users.USERS.ICON_TYPE,
+                Users.USERS.COINS,
+                Users.USERS.SPECIAL,
+                Accounts.ACCOUNTS.ACCOUNT_ID,
+                Accounts.ACCOUNTS.PERMISSION_LEVEL,
+                rankedQueryRankedField,
+            )
+            .from(rankedQuery)
+                .join(Users.USERS)
+                .on(Users.USERS.USER_ID.eq(rankedQuery.field(Users.USERS.USER_ID)))
+                .leftOuterJoin(Accounts.ACCOUNTS)
+                .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .where(rankedQueryRankedField.between(
                 application.dsl
-                    .select(rankFieldNamed.sub(countBelow))
-                    .from(currentExpr)
+                    .select(currentQueryRankedField.sub(countBelow))
+                    .from(currentQuery)
                     .asField(),
                 application.dsl
-                    .select(rankFieldNamed.add(countAbove))
-                    .from(currentExpr)
+                    .select(currentQueryRankedField.add(countAbove))
+                    .from(currentQuery)
                     .asField()
             ))
-            .orderBy(rankFieldNamed)
+            .orderBy(rankedQueryRankedField)
+            .fetchAsync()
+            .await()
 
-        return users.asFlow().map { user ->
+        return users.map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
-                id = user.getValue(userIdField)!!,
+                id = user.getValue(Users.USERS.USER_ID)!!,
                 stars = user.getValue(Users.USERS.STARS)!!,
                 demons = user.getValue(Users.USERS.DEMONS)!!,
                 rank = user.getValue(rankField)!!,
@@ -360,7 +368,7 @@ object UsersManager {
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
                 permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
-        }.toList()
+        }
     }
 
     context(application: ApplicationData)
@@ -426,8 +434,10 @@ object UsersManager {
             .on(Users.USERS.USER_ID.eq(rankedTable.field(UserStatGains.USER_STAT_GAINS.USER_ID)))
             .leftOuterJoin(Accounts.ACCOUNTS)
             .on(Accounts.ACCOUNTS.USER_ID.eq(Users.USERS.USER_ID))
+            .fetchAsync()
+            .await()
 
-        return users.asFlow().map { user ->
+        return users.map { user ->
             ApiUser(
                 name = user.getValue(Users.USERS.NAME)!!,
                 id = user.getValue(Users.USERS.USER_ID)!!,
@@ -445,7 +455,7 @@ object UsersManager {
                 accountId = user.getValue(Accounts.ACCOUNTS.ACCOUNT_ID),
                 permissionLevel = user.getValue(Accounts.ACCOUNTS.PERMISSION_LEVEL),
             )
-        }.toList()
+        }
     }
 
     context(application: ApplicationData)
