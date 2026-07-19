@@ -141,6 +141,13 @@ fun Application.module() {
                 }
             }))
         }
+        get("/switcher/getInfo.php") {
+            call.respond(buildJsonObject {
+                put("version", 1)
+                put("icon", applicationData.generalConfig.toolsPageUrl + "/switcher-icon.png")
+                put("motd", "Welcome to the <cf>1.9 GDPS</c>! Please <cp>read the FAQ</c> on 2.2 usage first.")
+            })
+        }
         get("/tools/{path...}") {
             val path = call.parameters.getAll("path")
                 ?.joinToString("/") ?: ""
