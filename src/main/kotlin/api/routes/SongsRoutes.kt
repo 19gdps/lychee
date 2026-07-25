@@ -56,7 +56,7 @@ fun Application.configureApiSongs() {
         }
         get("/v2/songs/{id}") {
             val id = call.parameters["id"]?.toIntOrNull() ?: 0
-            val song = SongsManager.getSong(id)
+            val song = SongsManager.getSong(id, withFallback = false)
                 ?: return@get call.respond(HttpStatusCode.NotFound)
 
             call.respond(SuccessResponse(song))

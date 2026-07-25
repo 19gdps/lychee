@@ -50,10 +50,15 @@ object SongsManager {
     }
 
     context(application: ApplicationData)
-    suspend fun getSong(id: Int): ApiSong? {
+    suspend fun getSong(id: Int, withFallback: Boolean = true): ApiSong? {
         val song = application.dsl.selectFrom(Songs.SONGS)
             .where(Songs.SONGS.SONG_ID.eq(id))
-            .awaitFirstOrNull() ?: return getSongFallback(id)
+            .awaitFirstOrNull()
+
+        if (song == null) {
+            return if (withFallback) getSongFallback(id)
+                else null
+        }
 
         return ApiSong(
             id = song.songId,
