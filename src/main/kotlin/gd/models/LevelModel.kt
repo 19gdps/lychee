@@ -8,7 +8,7 @@ import dev.xyze.lychee.gd.formatDate
 import dev.xyze.lychee.gd.xorCipher
 import kotlin.io.encoding.Base64
 
-const val USE_ACHIEVEMENT_VALS = true
+const val USE_ACHIEVEMENT_VALS = false
 const val EPIC_FEATURE_SCORE = 184594917
 
 @Serializable
