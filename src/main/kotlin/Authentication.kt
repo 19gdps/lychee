@@ -1,28 +1,18 @@
 package dev.xyze.lychee
 
 import dev.xyze.lychee.managers.AuthManager
-import dev.xyze.lychee.plugins.GJAccountPrincipal
-import dev.xyze.lychee.plugins.gjauth
-import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
-import io.ktor.server.plugins.cors.routing.*
+import dev.xyze.lychee.plugins.*
 import io.ktor.server.plugins.doublereceive.*
 import io.ktor.server.plugins.forwardedheaders.*
+import kotlin.uuid.ExperimentalUuidApi
 
+@OptIn(ExperimentalUuidApi::class)
 context(applicationDataInst: ApplicationData)
 fun Application.configureAuthentication(
     cronToken: String? = null,
 ) {
-    // allow unauthenticated get only (which blocks gd api requests from cors)
-    install(CORS) {
-        allowMethod(HttpMethod.Options)
-        allowMethod(HttpMethod.Head)
-        allowMethod(HttpMethod.Get)
-        allowMethod(HttpMethod.Query)
-        anyHost()
-    }
-
     install(XForwardedHeaders) {
         useLastProxy()
     }
