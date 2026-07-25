@@ -412,7 +412,7 @@ object LevelsManager {
 
         var primarySearch: Condition = DSL.trueCondition()
 
-        if (params.byUsers != null) {
+        if (!params.byUsers.isNullOrEmpty()) {
             primarySearch = if (params.byUsers.size == 1) {
                 primarySearch.and(Levels.LEVELS.AUTHOR_ID.eq(params.byUsers.first()))
             } else {
@@ -421,7 +421,7 @@ object LevelsManager {
         }
         val searchingCurrentUser = params.byUsers?.size == 1 && params.byUsers.first() == params.unlistedBypassUser
 
-        if (params.byAccounts != null) {
+        if (!params.byAccounts.isNullOrEmpty()) {
             primarySearch = if (params.byAccounts.size == 1) {
                 primarySearch.and(Accounts.ACCOUNTS.ACCOUNT_ID.eq(params.byAccounts.first()))
             } else {
