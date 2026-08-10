@@ -15,7 +15,11 @@ import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.plugins.GJUserPrincipal
+import io.ktor.server.plugins.origin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import java.net.InetAddress
 import kotlin.collections.joinToString
 import kotlin.math.max
 import kotlin.text.toIntOrNull
@@ -27,6 +31,10 @@ suspend fun updateUserScore(call: RoutingCall): Int {
 
     if (formParameters["secret"] != "Wmfd2893gb7") {
         throw InvalidGJRequestException()
+    }
+
+    val clientIp = withContext(Dispatchers.IO) {
+        InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
@@ -42,6 +50,7 @@ suspend fun updateUserScore(call: RoutingCall): Int {
         coins = assertGJNonNull(formParameters["coins"]?.toIntOrNull()),
         special = assertGJNonNull(formParameters["special"]?.toIntOrNull()),
         gameVersion = gameVersion,
+        ip = clientIp,
         diamonds = formParameters["diamonds"]?.toIntOrNull() ?: 0,
         color3 = formParameters["color3"]?.toIntOrNull() ?: color2,
         accIcon = formParameters["accIcon"]?.toIntOrNull() ?: 0,
@@ -123,7 +132,7 @@ suspend fun getScores(call: RoutingCall): String {
     val users = when (type) {
         "top" -> UsersManager.getTopUsers(sortType, keepId, gameVersion, count)
         "relative" -> UsersManager.getRelativeUser(sortType, assertGJNonNull(userId), keepId, gameVersion, count)
-        "week" -> UsersManager.getTopWeek(sortType, keepId, count, false)
+        "week" -> UsersManager.getTopWeek(sortType, keepId, count, false, gameVersion)
         "creators" -> UsersManager.getTopUsers(UsersManager.TopStatType.CREATOR_POINTS, keepId, null, count)
         else -> throw InvalidGJRequestException()
     }

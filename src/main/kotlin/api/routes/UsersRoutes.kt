@@ -44,25 +44,27 @@ fun Application.configureApiUsers() {
         get("/v2/users/top") {
             val type = call.request.queryParameters["type"] ?: "stars"
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
+            val maxVersion = call.request.queryParameters["max_version"]?.toIntOrNull() ?: 19
 
             val typeEnum = UsersManager.TopStatType.entries.find {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val users = UsersManager.getTopUsers(typeEnum, null, 19, count)
+            val users = UsersManager.getTopUsers(typeEnum, null, maxVersion, count)
 
             call.respond(SuccessResponse(users))
         }
         get("/v2/users/top-recent") {
             val period = call.request.queryParameters["daily"].toBoolean()
             val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: 250).coerceIn(1, 500)
+            val maxVersion = call.request.queryParameters["max_version"]?.toIntOrNull() ?: 19
 
             val type = call.request.queryParameters["type"] ?: "stars"
             val typeEnum = UsersManager.TopStatType.entries.find {
                 it.name.equals(type, true)
             } ?: return@get call.respond(FailureResponse(ApiInvalidRequestError()))
 
-            val users = UsersManager.getTopWeek(typeEnum, null, count, period)
+            val users = UsersManager.getTopWeek(typeEnum, null, count, period, maxVersion)
 
             call.respond(SuccessResponse(users))
         }

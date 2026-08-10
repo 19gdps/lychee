@@ -28,12 +28,20 @@ import org.jooq.lychee.tables.Bans
 import org.jooq.lychee.tables.Chests
 import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.PointShares
+import org.jooq.postgres.extensions.types.Inet
+import java.net.InetAddress
 import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.toKotlinUuid
 
 const val MAX_STATS_TOLERANCE = 1.1
+
+// hardcoded stats limits that we use when submitting scores to enforce "reasonable" values
+// these values are intentionally far beyond reasonable to prevent false positives after several years
+const val MAX_STARS_LIMIT = 500_000
+const val MAX_DEMONS_LIMIT = 10_000
+const val MAX_COINS_LIMIT = 1_000
 
 object UsersManager {
     data class UserPair(
@@ -105,6 +113,7 @@ object UsersManager {
         val special: Int,
 
         val gameVersion: Int,
+        val ip: InetAddress? = null,
         val diamonds: Int = 0,
         val color3: Int = 0,
         val accIcon: Int = 0,
@@ -121,6 +130,8 @@ object UsersManager {
 
     context(application: ApplicationData)
     suspend fun updateScore(id: Int, stats: UserStats) {
+        val ip = if (stats.ip != null) Inet.inet(stats.ip) else null
+
         val currentStats = application.dsl
             .select(
                 Users.USERS.STARS,
@@ -157,6 +168,7 @@ object UsersManager {
             .set(Users.USERS.STARS_MAX, starsMax)
             .set(Users.USERS.STATS_UPDATED, currentOffsetDateTime())
             .set(Users.USERS.STATS_VERSION, stats.gameVersion)
+            .set(Users.USERS.STATS_IP, ip)
             .set(Users.USERS.DIAMONDS, stats.diamonds)
             .set(Users.USERS.COLOR3, stats.color3)
             .set(Users.USERS.CUBE, stats.accIcon)
@@ -179,9 +191,23 @@ object UsersManager {
             UserStatGains.USER_STAT_GAINS.DEMONS,
             UserStatGains.USER_STAT_GAINS.STARS_MAX,
             UserStatGains.USER_STAT_GAINS.COINS,
+            UserStatGains.USER_STAT_GAINS.IP,
+            UserStatGains.USER_STAT_GAINS.GAME_VERSION
         )
-            .values(id, starsMod, demonsMod, starsMaxMod, coinsMod)
+            .values(
+                id,
+                starsMod,
+                demonsMod,
+                starsMaxMod,
+                coinsMod,
+                ip,
+                stats.gameVersion
+            )
             .awaitSingle()
+
+        if (stats.stars > MAX_STARS_LIMIT || stats.demons > MAX_DEMONS_LIMIT || stats.coins > MAX_COINS_LIMIT) {
+            createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload")
+        }
     }
 
     enum class TopStatType {
@@ -372,7 +398,7 @@ object UsersManager {
     }
 
     context(application: ApplicationData)
-    suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false): List<ApiUser> {
+    suspend fun getTopWeek(sort: TopStatType, keepId: String?, count: Int, byDay: Boolean = false, maxVersion: Int? = null): List<ApiUser> {
         val sumField = sum(UserStatGains.USER_STAT_GAINS.STARS_MAX)
             .`as`("STARS_GAIN")
         val demonsSumField = sum(UserStatGains.USER_STAT_GAINS.DEMONS)
@@ -407,6 +433,7 @@ object UsersManager {
             .where(UserStatGains.USER_STAT_GAINS.TIMESTAMP
                 .ge(currentOffsetDateTime().sub(if (byDay) 1 else 7))
                 .and(Bans.BANS.USER_ID.isNull()))
+                .and(if (maxVersion != null) UserStatGains.USER_STAT_GAINS.GAME_VERSION.le(maxVersion) else trueCondition())
             .groupBy(UserStatGains.USER_STAT_GAINS.USER_ID)
             .orderBy(rankField)
             .limit(count)
