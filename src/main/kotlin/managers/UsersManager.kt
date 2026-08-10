@@ -206,7 +206,9 @@ object UsersManager {
             .awaitSingle()
 
         if (stats.stars > MAX_STARS_LIMIT || stats.demons > MAX_DEMONS_LIMIT || stats.coins > MAX_COINS_LIMIT) {
-            createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload")
+            if (!hasBan(id, BanTypes.LEADERBOARD)) {
+                createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload")
+            }
         }
     }
 

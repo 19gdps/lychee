@@ -127,6 +127,10 @@ fun Application.configureApiUsers() {
                     it.literal.equals(body.type, true)
                 } ?: return@post call.respond(FailureResponse(ApiInvalidRequestError()))
 
+                if (UsersManager.hasBan(userId, type)) {
+                    return@post call.respond(HttpStatusCode.Created)
+                }
+
                 val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
                 val details = AccountsManager.getAccountDetails(account.accountId)
 
