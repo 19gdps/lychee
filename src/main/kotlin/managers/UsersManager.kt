@@ -812,7 +812,7 @@ object UsersManager {
                 )
             }
 
-        return Paginated(data, count)
+        return Paginated(data, total)
     }
 
     @OptIn(ExperimentalUuidApi::class)
