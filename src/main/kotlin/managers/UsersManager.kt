@@ -30,6 +30,7 @@ import org.jooq.lychee.tables.CommentActions
 import org.jooq.lychee.tables.PointShares
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
+import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.ExperimentalUuidApi
@@ -100,6 +101,29 @@ object UsersManager {
             accountId = user.value3(),
             userName = user.value2()!!,
         )
+    }
+
+    context(application: ApplicationData)
+    suspend fun checkStatGainsLimit(userId: Int, ip: InetAddress): Boolean {
+        val inet = Inet.inet(ip)
+
+        val targetTime = OffsetDateTime.now().minusMinutes(1)
+        val perMinute = application.dsl.selectCount()
+            .from(UserStatGains.USER_STAT_GAINS)
+            .where(UserStatGains.USER_STAT_GAINS.USER_ID.ne(userId)
+                .or(UserStatGains.USER_STAT_GAINS.IP.eq(inet)))
+            .and(UserStatGains.USER_STAT_GAINS.TIMESTAMP.ge(targetTime))
+            .awaitSingle().value1()
+
+        val perHourTargetTime = OffsetDateTime.now().minusMinutes(60)
+        val perHour = application.dsl.selectCount()
+            .from(UserStatGains.USER_STAT_GAINS)
+            .where(UserStatGains.USER_STAT_GAINS.USER_ID.ne(userId)
+                .and(UserStatGains.USER_STAT_GAINS.IP.eq(inet)))
+            .and(UserStatGains.USER_STAT_GAINS.TIMESTAMP.ge(perHourTargetTime))
+            .awaitSingle().value1()
+
+        return perMinute >= 2 || perHour >= 5
     }
 
     data class UserStats(

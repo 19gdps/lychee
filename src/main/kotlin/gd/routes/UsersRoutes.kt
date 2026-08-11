@@ -37,6 +37,12 @@ suspend fun updateUserScore(call: RoutingCall): Int {
         InetAddress.getByName(call.request.origin.remoteAddress)
     }
 
+    val (user, _) = call.principal<GJUserPrincipal>()!!
+
+    if (UsersManager.checkStatGainsLimit(user, clientIp)) {
+        return user
+    }
+
     val gameVersion = assertGJNonNull(formParameters["gameVersion"]?.toIntOrNull())
     val color2 = assertGJNonNull(formParameters["color2"]?.toIntOrNull())
 
@@ -65,7 +71,6 @@ suspend fun updateUserScore(call: RoutingCall): Int {
         accJetpack = formParameters["accJetpack"]?.toIntOrNull() ?: 0,
     )
 
-    val (user, _) = call.principal<GJUserPrincipal>()!!
     UsersManager.updateScore(user, stats)
 
     return user
