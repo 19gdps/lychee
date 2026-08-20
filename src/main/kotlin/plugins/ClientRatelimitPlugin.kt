@@ -6,6 +6,7 @@ import io.ktor.client.plugins.api.createClientPlugin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -29,18 +30,15 @@ val ClientRatelimit: ClientPlugin<ClientRatelimitConfig> = createClientPlugin(
     val defaultMax = pluginConfig.requestMax
     val defaultDuration = pluginConfig.requestBlock
 
-    val blockMutex = Mutex()
-
-    val domainBlocks: MutableMap<String, DomainBlock> = mutableMapOf()
+    val domainBlocks: MutableMap<String, DomainBlock> = ConcurrentHashMap<String, DomainBlock>()
 
     on(Send) { request ->
         val domain = request.url.host
 
-        val block = blockMutex.withLock {
-            domainBlocks.getOrPut(domain) {
-                DomainBlock(requestCount = defaultMax)
-            }
+        val block = domainBlocks.getOrPut(domain) {
+            DomainBlock(requestCount = defaultMax)
         }
+
         block.mutex.withLock {
             val waitPeriod = block.nextRefresh - Clock.System.now()
             if (block.requestCount <= 0) {

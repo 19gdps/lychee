@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "dev.xyze.lychee"
-version = "1.1.3"
+version = "1.1.4"
 
 tasks.test {
     useJUnitPlatform()
@@ -171,6 +171,7 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.config.yaml)
+    implementation(libs.ktor.server.rate.limit)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)

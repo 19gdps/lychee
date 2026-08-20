@@ -11,6 +11,8 @@ import dev.xyze.lychee.gd.models.GJError
 import dev.xyze.lychee.gd.models.GJSong
 import dev.xyze.lychee.gd.models.InvalidGJRequestException
 import dev.xyze.lychee.managers.SongsManager
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -35,8 +37,10 @@ suspend fun getSongInfo(call: RoutingCall): String {
 context(applicationData: ApplicationData)
 fun Application.configureSongs() {
     routing {
-        post("/getGJSongInfo.php") {
-            call.respondText(getSongInfo(call))
+        rateLimit(RateLimitName("fetch")) {
+            post("/getGJSongInfo.php") {
+                call.respondText(getSongInfo(call))
+            }
         }
         post("/getCustomContentURL.php") {
             val contentUrl = assertGJNonNull(applicationData.generalConfig.contentUrl)

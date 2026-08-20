@@ -22,6 +22,8 @@ import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
@@ -113,56 +115,59 @@ fun Application.configureApiLevels() {
 
                 call.respond(HttpStatusCode.NoContent)
             }
-            post("/v2/levels/reupload") {
-                val account = call.principal<GJAccountPrincipal>()
-                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                val params = call.receive<ReuploadLevelData>()
+            rateLimit(RateLimitName("fetch")) {
+                post("/v2/levels/reupload") {
+                    val account = call.principal<GJAccountPrincipal>()
+                        ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                val baseUrl = parseUrl(params.baseUrl)
-                    ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                    val params = call.receive<ReuploadLevelData>()
 
-                if (baseUrl.protocol != URLProtocol.HTTP && baseUrl.protocol != URLProtocol.HTTPS) {
-                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                    val baseUrl = parseUrl(params.baseUrl)
+                        ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+
+                    if (baseUrl.protocol != URLProtocol.HTTP && baseUrl.protocol != URLProtocol.HTTPS) {
+                        return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                    }
+
+                    // somewhat reasonable "pre-2.0" check, even if people are uploading 1.9 levels still (sob)
+                    // https://history.geometrydash.eu/api/v1/search/level/advanced/?filter=cache_game_version%3C=19&sort=online_id:desc
+                    if (baseUrl.host == "www.boomlings.com" && params.levelId >= 12_000_000) {
+                        return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
+                    }
+
+                    val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                    val userIdentifier = ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        ip = clientIp
+                    )
+
+                    if (ActionsManager.checkLevelReuploadLimit(userIdentifier) >= 5) {
+                        return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                    }
+
+                    if (ActionsManager.checkLevelReuploaded(params.levelId, baseUrl.host)) {
+                        return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.REUPLOAD_EXISTS)))
+                    }
+
+                    val levelId = LevelsManager.reuploadLevel(baseUrl, params.levelId, clientIp)
+                        ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.FETCH_FAILED)))
+
+                    if (levelId == -1) {
+                        return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
+                    } else if (levelId == -2) {
+                        return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
+                    }
+
+                    ActionsManager.insertLevelReupload(
+                        userIdentifier,
+                        levelId,
+                        params.levelId,
+                        baseUrl.host
+                    )
+
+                    call.respond(SuccessResponse(levelId))
                 }
-
-                // somewhat reasonable "pre-2.0" check, even if people are uploading 1.9 levels still (sob)
-                // https://history.geometrydash.eu/api/v1/search/level/advanced/?filter=cache_game_version%3C=19&sort=online_id:desc
-                if (baseUrl.host == "www.boomlings.com" && params.levelId >= 12_000_000) {
-                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
-                }
-
-                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                val userIdentifier = ActionsManager.ActionsUserIdentifier(
-                    accountId = account.accountId,
-                    ip = clientIp
-                )
-
-                if (ActionsManager.checkLevelReuploadLimit(userIdentifier) >= 5) {
-                    return@post call.respond(FailureResponse(ApiRatelimitedError()))
-                }
-
-                if (ActionsManager.checkLevelReuploaded(params.levelId, baseUrl.host)) {
-                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.REUPLOAD_EXISTS)))
-                }
-
-                val levelId = LevelsManager.reuploadLevel(baseUrl, params.levelId, clientIp)
-                    ?: return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.FETCH_FAILED)))
-
-                if (levelId == -1) {
-                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.LEVEL_TOO_RECENT)))
-                } else if (levelId == -2) {
-                    return@post call.respond(FailureResponse(ApiReuploadFailedError(ReuploadErrorCode.INVALID_DATA)))
-                }
-
-                ActionsManager.insertLevelReupload(
-                    userIdentifier,
-                    levelId,
-                    params.levelId,
-                    baseUrl.host
-                )
-
-                call.respond(SuccessResponse(levelId))
             }
         }
         get("/v2/levels/shared-points") {

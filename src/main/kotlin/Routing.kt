@@ -4,15 +4,20 @@ import dev.xyze.lychee.api.models.ApiInternalServerError
 import dev.xyze.lychee.api.models.ApiInvalidCredentialsError
 import dev.xyze.lychee.api.models.ApiInvalidRequestError
 import dev.xyze.lychee.api.models.ApiNotFoundError
+import dev.xyze.lychee.api.models.ApiRatelimitedError
 import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.CannotTransformContentToTypeException
+import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimit
+import io.ktor.server.plugins.ratelimit.RateLimitName
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
+import kotlin.time.Duration.Companion.seconds
 
 fun isApiPath(call: ApplicationCall): Boolean {
     val path = call.request.path().trimStart('/')
@@ -29,6 +34,13 @@ suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
 }
 
 fun Application.configureRouting() {
+    install(RateLimit) {
+        register(RateLimitName("fetch")) {
+            rateLimiter(limit = 5, refillPeriod = 10.seconds)
+            requestKey { call -> call.request.origin.remoteAddress }
+        }
+    }
+
     install(StatusPages) {
         status(HttpStatusCode.Unauthorized) {
             if (isApiPath(call)) {
@@ -43,6 +55,14 @@ fun Application.configureRouting() {
                 call.respond(HttpStatusCode.NotFound, FailureResponse(ApiNotFoundError()))
             } else {
                 call.respondText("-1", status = HttpStatusCode.NotFound)
+            }
+        }
+
+        status(HttpStatusCode.TooManyRequests) {
+            if (isApiPath(call)) {
+                call.respond(HttpStatusCode.TooManyRequests, FailureResponse(ApiRatelimitedError()))
+            } else {
+                call.respondText("-1", status = HttpStatusCode.TooManyRequests)
             }
         }
 

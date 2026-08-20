@@ -16,6 +16,8 @@ import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
@@ -63,33 +65,35 @@ fun Application.configureApiSongs() {
         }
 
         authenticate("api") {
-            post("/v2/songs/reupload") {
-                val account = call.principal<GJAccountPrincipal>()
-                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+            rateLimit(RateLimitName("fetch")) {
+                post("/v2/songs/reupload") {
+                    val account = call.principal<GJAccountPrincipal>()
+                        ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
 
-                val params = call.receive<ReuploadSongData>()
+                    val params = call.receive<ReuploadSongData>()
 
-                val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride)
+                    val songId = SongsManager.reuploadSong(params.url, params.nameOverride, params.authorOverride)
 
-                if (songId > 0) {
-                    val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-                    ActionsManager.insertSongReupload(
-                        ActionsManager.ActionsUserIdentifier(
-                            accountId = account.accountId,
-                            ip = clientIp
-                        ), songId, params.url,
-                    )
+                    if (songId > 0) {
+                        val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                        ActionsManager.insertSongReupload(
+                            ActionsManager.ActionsUserIdentifier(
+                                accountId = account.accountId,
+                                ip = clientIp
+                            ), songId, params.url,
+                        )
 
-                    call.respond(SuccessResponse(songId))
-                } else {
-                    val errorCode = when (songId) {
-                        -4 -> ReuploadErrorCode.FETCH_FAILED
-                        -3 -> ReuploadErrorCode.REUPLOAD_EXISTS
-                        -2 -> ReuploadErrorCode.INVALID_DATA
-                        else -> ReuploadErrorCode.GENERIC
+                        call.respond(SuccessResponse(songId))
+                    } else {
+                        val errorCode = when (songId) {
+                            -4 -> ReuploadErrorCode.FETCH_FAILED
+                            -3 -> ReuploadErrorCode.REUPLOAD_EXISTS
+                            -2 -> ReuploadErrorCode.INVALID_DATA
+                            else -> ReuploadErrorCode.GENERIC
+                        }
+
+                        call.respond(FailureResponse(ApiReuploadFailedError(errorCode)))
                     }
-
-                    call.respond(FailureResponse(ApiReuploadFailedError(errorCode)))
                 }
             }
 
