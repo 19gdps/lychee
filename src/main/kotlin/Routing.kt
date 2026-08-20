@@ -9,6 +9,7 @@ import dev.xyze.lychee.api.models.FailureResponse
 import dev.xyze.lychee.gd.models.GJError
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.CannotTransformContentToTypeException
 import io.ktor.server.plugins.origin
@@ -39,6 +40,10 @@ fun Application.configureRouting() {
             rateLimiter(limit = 5, refillPeriod = 10.seconds)
             requestKey { call -> call.request.origin.remoteAddress }
         }
+    }
+
+    install(HttpRequestLifecycle) {
+        cancelCallOnClose = true
     }
 
     install(StatusPages) {
