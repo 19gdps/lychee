@@ -39,18 +39,21 @@ val ClientRatelimit: ClientPlugin<ClientRatelimitConfig> = createClientPlugin(
             DomainBlock(requestCount = defaultMax)
         }
 
-        block.mutex.withLock {
-            val waitPeriod = block.nextRefresh - Clock.System.now()
-            if (block.requestCount <= 0) {
-                delay(waitPeriod)
-                block.requestCount = defaultMax
-            }
+        try {
+            block.mutex.withLock {
+                val waitPeriod = block.nextRefresh - Clock.System.now()
+                if (block.requestCount <= 0) {
+                    delay(waitPeriod)
+                    block.requestCount = defaultMax
+                }
 
-            block.requestCount--
+                block.requestCount--
 
-            proceed(request).also {
-                block.nextRefresh = Clock.System.now() + defaultDuration
+                proceed(request)
             }
+        } finally {
+            // nextRefresh should be based on when the request actually completed
+            block.nextRefresh = Clock.System.now() + defaultDuration
         }
     }
 }
