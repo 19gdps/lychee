@@ -18,6 +18,7 @@ import io.ktor.server.plugins.ratelimit.RateLimitName
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
+import io.ktor.utils.io.ConnectionClosedException
 import kotlin.time.Duration.Companion.seconds
 
 fun isApiPath(call: ApplicationCall): Boolean {
@@ -36,6 +37,14 @@ suspend fun displayInternalError(call: ApplicationCall, cause: Throwable) {
 
 fun Application.configureRouting() {
     install(RateLimit) {
+        global {
+            rateLimiter(limit = 100, refillPeriod = 5.seconds)
+            requestKey { call -> call.request.origin.remoteAddress }
+        }
+        register(RateLimitName("db")) {
+            rateLimiter(limit = 5, refillPeriod = 5.seconds)
+            requestKey { call -> call.request.origin.remoteAddress }
+        }
         register(RateLimitName("fetch")) {
             rateLimiter(limit = 5, refillPeriod = 10.seconds)
             requestKey { call -> call.request.origin.remoteAddress }
@@ -93,6 +102,10 @@ fun Application.configureRouting() {
 
         exception<IllegalArgumentException> { call, cause ->
             displayInternalError(call, cause)
+        }
+
+        exception<ConnectionClosedException> { _, _ ->
+            // discard for now
         }
 
         exception<Throwable> { call, cause ->

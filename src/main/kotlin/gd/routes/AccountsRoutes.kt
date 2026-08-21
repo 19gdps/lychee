@@ -23,6 +23,8 @@ import dev.xyze.lychee.utils.WordFilter
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -351,11 +353,14 @@ fun Application.configureAccounts() {
         post("/accounts/syncGJAccount.php") {
             call.respondText(syncAccount(call))
         }
-        post("/accounts/loginGJAccount.php") {
-            call.respondText(loginAccount(call))
-        }
-        post("/accounts/registerGJAccount.php") {
-            call.respondText(registerAccount(call))
+
+        rateLimit(RateLimitName("db")) {
+            post("/accounts/loginGJAccount.php") {
+                call.respondText(loginAccount(call))
+            }
+            post("/accounts/registerGJAccount.php") {
+                call.respondText(registerAccount(call))
+            }
         }
 
         post("/getAccountURL.php") {

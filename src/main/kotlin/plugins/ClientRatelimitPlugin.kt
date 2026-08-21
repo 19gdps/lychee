@@ -6,9 +6,11 @@ import io.ktor.client.plugins.api.createClientPlugin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -39,7 +41,9 @@ val ClientRatelimit: ClientPlugin<ClientRatelimitConfig> = createClientPlugin(
             DomainBlock(requestCount = defaultMax)
         }
 
-        try {
+        // most clients (including Cloudflare) will time out prior to this period ending
+        // so this is for malicious users who are deliberately holding onto the connection to keep the queue stuffed
+        withTimeout(5.minutes) {
             block.mutex.withLock {
                 val waitPeriod = block.nextRefresh - Clock.System.now()
                 if (block.requestCount <= 0) {
@@ -49,11 +53,13 @@ val ClientRatelimit: ClientPlugin<ClientRatelimitConfig> = createClientPlugin(
 
                 block.requestCount--
 
-                proceed(request)
+                try {
+                    proceed(request)
+                } finally {
+                    // nextRefresh should be based on when the request actually completed
+                    block.nextRefresh = Clock.System.now() + defaultDuration
+                }
             }
-        } finally {
-            // nextRefresh should be based on when the request actually completed
-            block.nextRefresh = Clock.System.now() + defaultDuration
         }
     }
 }

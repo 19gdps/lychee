@@ -13,6 +13,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.response.respond
 import io.ktor.server.routing.application
 import io.ktor.server.routing.get
@@ -121,9 +123,12 @@ fun Application.configureApiActions() {
             }
         }
 
-        get("/v2/stats") {
-            call.respond(SuccessResponse(ActionsManager.getFullStats()))
+        rateLimit(RateLimitName("db")) {
+            get("/v2/stats") {
+                call.respond(SuccessResponse(ActionsManager.getFullStats()))
+            }
         }
+
         get("/v2/stats-short") {
             call.respond(SuccessResponse(ActionsManager.getStatsShort(
                 ShortStatTypes.entries.toList()

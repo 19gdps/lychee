@@ -20,6 +20,8 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import kotlinx.serialization.json.*
 import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -119,49 +121,53 @@ fun Application.configureApiAccounts() {
                 put("message", "Successfully logged out!")
             })
         }
-        post("/api/login") {
-            // username={}&password={}
-            // {success: false, error: String}
-            // {success: true, message: String, authkey: String}
-            val params = call.receiveParameters()
-            val username = params["username"]
-            val password = params["password"]
+        rateLimit(RateLimitName("db")) {
+            post("/api/login") {
+                // username={}&password={}
+                // {success: false, error: String}
+                // {success: true, message: String, authkey: String}
+                val params = call.receiveParameters()
+                val username = params["username"]
+                val password = params["password"]
 
-            if (username.isNullOrBlank() || password.isNullOrBlank()) {
-                call.respond(buildJsonObject {
+                if (username.isNullOrBlank() || password.isNullOrBlank()) {
+                    call.respond(buildJsonObject {
                         put("success", false)
                         put("error", "Invalid parameters")
-                })
-                return@post
-            }
+                    })
+                    return@post
+                }
 
-            val clientIp = withContext(Dispatchers.IO) {
-                InetAddress.getByName(call.request.origin.remoteAddress)
-            }
+                val clientIp = withContext(Dispatchers.IO) {
+                    InetAddress.getByName(call.request.origin.remoteAddress)
+                }
 
-            val accountData = AuthManager.checkLoginLimited(clientIp, username, password)
-            val accountId = when (accountData) {
-                is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
-                is AuthManager.AccountLoginResult.Limited -> return@post call.respond(buildJsonObject {
-                    put("success", false)
-                    put("error", "Too many recent login attempts")
-                })
-                is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(buildJsonObject {
-                    put("success", false)
-                    put("error", "Account disabled")
-                })
-                else -> return@post call.respond(buildJsonObject {
-                    put("success", false)
-                    put("error", "Incorrect credentials")
-                })
-            }
+                val accountData = AuthManager.checkLoginLimited(clientIp, username, password)
+                val accountId = when (accountData) {
+                    is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(buildJsonObject {
+                        put("success", false)
+                        put("error", "Too many recent login attempts")
+                    })
 
-            val token = AuthManager.createToken(accountId, clientIp)
-            call.respond(buildJsonObject {
+                    is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(buildJsonObject {
+                        put("success", false)
+                        put("error", "Account disabled")
+                    })
+
+                    else -> return@post call.respond(buildJsonObject {
+                        put("success", false)
+                        put("error", "Incorrect credentials")
+                    })
+                }
+
+                val token = AuthManager.createToken(accountId, clientIp)
+                call.respond(buildJsonObject {
                     put("success", true)
                     put("message", "Successfully logged in!")
                     put("authkey", token)
-            })
+                })
+            }
         }
         post("/api/session") {
             // authkey={}
@@ -199,60 +205,74 @@ fun Application.configureApiAccounts() {
 
             call.respond(SuccessResponse(AccountsManager.searchAccounts(query, page, count, byRecent)))
         }
-        post("/v2/accounts/login") {
-            val params = call.receive<LoginRequestData>()
 
-            val clientIp = withContext(Dispatchers.IO) {
-                InetAddress.getByName(call.request.origin.remoteAddress)
+        rateLimit(RateLimitName("db")) {
+            post("/v2/accounts/login") {
+                val params = call.receive<LoginRequestData>()
+
+                val clientIp = withContext(Dispatchers.IO) {
+                    InetAddress.getByName(call.request.origin.remoteAddress)
+                }
+
+                val accountData = AuthManager.checkLoginLimited(clientIp, params.username, params.password)
+                val accountId = when (accountData) {
+                    is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(
+                        FailureResponse(
+                            ApiRatelimitedError()
+                        )
+                    )
+
+                    is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(
+                        FailureResponse(
+                            ApiActivationRequiredError()
+                        )
+                    )
+
+                    else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                }
+
+                val token = AuthManager.createToken(accountId, clientIp)
+                call.respond(SuccessResponse(LoginResponseData(token)))
             }
 
-            val accountData = AuthManager.checkLoginLimited(clientIp, params.username, params.password)
-            val accountId = when (accountData) {
-                is AuthManager.AccountLoginResult.Success -> accountData.account.accountId
-                is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
-                is AuthManager.AccountLoginResult.Disabled -> return@post call.respond(FailureResponse(ApiActivationRequiredError()))
-                else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+            post("/v2/accounts/register") {
+                val params = call.receive<RegisterRequestData>()
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                if (!AuthManager.validateCaptcha(params.challenge, clientIp, "register")) {
+                    return@post call.respond(FailureResponse(ApiInvalidRequestError()))
+                }
+
+                if (AccountsManager.checkAccountLimit(clientIp) > 1) {
+                    call.respond(FailureResponse(ApiRatelimitedError()))
+                    return@post
+                }
+
+                val filteredUsername = WordFilter.filterAndCheck(params.username)
+                    ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.USERNAME_TAKEN)))
+
+                val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email)
+                if (detailsCheck != RegistrationResult.SUCCESS) {
+                    call.respond(FailureResponse(ApiInvalidRegistrationError(detailsCheck)))
+                    return@post
+                }
+
+                val accountId =
+                    AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp)
+
+                val user = UsersManager.createUser(null, filteredUsername)
+                AccountsManager.updateAccountUser(accountId, user.userId)
+
+                if (applicationData.generalConfig.accountVerification) {
+                    val token = AccountsManager.beginReset(params.email, true)
+                    EmailManager.sendAccountVerificationEmail(params.email, token)
+                } else {
+                    AccountsManager.verifyAccount(accountId, true)
+                }
+
+                call.respond(HttpStatusCode.Created)
             }
-
-            val token = AuthManager.createToken(accountId, clientIp)
-            call.respond(SuccessResponse(LoginResponseData(token)))
-        }
-
-        post("/v2/accounts/register") {
-            val params = call.receive<RegisterRequestData>()
-
-            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
-            if (!AuthManager.validateCaptcha(params.challenge, clientIp, "register")) {
-                return@post call.respond(FailureResponse(ApiInvalidRequestError()))
-            }
-
-            if (AccountsManager.checkAccountLimit(clientIp) > 1) {
-                call.respond(FailureResponse(ApiRatelimitedError()))
-                return@post
-            }
-
-            val filteredUsername = WordFilter.filterAndCheck(params.username)
-                ?: return@post call.respond(FailureResponse(ApiInvalidRegistrationError(RegistrationResult.USERNAME_TAKEN)))
-
-            val detailsCheck = AccountsManager.checkAccountDetails(filteredUsername, params.password, params.email)
-            if (detailsCheck != RegistrationResult.SUCCESS) {
-                call.respond(FailureResponse(ApiInvalidRegistrationError(detailsCheck)))
-                return@post
-            }
-
-            val accountId = AccountsManager.registerAccount(filteredUsername, params.password, params.email, clientIp)
-
-            val user = UsersManager.createUser(null, filteredUsername)
-            AccountsManager.updateAccountUser(accountId, user.userId)
-
-            if (applicationData.generalConfig.accountVerification) {
-                val token = AccountsManager.beginReset(params.email, true)
-                EmailManager.sendAccountVerificationEmail(params.email, token)
-            } else {
-                AccountsManager.verifyAccount(accountId, true)
-            }
-
-            call.respond(HttpStatusCode.Created)
         }
 
         post("/v2/accounts/begin-reset") {
