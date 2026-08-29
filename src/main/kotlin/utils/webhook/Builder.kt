@@ -107,7 +107,7 @@ fun createRateWebhook(
                 components = listOf(
                     TextDisplayComponent(
                         content = """
-                                **__${escapeMarkdown(level.name)}__ by ${escapeMarkdown(level.author)}**
+                                **${escapeMarkdown(level.name)} by ${escapeMarkdown(level.author)}**
                                 **Level ID:** $id
 
                                 ${emotes?.download ?: "⬇️"} `${formatInt(level.downloads)}`
