@@ -100,11 +100,16 @@ fun initDatabase(
     url: String,
     user: String,
     pass: String,
+    meterRegistry: MeterRegistry? = null,
 ): DSLContext {
     val hikariConfig = HikariConfig().apply {
         this.jdbcUrl = url
         this.username = user
         this.password = pass
+    }
+
+    if (meterRegistry != null) {
+        hikariConfig.metricRegistry = meterRegistry
     }
 
     val dataSource = HikariDataSource(hikariConfig)
@@ -145,11 +150,17 @@ class ApplicationData(
         levelsDirectory = levelsDirectory,
     )
 
-    constructor(config: ApplicationConfig, saveDirectory: Path, levelsDirectory: Path) : this(
+    constructor(
+        config: ApplicationConfig,
+        saveDirectory: Path,
+        levelsDirectory: Path,
+        meterRegistry: MeterRegistry? = null,
+    ) : this(
         dsl = initDatabase(
             config.config("database").property("url").getString(),
             config.config("database").property("user").getString(),
             config.config("database").property("password").getString(),
+            meterRegistry,
         ),
         parseWebhookConfig(
             try {
@@ -173,7 +184,7 @@ class ApplicationData(
                 null
             }
         ),
-        PrometheusMeterRegistry(PrometheusConfig.DEFAULT),
+        meterRegistry,
         saveDirectory,
         levelsDirectory,
     )

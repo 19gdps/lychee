@@ -18,10 +18,14 @@ import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
+import io.ktor.server.auth.authenticate
+import io.ktor.server.metrics.micrometer.MicrometerMetrics
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -98,7 +102,13 @@ fun Application.module() {
     levelsDir.createDirectories()
     saveDir.createDirectories()
 
-    val applicationData = ApplicationData(environment.config, saveDir, levelsDir)
+    // we need this installed before loading the database
+    val meterRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    install(MicrometerMetrics) {
+        registry = meterRegistry
+    }
+
+    val applicationData = ApplicationData(environment.config, saveDir, levelsDir, meterRegistry)
 
     val cronConfig = environment.config.config("cron")
     val cronToken = cronConfig.propertyOrNull("endpoint_token")?.getString()
@@ -110,7 +120,6 @@ fun Application.module() {
 
     context(applicationData) {
         configureAuthentication(cronToken)
-        configureAnalytics()
 
         configureLevels()
         configureComments()
@@ -155,6 +164,11 @@ fun Application.module() {
                 ?.joinToString("/") ?: ""
 
             call.respondRedirect("${applicationData.generalConfig.toolsPageUrl}/legacy-redirect/$path", true)
+        }
+        authenticate("metrics") {
+            get("/metrics") {
+                call.respond(meterRegistry.scrape())
+            }
         }
     }
 
