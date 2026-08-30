@@ -110,6 +110,8 @@ fun Application.module() {
 
     context(applicationData) {
         configureAuthentication(cronToken)
+        configureAnalytics()
+
         configureLevels()
         configureComments()
         configureUsers()

@@ -19,6 +19,7 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.utils.io.ConnectionClosedException
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 fun isApiPath(call: ApplicationCall): Boolean {
@@ -106,6 +107,10 @@ fun Application.configureRouting() {
 
         exception<ConnectionClosedException> { _, _ ->
             // discard for now
+        }
+
+        exception<CancellationException> { _, _ ->
+            // also discard, it only shows when running curl locally /shrug
         }
 
         exception<Throwable> { call, cause ->

@@ -6,9 +6,7 @@ import io.ktor.server.auth.*
 import dev.xyze.lychee.plugins.*
 import io.ktor.server.plugins.doublereceive.*
 import io.ktor.server.plugins.forwardedheaders.*
-import kotlin.uuid.ExperimentalUuidApi
 
-@OptIn(ExperimentalUuidApi::class)
 context(applicationDataInst: ApplicationData)
 fun Application.configureAuthentication(
     cronToken: String? = null,
@@ -40,6 +38,17 @@ fun Application.configureAuthentication(
                     } else {
                         null
                     }
+                }
+            }
+        }
+
+        val metricsToken = applicationDataInst.generalConfig.analyticsToken
+        bearer("metrics") {
+            authenticate { challenge ->
+                if (!metricsToken.isNullOrEmpty() && metricsToken == challenge.token) {
+                    true
+                } else {
+                    null
                 }
             }
         }

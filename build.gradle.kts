@@ -172,6 +172,7 @@ dependencies {
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.config.yaml)
     implementation(libs.ktor.server.rate.limit)
+    implementation(libs.ktor.server.metrics.micrometer)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
@@ -189,6 +190,7 @@ dependencies {
     implementation(libs.spring.security.crypto)
     implementation(libs.postgresql)
     implementation(libs.angus.mail)
+    implementation(libs.micrometer.registry.prometheus)
 
     jooqCodegen(libs.postgresql)
     jooqCodegen(libs.jooq.postgres.extensions)

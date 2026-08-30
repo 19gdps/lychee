@@ -8,6 +8,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.ApplicationConfigurationException
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import java.nio.file.Path
 import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
@@ -62,6 +65,7 @@ data class GeneralConfig(
     val turnstileSecret: String? = null,
     val contentUrl: String? = null,
     val serverUrl: String? = null,
+    val analyticsToken: String? = null,
 )
 
 fun parseGeneralConfig(config: ApplicationConfig) = config.run {
@@ -72,6 +76,7 @@ fun parseGeneralConfig(config: ApplicationConfig) = config.run {
         propertyOrNull("turnstile_secret")?.getString(),
         propertyOrNull("content_url")?.getString(),
         propertyOrNull("server_url")?.getString(),
+        propertyOrNull("analytics_token")?.getString(),
     )
 }
 
@@ -115,6 +120,7 @@ class ApplicationData(
     val emailConfig: EmailConfig? = null,
     val generalConfig: GeneralConfig,
     val updateConfig: UpdateConfig? = null,
+    val analyticsRegistry: MeterRegistry? = null,
     val saveDirectory: Path,
     val levelsDirectory: Path,
 ) {
@@ -167,6 +173,7 @@ class ApplicationData(
                 null
             }
         ),
+        PrometheusMeterRegistry(PrometheusConfig.DEFAULT),
         saveDirectory,
         levelsDirectory,
     )
