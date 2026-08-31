@@ -144,6 +144,8 @@ object LevelsManager {
 
             val dataId = createLevelData(info, levelId, dataFilename, levelHash)!!
 
+            application.analyticsRegistry?.counter("user.stats", "type", "level_update")?.increment()
+
             ActionsManager.insertLevelUpdate(
                 ActionsManager.ActionsUserIdentifier(
                     accountId = accountId,
@@ -163,6 +165,8 @@ object LevelsManager {
                 .awaitSingle().levelId!!
 
             val dataId = createLevelData(info, levelId, dataFilename, levelHash)!!
+
+            application.analyticsRegistry?.counter("user.stats", "type", "level_upload")?.increment()
 
             ActionsManager.insertLevelUpload(
                 ActionsManager.ActionsUserIdentifier(
@@ -1211,6 +1215,8 @@ object LevelsManager {
 
     context(application: ApplicationData)
     suspend fun markLevelDeleted(levelId: Int) {
+        application.analyticsRegistry?.counter("user.stats", "type", "level_delete")?.increment()
+
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.SOFT_DELETED, DSL.currentOffsetDateTime())
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1345,6 +1351,8 @@ object LevelsManager {
 
     context(application: ApplicationData)
     suspend fun rateLevel(levelId: Int, stars: Int, difficulty: Int, demon: Boolean, auto: Boolean, rating: Int) {
+        application.analyticsRegistry?.counter("user.stats", "type", "level_rate")?.increment()
+
         application.dsl.update(Levels.LEVELS)
             .set(Levels.LEVELS.STARS, stars)
             .set(Levels.LEVELS.DIFFICULTY, difficulty)

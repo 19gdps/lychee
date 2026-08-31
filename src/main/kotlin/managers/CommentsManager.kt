@@ -55,6 +55,8 @@ object CommentsManager {
             return -1
         }
 
+        application.analyticsRegistry?.counter("user.stats", "type", "comment_upload")?.increment()
+
         return application.dsl.insertInto(
             Comments.COMMENTS,
             Comments.COMMENTS.LEVEL_ID, Comments.COMMENTS.AUTHOR_ID,
@@ -113,6 +115,8 @@ object CommentsManager {
 
         val inet = Inet.inet(ip)
 
+        application.analyticsRegistry?.counter("user.stats", "type", "comment_like")?.increment()
+
         application.dsl.transactionCoroutine { trx ->
             trx.dsl().insertInto(
                 CommentActions.COMMENT_ACTIONS,
@@ -149,6 +153,8 @@ object CommentsManager {
 
     context(application: ApplicationData)
     suspend fun deleteComment(commentId: Long) {
+        application.analyticsRegistry?.counter("user.stats", "type", "comment_delete")?.increment()
+
         application.dsl.deleteFrom(Comments.COMMENTS)
             .where(Comments.COMMENTS.COMMENT_ID.eq(commentId))
             .awaitSingle()

@@ -96,6 +96,8 @@ object LevelActionsManager {
         val inet = Inet.inet(ip)
         val value = if (isLike) 1 else -1
 
+        application.analyticsRegistry?.counter("user.stats", "type", "level_like")?.increment()
+
         application.dsl.transactionCoroutine { trx ->
             trx.dsl().insertInto(
                 LevelActions.LEVEL_ACTIONS,
@@ -119,6 +121,8 @@ object LevelActionsManager {
         }
 
         val inet = Inet.inet(ip)
+
+        application.analyticsRegistry?.counter("user.stats", "type", "level_download")?.increment()
 
         application.dsl.transactionCoroutine { trx ->
             trx.dsl().insertInto(
@@ -144,6 +148,8 @@ object LevelActionsManager {
 
         val inet = Inet.inet(ip)
 
+        application.analyticsRegistry?.counter("user.stats", "type", "level_report")?.increment()
+
         application.dsl.insertInto(
             LevelActions.LEVEL_ACTIONS,
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
@@ -167,6 +173,8 @@ object LevelActionsManager {
 
         val inet = Inet.inet(ip)
 
+        application.analyticsRegistry?.counter("user.stats", "type", "level_difficulty")?.increment()
+
         application.dsl.insertInto(
             LevelActions.LEVEL_ACTIONS,
             LevelActions.LEVEL_ACTIONS.LEVEL_ID, LevelActions.LEVEL_ACTIONS.VALUE,
@@ -189,6 +197,8 @@ object LevelActionsManager {
         }
 
         val inet = Inet.inet(ip)
+
+        application.analyticsRegistry?.counter("user.stats", "type", "level_stars")?.increment()
 
         application.dsl.insertInto(
             LevelActions.LEVEL_ACTIONS,
@@ -222,6 +232,8 @@ object LevelActionsManager {
             .awaitSingle()
 
         val wasSent = rateCheck.value1() != null || (rateCheck.value2() ?: 0) > 0
+
+        application.analyticsRegistry?.counter("user.stats", "type", "level_send")?.increment()
 
         val inet = Inet.inet(ip)
 

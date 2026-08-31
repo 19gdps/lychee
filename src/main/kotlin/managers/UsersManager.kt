@@ -234,6 +234,8 @@ object UsersManager {
                 createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload")
             }
         }
+
+        application.analyticsRegistry?.counter("user.stats", "type", "user_score")?.increment()
     }
 
     enum class TopStatType {

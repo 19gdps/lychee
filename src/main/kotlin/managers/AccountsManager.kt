@@ -86,6 +86,8 @@ object AccountsManager {
             this.promoteAccount(registeredId, 3)
         }
 
+        application.analyticsRegistry?.counter("user.stats", "type", "account_register")?.increment()
+
         return registeredId
     }
 
