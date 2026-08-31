@@ -13,15 +13,17 @@ To build or run the project, use one of the following tasks:
 | `./gradlew test`              | Run the tests                                                        |
 | `./gradlew build`             | Build everything                                                     |
 | `buildFatJar`                 | Build an executable JAR of the server with all dependencies included |
-| `buildImage`                  | Build the docker image to use with the fat JAR                       |
-| `publishImageToLocalRegistry` | Publish the docker image locally                                     |
 | `run`                         | Run the server                                                       |
-| `runDocker`                   | Run using the local docker image                                     |
 | `jooqCodegen`                 | Performs codegen after a database update                             |
 
 Codegen requires Docker to be installed :(
 
-All configuration is provided in [application.yaml](./src/main/resources/application.yaml). You can provide a custom application config through passing the `config` parameter: `-config=application.yaml`, or use the listed environment variables to modify specific ones.
+All configuration is provided in [application.yaml](./src/main/resources/application.yaml).
+You can provide a custom application config through passing the `config` parameter: `-config=application.yaml`, or use the listed environment variables to modify specific ones.
+At minimum, you will need the `database.url`, `database.user`, `database.pass` and `general.tools_page_base` variables defined.
+
+A [Dockerfile](Dockerfile) is also provided.
+The data directory (`/data`) can be mounted as a volume to have levels/saves persist.
 
 ## Cron Jobs
 

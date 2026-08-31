@@ -18,6 +18,7 @@ import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
 import dev.xyze.lychee.managers.UsersManager
 import dev.xyze.lychee.utils.commands.*
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
 import io.ktor.server.metrics.micrometer.MicrometerMetrics
 import io.ktor.server.response.respond
@@ -169,6 +170,9 @@ fun Application.module() {
             get("/metrics") {
                 call.respond(meterRegistry.scrape())
             }
+        }
+        get("/health") {
+            call.respond(HttpStatusCode.NoContent)
         }
     }
 

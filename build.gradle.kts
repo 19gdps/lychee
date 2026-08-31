@@ -41,20 +41,43 @@ val embedVersion = tasks.register("embedVersion") {
 tasks.register("tc-start") {
     description = "Start testcontainer and perform migrations"
 
-    doLast {
-        val db = PostgreSQLContainer("postgres:18-alpine")
-        db.start()
+    // local db support for Docker build
+    val codegenType = providers.environmentVariable("LYCHEE_CODEGEN_LOCAL_DB")
+    val codegenUrl = providers.environmentVariable("LYCHEE_CODEGEN_LOCAL_DB_URL")
+    val codegenUser = providers.environmentVariable("LYCHEE_CODEGEN_LOCAL_DB_USER")
+    val codegenPassword =  providers.environmentVariable("LYCHEE_CODEGEN_LOCAL_DB_PASSWORD")
 
-        System.setProperty("jooq.codegen.jdbc.url", db.jdbcUrl)
-        System.setProperty("jooq.codegen.jdbc.username", db.username)
-        System.setProperty("jooq.codegen.jdbc.password", db.password)
-        System.setProperty("testcontainer.containerid", db.containerId)
-        System.setProperty("testcontainer.imageName", db.dockerImageName)
+    doLast {
+        val useLocalDb = codegenType.getOrElse("0") == "1"
+
+        val url: String
+        val username: String
+        val password: String
+
+        if (useLocalDb) {
+            url = codegenUrl.getOrElse("jdbc:postgresql://localhost:5432/lychee")
+            username = codegenUser.getOrElse("lychee")
+            password = codegenPassword.getOrElse("lychee")
+        } else {
+            val db = PostgreSQLContainer("postgres:18-alpine")
+            db.start()
+
+            url = db.jdbcUrl
+            username = db.username
+            password = db.password
+
+            System.setProperty("testcontainer.containerid", db.containerId)
+            System.setProperty("testcontainer.imageName", db.dockerImageName)
+        }
+
+        System.setProperty("jooq.codegen.jdbc.url", url)
+        System.setProperty("jooq.codegen.jdbc.username", username)
+        System.setProperty("jooq.codegen.jdbc.password", password)
 
         Class.forName("org.postgresql.Driver")
 
         val flyway = Flyway.configure()
-            .dataSource(db.getJdbcUrl(), db.username, db.password)
+            .dataSource(url, username, password)
             .locations("filesystem:./src/main/resources/db/migration")
             .load()
         flyway.migrate()
@@ -66,6 +89,8 @@ tasks.register("tc-stop") {
 
     doLast {
         val containerId = System.getProperty("testcontainer.containerid")
+            ?: return@doLast
+
         val imageName = System.getProperty("testcontainer.imageName")
 
         println("Stopping testcontainer $containerId - $imageName")

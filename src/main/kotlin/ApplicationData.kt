@@ -50,7 +50,7 @@ data class EmailConfig(
 )
 
 fun parseEmailConfig(config: ApplicationConfig?) = config?.run {
-    val username = property("username").getString()
+    val username = propertyOrNull("username")?.getString() ?: return@run null
     val password = property("password").getString()
     val hostName = property("host").getString()
     val sender = property("sender").getString()

@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.gradle/
+build/
+.idea/
+.kotlin/
+.zed/
+data/
+scripts/
+application*.yaml
+LICENSE
+README.md
+TODO.md
+Dockerfile
+.dockerignore
