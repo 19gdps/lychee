@@ -78,6 +78,8 @@ object SongsManager {
     @OptIn(ExperimentalSerializationApi::class)
     context(application: ApplicationData)
     private suspend fun fetchSong(songId: Int): ApiSong? {
+        application.analyticsRegistry?.counter("user.stats", "type", "song_fetch")?.increment()
+
         val response = application.webClient.submitForm(SONGS_URL, parameters {
             append("secret", "Wmfd2893gb7")
             append("songID", songId.toString())
