@@ -247,7 +247,8 @@ object LevelsManager {
         val gameVersionMin: Int? = null,
         val gameVersionMax: Int? = null,
         val audioTrack: Int? = null,
-        val songId: Int? = null,
+        val songIdsIn: List<Int>? = null,
+        val artistIdsIn: List<Int>? = null,
         val customSong: Boolean? = null,
         val noCreatorPoints: Boolean? = null,
         val reuploaded: Boolean? = null,
@@ -294,7 +295,8 @@ object LevelsManager {
         var gameVersionMin: Int? = null
         var gameVersionMax: Int? = null
         var audioTrack: Int? = null
-        var songId: Int? = null
+        var songIdsIn: List<Int>? = null
+        var artistIdsIn: List<Int>? = null
         var customSong: Boolean? = null
         var noCreatorPoints: Boolean? = null
         var reuploaded: Boolean? = null
@@ -337,7 +339,8 @@ object LevelsManager {
             gameVersionMin = gameVersionMin,
             gameVersionMax = gameVersionMax,
             audioTrack = audioTrack,
-            songId = songId,
+            songIdsIn = songIdsIn,
+            artistIdsIn = artistIdsIn,
             customSong = customSong,
             noCreatorPoints = noCreatorPoints,
             reuploaded = reuploaded,
@@ -398,7 +401,9 @@ object LevelsManager {
                 Accounts.ACCOUNTS.ACCOUNT_ID,
                 Users.USERS.NAME
             )
+        }
 
+        if (!isCount || !params.artistIdsIn.isNullOrEmpty()) {
             query.addJoin(
                 Songs.SONGS, JoinType.LEFT_OUTER_JOIN, LevelData.LEVEL_DATA.SONG_ID.eq(
                     Songs.SONGS.SONG_ID))
@@ -537,8 +542,24 @@ object LevelsManager {
             primarySearch = primarySearch.and(LevelData.LEVEL_DATA.AUDIO_TRACK.eq(params.audioTrack))
         }
 
-        if (params.songId != null) {
-            primarySearch = primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.eq(params.songId))
+        if (!params.songIdsIn.isNullOrEmpty()) {
+            primarySearch = if (params.songIdsIn.size == 1) {
+                primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.eq(params.songIdsIn.first()))
+            } else {
+                primarySearch.and(LevelData.LEVEL_DATA.SONG_ID.eq(
+                    DSL.any(*params.songIdsIn.toTypedArray()))
+                )
+            }
+        }
+
+        if (!params.artistIdsIn.isNullOrEmpty()) {
+            primarySearch = if (params.artistIdsIn.size == 1) {
+                primarySearch.and(Songs.SONGS.ARTIST_ID.eq(params.artistIdsIn.first()))
+            } else {
+                primarySearch.and(Songs.SONGS.ARTIST_ID.eq(
+                    DSL.any(*params.artistIdsIn.toTypedArray()))
+                )
+            }
         }
 
         if (params.customSong == true) {
@@ -855,7 +876,7 @@ object LevelsManager {
 
         if (params.audioTrack != null) {
             if (params.customSong) {
-                songId = params.audioTrack
+                songIdsIn = listOf(params.audioTrack)
             } else {
                 audioTrack = params.audioTrack - 1
                 customSong = false
