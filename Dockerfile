@@ -40,6 +40,8 @@ COPY --from=build /home/gradle/src/build/libs/*.jar /app/lychee.jar
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://0.0.0.0:8080/health || exit 1
 
+VOLUME ["/data/"]
+
 ENTRYPOINT ["java", "-jar", "/app/lychee.jar"]
 
 LABEL org.opencontainers.image.source=https://codeberg.org/qimiko/lychee
