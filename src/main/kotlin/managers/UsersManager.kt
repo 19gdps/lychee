@@ -231,7 +231,13 @@ object UsersManager {
 
         if (stats.stars > MAX_STARS_LIMIT || stats.demons > MAX_DEMONS_LIMIT || stats.coins > MAX_COINS_LIMIT) {
             if (!hasBan(id, BanTypes.LEADERBOARD)) {
-                createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload")
+                createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload (impossibly large stats)")
+            }
+        }
+
+        if (stats.stars < 0 || stats.demons < 0 || stats.coins < 0) {
+            if (!hasBan(id, BanTypes.LEADERBOARD)) {
+                createBan(id, BanTypes.LEADERBOARD, "autoban: detected abuse during score upload (negative stats)")
             }
         }
 
