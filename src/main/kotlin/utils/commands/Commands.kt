@@ -152,7 +152,7 @@ class RateCommand : BaseCommand() {
         }
 
         // only show full webhook in the case that we are either giving the level its full stars, or taking away stars
-        if ((originalRating.stars == 0 || stars == 0) && originalRating.stars != stars) {
+        if ((originalRating.stars == 0 || stars == 0) && originalRating.stars != stars && !originalRating.reupload) {
             val isUnrate = stars == 0
             val action = if (isUnrate) ActionType.UNRATE else ActionType.RATE
 

@@ -1332,13 +1332,14 @@ object LevelsManager {
         val difficulty: Int,
         val auto: Boolean,
         val demon: Boolean,
+        val reupload: Boolean,
     )
 
     context(application: ApplicationData)
     suspend fun getOriginalLevelRating(levelId: Int): LevelRating {
         val record = application.dsl.select(
             Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.DIFFICULTY,
-            Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.DIFFICULTY_DEMON
+            Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.REUPLOAD
         )
             .from(Levels.LEVELS)
             .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
@@ -1349,7 +1350,8 @@ object LevelsManager {
             record.value2()!!,
             record.value3()!!,
             record.value4()!!,
-            record.value5()!!
+            record.value5()!!,
+            record.value6()!!,
         )
     }
 
