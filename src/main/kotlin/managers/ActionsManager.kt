@@ -160,6 +160,7 @@ object ActionsManager {
         @SerialName("song_id")
         val songId: Int? = null,
         val description: String? = null,
+        val reupload: Boolean? = null,
     )
 
     context(_: ApplicationData)
@@ -209,6 +210,14 @@ object ActionsManager {
     suspend fun insertLevelDescriptionChange(user: ActionsUserIdentifier, levelId: Int, original: String, new: String) {
         val actionsPreData = LevelEditData(description = original)
         val actionsPostData = LevelEditData(description = new)
+
+        insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
+    }
+
+    context(_: ApplicationData)
+    suspend fun insertLevelReuploadChange(user: ActionsUserIdentifier, levelId: Int, originalReupload: Boolean, newReupload: Boolean) {
+        val actionsPreData = LevelEditData(reupload = originalReupload)
+        val actionsPostData = LevelEditData(reupload = newReupload)
 
         insertLevelEdit(user, levelId, actionsPreData, actionsPostData)
     }

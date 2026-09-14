@@ -695,3 +695,62 @@ class PublicCommand : BaseCommand() {
         return true
     }
 }
+
+
+class TagReuploadCommand : BaseCommand() {
+    override val name = "reupload"
+    override val requiredPermissions = 1
+
+    context(applicationData: ApplicationData)
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        val wasReupload = LevelsManager.getOriginalLevelRating(userInfo.levelId).reupload
+        if (wasReupload) {
+            throw CommandUserError("This level was already tagged as a reupload!")
+        }
+
+        LevelsManager.updateLevelReupload(userInfo.levelId, true)
+        ActionsManager.insertLevelReuploadChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId,
+            originalReupload = false, newReupload = true,
+        )
+
+        return true
+    }
+}
+
+class UntagReuploadCommand : BaseCommand() {
+    override val name = "unreupload"
+    override val requiredPermissions = 1
+
+    context(applicationData: ApplicationData)
+    override suspend fun onCommand(
+        userInfo: CommandUserInfo,
+        args: List<String>
+    ): Boolean {
+        val wasReupload = LevelsManager.getOriginalLevelRating(userInfo.levelId).reupload
+        if (!wasReupload) {
+            throw CommandUserError("This level is already not tagged as a reupload!")
+        }
+
+        LevelsManager.updateLevelReupload(userInfo.levelId, false)
+        ActionsManager.insertLevelReuploadChange(
+            ActionsManager.ActionsUserIdentifier(
+                accountId = userInfo.accountId!!,
+                userId = userInfo.userId,
+                ip = userInfo.ip
+            ),
+            userInfo.levelId,
+            originalReupload = true, newReupload = false,
+        )
+
+        return true
+    }
+}

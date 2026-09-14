@@ -1500,6 +1500,14 @@ object LevelsManager {
             .awaitSingle()
     }
 
+    context(application: ApplicationData)
+    suspend fun updateLevelReupload(levelId: Int, reupload: Boolean) {
+        application.dsl.update(Levels.LEVELS)
+            .set(Levels.LEVELS.REUPLOAD, reupload)
+            .where(Levels.LEVELS.LEVEL_ID.eq(levelId))
+            .awaitSingle()
+    }
+
     data class MaxStatsData(
         val stars: Int,
         val demons: Int,

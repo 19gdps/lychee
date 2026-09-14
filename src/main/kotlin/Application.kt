@@ -83,7 +83,8 @@ fun registerCommands() {
     LevelsManager.registerCommand(DescriptionCommand())
     LevelsManager.registerCommand(UnlistCommand())
     LevelsManager.registerCommand(PublicCommand())
-
+    LevelsManager.registerCommand(TagReuploadCommand())
+    LevelsManager.registerCommand(UntagReuploadCommand())
 }
 
 fun Application.module() {
