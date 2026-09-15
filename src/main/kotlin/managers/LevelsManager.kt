@@ -390,7 +390,7 @@ object LevelsManager {
                 Levels.LEVELS.LEVEL_ID, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
                 LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DIFFICULTY,
                 Levels.LEVELS.DOWNLOADS, LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION,
-                Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING,
+                Levels.LEVELS.LIKES, Levels.LEVELS.STARS, Levels.LEVELS.RATING, Levels.LEVELS.REUPLOAD,
                 LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE, LevelData.LEVEL_DATA.CREATED_AT,
                 LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER, LevelData.LEVEL_DATA.SONG_ID,
                 LevelData.LEVEL_DATA.OBJECT_COUNT, Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.DIFFICULTY_AUTO,
@@ -910,7 +910,6 @@ object LevelsManager {
         page = params.page
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     private fun mapApiLevelDataRecord(record: Record, levelData: String? = null, showRecord: Boolean = false): ApiLevelData {
         val songTitle = if (record.field(Songs.SONGS.TITLE) != null)
             record.get(Songs.SONGS.TITLE)
@@ -978,7 +977,8 @@ object LevelsManager {
             rating = record.get(Levels.LEVELS.RATING)!!,
             auto = record.get(Levels.LEVELS.DIFFICULTY_AUTO)!!,
             uploadDate = record.get(Levels.LEVELS.UPLOAD_DATE)?.toInstant()?.toKotlinInstant(),
-            revisions = listOf(revision)
+            revisions = listOf(revision),
+            reuploaded = record.get(Levels.LEVELS.REUPLOAD)!!,
         )
     }
 
@@ -1002,7 +1002,6 @@ object LevelsManager {
         return mapApiLevelDataRecord(record, null, true)
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     fun getLevelRevisions(levelId: Int): List<ApiLevelData> {
         return application.dsl.select(LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
@@ -1056,7 +1055,7 @@ object LevelsManager {
             Levels.LEVELS.RATING, LevelData.LEVEL_DATA.NAME, LevelData.LEVEL_DATA.DESCRIPTION,
             LevelData.LEVEL_DATA.VERSION, Levels.LEVELS.AUTHOR_ID, Levels.LEVELS.DOWNLOADS,
             LevelData.LEVEL_DATA.AUDIO_TRACK, LevelData.LEVEL_DATA.GAME_VERSION, Levels.LEVELS.LIKES,
-            Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.STARS, Levels.LEVELS.DIFFICULTY_AUTO,
+            Levels.LEVELS.DIFFICULTY_DEMON, Levels.LEVELS.STARS, Levels.LEVELS.DIFFICULTY_AUTO, Levels.LEVELS.REUPLOAD,
             LevelData.LEVEL_DATA.REPLAY, LevelData.LEVEL_DATA.PASSWORD, Levels.LEVELS.UPLOAD_DATE,
             LevelData.LEVEL_DATA.CREATED_AT, LevelData.LEVEL_DATA.ORIGINAL, LevelData.LEVEL_DATA.TWO_PLAYER,
             LevelData.LEVEL_DATA.SONG_ID, LevelData.LEVEL_DATA.CAPACITY_STRING, LevelData.LEVEL_DATA.OBJECT_COUNT,

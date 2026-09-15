@@ -29,7 +29,6 @@ data class ApiLevelUser(
 
 @Serializable
 data class ApiLevelData(
-    @OptIn(ExperimentalUuidApi::class)
     val uuid: Uuid,
     val createdAt: Instant? = null,
     val abandonedSince: Instant? = null,
@@ -63,6 +62,7 @@ data class ApiLevel(
     val auto: Boolean,
     val uploadDate: Instant? = null,
     val revisions: List<ApiLevelData>,
+    val reuploaded: Boolean? = null,
 )
 
 @Serializable
@@ -79,7 +79,6 @@ data class ApiMapPack(
 
 @Serializable
 data class ApiSend(
-    @OptIn(ExperimentalUuidApi::class)
     val id: Uuid,
     val time: Instant,
     val byUserId: Int,
