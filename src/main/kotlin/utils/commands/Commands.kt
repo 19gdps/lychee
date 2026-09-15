@@ -227,7 +227,14 @@ class DeleteCommand : BaseCommand() {
             userInfo.levelId,
             reason,
         )
-        LevelActionsManager.createGenericUpdateWebhook(userInfo.accountId!!, userInfo.levelId, "Delete", "deleted", private = true)
+        LevelActionsManager.createGenericUpdateWebhook(
+            userInfo.accountId!!,
+            userInfo.levelId,
+            "Delete",
+            "deleted",
+            private = true,
+            reason = reason,
+        )
 
         return true
     }
@@ -260,8 +267,8 @@ class UnfeatureCommand : BaseCommand() {
         LevelActionsManager.createGenericUpdateWebhook(
             userInfo.accountId!!,
             userInfo.levelId,
-            "Feature",
-            "featured",
+            "Unfeature",
+            "unfeatured",
         )
 
         return true
