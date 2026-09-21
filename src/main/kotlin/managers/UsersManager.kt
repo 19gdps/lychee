@@ -795,7 +795,7 @@ object UsersManager {
             query.addConditions(Users.USERS.USER_ID.eq(possibleId))
         }
 
-        query.addConditions(Operator.OR, Users.USERS.NAME.startsWithIgnoreCase(search))
+        query.addConditions(Operator.OR, Users.USERS.NAME.containsIgnoreCase(search))
 
         if (!forCount) {
             if (possibleId != null) {

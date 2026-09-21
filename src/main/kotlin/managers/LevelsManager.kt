@@ -788,7 +788,7 @@ object LevelsManager {
                 idsIn = levels
             }
             else -> {
-                startsWith = params.query
+                contains = params.query
                 val possibleId = params.query.toIntOrNull()
                 if (possibleId != null) {
                     matchId = possibleId
