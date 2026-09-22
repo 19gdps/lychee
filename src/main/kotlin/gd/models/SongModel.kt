@@ -38,7 +38,7 @@ data class GJSong(
 	@Serializable(with = UrlEncodedString::class)
 	val download: String,
 
-	val ingameSongSource: Int,
+	val ingameSongSource: Int = 0,
 ) {
 	companion object {
 		fun fromApiSong(song: ApiSong): GJSong {

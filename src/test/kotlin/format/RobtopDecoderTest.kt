@@ -50,6 +50,25 @@ internal class RobtopDecoderTest {
 
     @Test
     @ExperimentalSerializationApi
+    fun `song decode with default`() {
+        val decoded = decodeFromGJFormat<GJSong>("1~|~1623778~|~2~|~F-777 - Dark Dragon Fire 2~|~3~|~286~|~4~|~F-777~|~5~|~7.03~|~6~|~~|~10~|~https%3A%2F%2Faudio.ngfiles.com%2F1623000%2F1623778_F-777---Dark-Dragon-Fire-2.mp3%3Ff1789999635~|~16~|~~|~7~|~UC6MNIegxWVDe6tOjL92QkUw~|~8~|~0~|~18~|~286,5,,https%3A%2F%2Fjessevalentinemusic.bandcamp.com;286,1,,https%3A%2F%2Fwww.youtube.com%2Fchannel%2FUC6MNIegxWVDe6tOjL92QkUw")
+        assertEquals(GJSong(
+            id = 1623778,
+            title = "F-777 - Dark Dragon Fire 2",
+            artistId = 286,
+            artistName = "F-777",
+            size = 7.03f,
+            download = "https://audio.ngfiles.com/1623000/1623778_F-777---Dark-Dragon-Fire-2.mp3?f1789999635",
+            youtube = "",
+            artistYoutube = "UC6MNIegxWVDe6tOjL92QkUw",
+            artistApproved = false,
+            priority = null,
+            ingameSongSource = 0
+        ), decoded)
+    }
+
+    @Test
+    @ExperimentalSerializationApi
     fun `song decode with unknown fields`() {
         val decoded = decodeFromGJFormat<GJSong>("1~|~10012989~|~2~|~whatdoyousee~|~3~|~10004849~|~4~|~Glitch Cat~|~5~|~2.38~|~6~|~~|~10~|~https%3A%2F%2Fncs.io%2Fwhatdoyousee?utm_source=gd&utm_medium=referral&utm_campaign=gd~|~16~|~~|~7~|~~|~11~|~1~|~12~|~10004958~|~13~|~1~|~14~|~25")
         assertEquals(10012989, decoded.id)
