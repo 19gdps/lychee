@@ -95,4 +95,23 @@ object EmailManager {
             to,
         )
     }
+
+    context(application: ApplicationData)
+    suspend fun sendDeletionConfirmationEmail(to: String, token: String): Result<Unit> {
+        val resetUrl = application.generalConfig.toolsPageUrl + "/account/confirm-deletion?k=$token"
+
+        return this.sendMailGeneric(
+            "1.9 GDPS Account Deletion",
+            """
+                Please confirm your account deletion at the following link:
+                $resetUrl
+
+                As a reminder, you will have two weeks upon clicking the link to cancel the deletion.
+
+                If you did not request this, immediately reset your password as your account has likely been compromised.
+                Do not reply as this inbox is not monitored.
+            """.trimIndent(),
+            to,
+        )
+    }
 }

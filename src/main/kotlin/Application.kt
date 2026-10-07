@@ -13,6 +13,7 @@ import io.ktor.server.netty.EngineMain
 
 import dev.xyze.lychee.gd.routes.*
 import dev.xyze.lychee.api.routes.*
+import dev.xyze.lychee.managers.AccountsManager
 import dev.xyze.lychee.managers.CronManager
 import dev.xyze.lychee.managers.LevelActionsManager
 import dev.xyze.lychee.managers.LevelsManager
@@ -53,6 +54,10 @@ suspend fun runTasks() {
 
     CronManager.registerTask("clean_old_actions", 24.hours) {
         LevelActionsManager.cleanOldActions()
+    }
+
+    CronManager.registerTask("clear_deleted_accounts", 24.hours) {
+        AccountsManager.processAccountDeletions()
     }
 
     while (true) {

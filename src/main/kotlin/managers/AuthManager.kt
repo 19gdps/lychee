@@ -39,7 +39,6 @@ import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Base64
 import kotlin.time.toKotlinInstant
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.uuid.toJavaUuid
 import kotlin.uuid.toKotlinUuid
@@ -50,7 +49,7 @@ data class TokenAccountPair(
     val accountId: Int,
     val userId: Int?,
     val permissionLevel: Int,
-    @OptIn(ExperimentalUuidApi::class) val deviceId: Uuid
+    val deviceId: Uuid
 )
 
 fun generateRandomGDPassword(): String {
@@ -230,7 +229,8 @@ object AuthManager {
             Accounts.ACCOUNTS.ACCOUNT_ID,
             Accounts.ACCOUNTS.USER_ID,
             Accounts.ACCOUNTS.PASSWORD,
-            Accounts.ACCOUNTS.PERMISSION_LEVEL
+            Accounts.ACCOUNTS.PERMISSION_LEVEL,
+            Accounts.ACCOUNTS.DELETION_QUEUED,
         ).from(Accounts.ACCOUNTS)
             .where(Accounts.ACCOUNTS.NAME.eq(userName))
             .awaitFirstOrNull() ?: return null
@@ -244,6 +244,13 @@ object AuthManager {
         val accountId = userData.get(Accounts.ACCOUNTS.ACCOUNT_ID)!!
         if (shouldUpgrade) {
             changeAccountPassword(accountId, password)
+        }
+
+        if (userData.get(Accounts.ACCOUNTS.DELETION_QUEUED) != null) {
+            application.dsl.update(Accounts.ACCOUNTS)
+                .setNull(Accounts.ACCOUNTS.DELETION_QUEUED)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .awaitSingle()
         }
 
         return AccountPair(
@@ -277,7 +284,6 @@ object AuthManager {
      *
      * @return Pair of (accountId, userId) if account was found, otherwise null.
      */
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     suspend fun checkToken(token: String): TokenAccountPair? {
         return application.dsl.select(
@@ -304,7 +310,6 @@ object AuthManager {
             .awaitSingle()
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     suspend fun clearDevice(token: Uuid) {
         application.dsl.deleteFrom(Tokens.TOKENS)
@@ -319,7 +324,6 @@ object AuthManager {
             .awaitSingle()
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     fun getDevices(accountId: Int): List<ApiDevice> {
         return application.dsl.select(
@@ -446,7 +450,6 @@ object AuthManager {
 
     private val logger = LoggerFactory.getLogger(AuthManager::class.java)
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     suspend fun validateCaptcha(inputResponse: String, remoteIp: InetAddress?, expectedAction: String?): Boolean {
         val secretKey = application.generalConfig.turnstileSecret

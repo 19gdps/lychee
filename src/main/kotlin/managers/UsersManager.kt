@@ -33,7 +33,6 @@ import java.net.InetAddress
 import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 import kotlin.time.toKotlinInstant
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.toKotlinUuid
 
 const val MAX_STATS_TOLERANCE = 1.1
@@ -528,6 +527,34 @@ object UsersManager {
     }
 
     context(applicationData: ApplicationData)
+    suspend fun deleteUser(userId: Int) {
+        applicationData.withTransactionContext {
+            val application = contextOf<ApplicationData>()
+
+            application.dsl.deleteFrom(Bans.BANS)
+                .where(Bans.BANS.USER_ID.eq(userId))
+                .awaitSingle()
+
+            application.dsl.deleteFrom(UserStatGains.USER_STAT_GAINS)
+                .where(UserStatGains.USER_STAT_GAINS.USER_ID.eq(userId))
+                .awaitSingle()
+
+            application.dsl.update(Actions.ACTIONS)
+                .setNull(Actions.ACTIONS.BY_USER)
+                .setNull(Actions.ACTIONS.IP)
+                .where(Actions.ACTIONS.BY_USER.eq(userId))
+                .awaitSingle()
+
+            application.dsl.deleteFrom(Chests.CHESTS)
+                .where(Chests.CHESTS.USER_ID.eq(userId))
+                .execute()
+
+            val system = getSystemUser()
+            mergeUser(userId, system.userId)
+        }
+    }
+
+    context(applicationData: ApplicationData)
     suspend fun mergeUser(oldUserId: Int, newId: Int) {
         applicationData.withTransactionContext {
             val application = contextOf<ApplicationData>()
@@ -847,7 +874,6 @@ object UsersManager {
         return Paginated(data, total)
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     fun getUserGains(userId: Int): List<ApiStatGain> {
         return application.dsl.select(

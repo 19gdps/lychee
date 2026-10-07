@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -64,6 +63,12 @@ data class ChangePasswordBody(val currentPassword: String, val newPassword: Stri
 data class ChangeUsernameBody(val password: String, val username: String)
 
 @Serializable
+data class RequestDeletionBody(val password: String)
+
+@Serializable
+data class FinishDeletionBody(val token: String)
+
+@Serializable
 data class ChangeOtherUsernameBody(val username: String)
 
 @Serializable
@@ -85,7 +90,6 @@ data class FinishResetBody(val token: String, val accountId: Int, val password: 
 @Serializable
 data class ManualVerificationBody(val reset: Boolean)
 
-@OptIn(ExperimentalUuidApi::class)
 context(applicationData: ApplicationData)
 fun Application.configureApiAccounts() {
     routing {
@@ -368,6 +372,26 @@ fun Application.configureApiAccounts() {
             */
             call.respond(HttpStatusCode.NoContent)
         }
+        post("/v2/accounts/finish-deletion") {
+            val params = call.receive<FinishDeletionBody>()
+
+            val account = AccountsManager.checkDeletionToken(params.token)
+                ?: return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+
+            AuthManager.removeAllDevices(account)
+            AccountsManager.queueDeletion(account)
+            AccountsManager.clearDeletionToken(account)
+
+            val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+            ActionsManager.insertAccountDelete(
+                ActionsManager.ActionsUserIdentifier(
+                    ip = clientIp
+                ),
+                account,
+            )
+            call.respond(HttpStatusCode.NoContent)
+        }
 
         authenticate("api") {
             post("/v2/accounts/session") {
@@ -536,6 +560,47 @@ fun Application.configureApiAccounts() {
                 */
                 call.respond(HttpStatusCode.NoContent)
             }
+            post("/v2/accounts/request-deletion") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                // don't allow mods to delete their accounts
+                if (account.permissions >= 1) {
+                    return@post call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                val params = call.receive<RequestDeletionBody>()
+
+                val accountInfo = AccountsManager.getAccountDetails(account.accountId)!!
+
+                if (!AccountsManager.checkDeletionTime(account.accountId)) {
+                    return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                }
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+
+                when (AuthManager.checkLoginLimited(clientIp, accountInfo.username, params.password)) {
+                    is AuthManager.AccountLoginResult.Success -> {}
+                    is AuthManager.AccountLoginResult.Limited -> return@post call.respond(FailureResponse(ApiRatelimitedError()))
+                    else -> return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
+                }
+
+                val token = AccountsManager.beginDeletion(account.accountId)
+
+                val email = AccountsManager.getExtraAccountInfo(account.accountId).first
+
+                val emailResult = EmailManager.sendDeletionConfirmationEmail(email, token)
+
+                emailResult.fold(
+                    onSuccess = {
+                        call.respond(HttpStatusCode.Created)
+                    },
+                    onFailure = {
+                        call.respond(FailureResponse(ApiInvalidEmailError()))
+                    }
+                )
+            }
+
             post("/v2/accounts/{id}/verify") {
                 val account = call.principal<GJAccountPrincipal>()
                     ?: return@post call.respond(FailureResponse(ApiInvalidCredentialsError()))
@@ -681,6 +746,36 @@ fun Application.configureApiAccounts() {
                         name = userDetails.username,
                         id = account.accountId,
                     ),
+                )
+
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            delete("/v2/accounts/{id}") {
+                val account = call.principal<GJAccountPrincipal>()
+                    ?: return@delete call.respond(FailureResponse(ApiInvalidCredentialsError()))
+
+                val targetAccountId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@delete call.respond(FailureResponse(ApiInvalidRequestError()))
+
+                val targetDetails = AccountsManager.getAccountDetails(targetAccountId)
+                    ?: return@delete call.respond(HttpStatusCode.NotFound)
+
+                if (account.permissions <= 2 || targetDetails.permissionLevel >= 1) {
+                    return@delete call.respond(FailureResponse(ApiUnauthorizedError()))
+                }
+
+                AccountsManager.queueDeletion(targetAccountId)
+                AuthManager.removeAllDevices(targetAccountId)
+
+                val clientIp = InetAddress.getByName(call.request.origin.remoteAddress)
+                ActionsManager.insertAccountDelete(
+                    ActionsManager.ActionsUserIdentifier(
+                        accountId = account.accountId,
+                        userId = null,
+                        ip = clientIp
+                    ),
+                    targetAccountId,
                 )
 
                 call.respond(HttpStatusCode.NoContent)

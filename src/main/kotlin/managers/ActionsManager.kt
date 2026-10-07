@@ -69,7 +69,7 @@ object ActionsManager {
 
     context(application: ApplicationData)
     private suspend fun insertActionGeneric(user: ActionsUserIdentifier, type: ActionTypes, id: Int, value1: JsonElement? = null, value2: JsonElement? = null) {
-        val inet = Inet.inet(user.ip)
+        val inet = if (user.ip != null) Inet.inet(user.ip) else null
         application.dsl.insertInto(Actions.ACTIONS,
             Actions.ACTIONS.BY_ACCOUNT, Actions.ACTIONS.BY_USER, Actions.ACTIONS.IP,
             Actions.ACTIONS.TYPE, Actions.ACTIONS.ON_ID,
@@ -339,6 +339,11 @@ object ActionsManager {
         this.insertActionGeneric(user, ActionTypes.LEVEL_REUPLOAD, uploadedLevel, data)
     }
 
+    context(_: ApplicationData)
+    suspend fun insertAccountDelete(user: ActionsUserIdentifier, accountId: Int) {
+        this.insertActionGeneric(user, ActionTypes.ACCOUNT_DELETE, accountId)
+    }
+
     context(application: ApplicationData)
     suspend fun checkLevelReuploadLimit(user: ActionsUserIdentifier): Int {
         val inet = Inet.inet(user.ip)
@@ -444,7 +449,6 @@ object ActionsManager {
     }
 
     context(_: ApplicationData)
-    @OptIn(ExperimentalUuidApi::class)
     suspend fun listActions(params: ActionsSearchParams): Paginated<ApiAction> {
         val totalCount = buildSearchQuery(params, true)
             .awaitSingle().get(0, Int::class.java)

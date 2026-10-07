@@ -12,6 +12,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.jooq.impl.DSL
 import org.jooq.lychee.tables.Accounts
+import org.jooq.lychee.tables.Actions
 import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import java.security.MessageDigest
@@ -407,6 +408,51 @@ object AccountsManager {
     }
 
     context(application: ApplicationData)
+    suspend fun beginDeletion(accountId: Int): String {
+        val token = genEmailToken(accountId.toString())
+
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.DELETION_KEY, token)
+            .set(Accounts.ACCOUNTS.DELETION_REQUESTED, DSL.currentOffsetDateTime())
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+
+        return token
+    }
+
+    context(application: ApplicationData)
+    suspend fun checkDeletionToken(token: String): Int? {
+        val exp = OffsetDateTime.now().minusMinutes(15)
+
+        return application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.DELETION_KEY.eq(token))
+            .and(Accounts.ACCOUNTS.DELETION_REQUESTED.ge(exp))
+            .awaitFirstOrNull()?.value1()
+    }
+
+    context(application: ApplicationData)
+    suspend fun checkDeletionTime(accountId: Int): Boolean {
+        val exp = OffsetDateTime.now().minusMinutes(15)
+
+        // if exists a not expired token, then return false
+        return !application.dsl.select(DSL.exists(DSL.selectOne()
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId)
+            .and(Accounts.ACCOUNTS.DELETION_REQUESTED.ge(exp)))))
+            .awaitSingle().value1()
+    }
+
+    context(application: ApplicationData)
+    suspend fun clearDeletionToken(accountId: Int) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .setNull(Accounts.ACCOUNTS.DELETION_REQUESTED)
+            .setNull(Accounts.ACCOUNTS.DELETION_KEY)
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    context(application: ApplicationData)
     suspend fun beginReset(email: String, verification: Boolean): String {
         val token = genEmailToken(email)
 
@@ -510,5 +556,51 @@ object AccountsManager {
             info.value2()!!,
             size
         )
+    }
+
+    context(application: ApplicationData)
+    suspend fun queueDeletion(accountId: Int) {
+        application.dsl.update(Accounts.ACCOUNTS)
+            .set(Accounts.ACCOUNTS.DELETION_QUEUED, DSL.currentOffsetDateTime())
+            .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+            .awaitSingle()
+    }
+
+    context(applicationData: ApplicationData)
+    suspend fun deleteAccount(accountId: Int, userId: Int?) {
+        applicationData.withTransactionContext {
+            val application = contextOf<ApplicationData>()
+
+            // revoke user account tie before deleting user
+            application.dsl.deleteFrom(Accounts.ACCOUNTS)
+                .where(Accounts.ACCOUNTS.ACCOUNT_ID.eq(accountId))
+                .awaitSingle()
+
+            application.dsl.update(Actions.ACTIONS)
+                .setNull(Actions.ACTIONS.BY_ACCOUNT)
+                .setNull(Actions.ACTIONS.IP)
+                .where(Actions.ACTIONS.BY_ACCOUNT.eq(accountId))
+                .awaitSingle()
+
+            if (userId != null) {
+                UsersManager.deleteUser(userId)
+            }
+        }
+    }
+
+    context(application: ApplicationData)
+    suspend fun processAccountDeletions() {
+        val toDelete = application.dsl.select(Accounts.ACCOUNTS.ACCOUNT_ID, Accounts.ACCOUNTS.USER_ID)
+            .from(Accounts.ACCOUNTS)
+            .where(Accounts.ACCOUNTS.DELETION_QUEUED.le(DSL.currentOffsetDateTime().sub(14)))
+
+        toDelete.forEach {
+            val accountId = it.value1()
+            val userId = it.value2()
+
+            if (accountId != null) {
+                deleteAccount(accountId, userId)
+            }
+        }
     }
 }

@@ -139,16 +139,17 @@ object CommentsManager {
             return false
         }
 
-        val commentAuthor = application.dsl.select(Comments.COMMENTS.AUTHOR_ID)
+        val commentAuthor = getCommentAuthor(levelId, commentId) ?: return false
+        return commentAuthor == userId || LevelsManager.hasCreatedLevel(levelId, userId)
+    }
+
+    context(application: ApplicationData)
+    suspend fun getCommentAuthor(levelId: Int, commentId: Long): Int? {
+        return application.dsl.select(Comments.COMMENTS.AUTHOR_ID)
             .from(Comments.COMMENTS)
             .where(Comments.COMMENTS.LEVEL_ID.eq(levelId))
             .and(Comments.COMMENTS.COMMENT_ID.eq(commentId))
-            .awaitFirstOrNull()?.value1() ?: return false
-        if (commentAuthor == userId) {
-            return true
-        }
-
-        return LevelsManager.hasCreatedLevel(levelId, userId)
+            .awaitFirstOrNull()?.value1()
     }
 
     context(application: ApplicationData)
