@@ -230,7 +230,7 @@ object CommentsManager {
         }
 
         if (params.excludeUsers.isNotEmpty()) {
-            if (params.users.size == 1) {
+            if (params.excludeUsers.size == 1) {
                 query.addConditions(Comments.COMMENTS.AUTHOR_ID.notEqual(params.excludeUsers.first()))
             } else {
                 query.addConditions(Comments.COMMENTS.AUTHOR_ID.notIn(params.excludeUsers))
