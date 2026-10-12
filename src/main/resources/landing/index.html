@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Lychee</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="./lychee.webp">
+    <meta name="color-scheme" content="light dark">
+
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        .title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .title img {
+            width: 64px;
+            height: 64px;
+        }
+    </style>
+</head>
+<body>
+    <div class="title">
+        <img src="./lychee.webp" alt="lychee" />
+        <h2>Hello from Lychee v%%VERSION%%! :)</h2>
+    </div>
+    <p>
+        Source: <a href="https://codeberg.org/qimiko/lychee">https://codeberg.org/qimiko/lychee</a>
+    </p>
+    <p>
+        This server has %%STAT_0%%, %%STAT_1%%, and %%STAT_2%%!
+        <br />
+        <small>(Fetched in %%DURATION%%)</small>
+    </p>
+</body>
+</html>

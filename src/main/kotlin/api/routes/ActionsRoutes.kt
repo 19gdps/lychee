@@ -9,6 +9,7 @@ import dev.xyze.lychee.api.models.SuccessResponse
 import dev.xyze.lychee.managers.ActionsManager
 import dev.xyze.lychee.managers.CronManager
 import dev.xyze.lychee.plugins.GJAccountPrincipal
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.authenticate
@@ -16,6 +17,8 @@ import io.ktor.server.auth.principal
 import io.ktor.server.plugins.ratelimit.RateLimitName
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.application
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -40,8 +43,23 @@ fun getVersion(): String? {
     } else null
 }
 
+fun getLandingPage(): String? {
+    return object {}.javaClass.classLoader.getResource("landing/index.html")?.readText()
+}
+
+fun getLandingScript(): String? {
+    return object {}.javaClass.classLoader.getResource("landing/index.js")?.readText()
+}
+
+fun getLandingImage(): ByteArray? {
+    return object {}.javaClass.classLoader.getResource("landing/lychee.png")?.readBytes()
+}
+
 object VersionInfo {
     val version by lazy { getVersion() }
+    val landingPage by lazy { getLandingPage() }
+    val landingScript by lazy { getLandingScript() }
+    val landingImage by lazy { getLandingImage()}
 }
 
 context(_: ApplicationData)
@@ -147,29 +165,57 @@ fun Application.configureApiActions() {
             val fetch = ShortStatTypes.entries.toList().shuffled().take(3)
             val (levelStats, duration) = measureTimedValue { ActionsManager.getStatsShort(fetch) }
 
-            val statsDesc = levelStats.entries.map { (type, value) ->
+            val labelForType = { type: ShortStatTypes, plural: Boolean ->
                 when (type) {
-                    ShortStatTypes.TOTAL_LEVELS -> "$value levels"
-                    ShortStatTypes.TOTAL_SONGS -> "$value songs"
-                    ShortStatTypes.TOTAL_COMMENTS -> "$value comments"
-                    ShortStatTypes.TOTAL_USERS -> "$value users"
-                    ShortStatTypes.TOTAL_ACCOUNTS -> "$value accounts"
-                    ShortStatTypes.STARS_COLLECTED -> "$value stars collected"
-                    ShortStatTypes.DEMONS_COLLECTED -> "$value demons collected"
-                    ShortStatTypes.POINTS_COLLECTED -> "$value points collected"
+                    ShortStatTypes.TOTAL_LEVELS -> if (plural) "levels" else "level"
+                    ShortStatTypes.TOTAL_SONGS -> if (plural) "songs" else "song"
+                    ShortStatTypes.TOTAL_COMMENTS -> if (plural) "comments" else "comment"
+                    ShortStatTypes.TOTAL_USERS -> if (plural) "users" else "user"
+                    ShortStatTypes.TOTAL_ACCOUNTS -> if (plural) "accounts" else "account"
+                    ShortStatTypes.STARS_COLLECTED -> if (plural) "stars collected" else "star collected"
+                    ShortStatTypes.DEMONS_COLLECTED -> if (plural) "demons collected" else "demon collected"
+                    ShortStatTypes.POINTS_COLLECTED -> if (plural) "points collected" else "point collected"
                 }
-            }.toList()
+            }
+
+            val statsDesc = levelStats.entries
+                .map { (type, value) ->
+                    val label = labelForType(type, value != 1)
+                    "%,d %s".format(value, label)
+                }
+                .toList()
 
             val version = VersionInfo.version
 
-            call.respond("""
-                Hello from Lychee v$version! :)
+            val landingPage = VersionInfo.landingPage ?:
+                return@get call.respond("""
+                    Hello from Lychee v$version! :)
+    
+                    Source: <https://codeberg.org/qimiko/lychee>
+    
+                    This server has ${statsDesc[0]}, ${statsDesc[1]}, and ${statsDesc[2]}!
+                    (Fetched in $duration)
+                """.trimIndent()
+            )
 
-                Source: <https://codeberg.org/qimiko/lychee>
+            val templated = landingPage
+                .replace("%%VERSION%%", version ?: "UNKNOWN")
+                .replace("%%STAT_0%%", statsDesc[0])
+                .replace("%%STAT_1%%", statsDesc[1])
+                .replace("%%STAT_2%%", statsDesc[2])
+                .replace("%%DURATION%%", duration.toString())
 
-                This server has ${statsDesc[0]}, ${statsDesc[1]}, and ${statsDesc[2]}!
-                (Fetched in $duration)
-            """.trimIndent())
+            call.respondText(templated, ContentType.Text.Html)
+        }
+        get("/lychee.webp") {
+            val landingImage = VersionInfo.landingImage
+                ?: return@get call.respond(HttpStatusCode.NotFound)
+            call.respondBytes(landingImage, ContentType.Image.WEBP)
+        }
+        get("/favicon.ico") {
+            val landingImage = VersionInfo.landingImage
+                ?: return@get call.respond(HttpStatusCode.NotFound)
+            call.respondBytes(landingImage, ContentType.Image.WEBP)
         }
     }
 }
