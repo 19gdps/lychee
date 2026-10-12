@@ -142,11 +142,19 @@ suspend fun searchLevels(call: RoutingCall): String {
 
     val requestedCount = if (typeValue == LevelsManager.SearchLevelType.LIST) 100 else 10
 
+    var requestedLengths = formParameters["len"]?.split(',')
+        ?.mapNotNull { it.toIntOrNull() }
+
+    // 1.9 does not have extra-long search filters, so include it with long length
+    if (requestedLengths != null && gameVersion <= 19 && requestedLengths.contains(3)) {
+        requestedLengths = requestedLengths.plus(4)
+    }
+
     val params = LevelsManager.SearchLevelData(
         query = formParameters["str"] ?: "",
         type = LevelsManager.SearchLevelType.fromInt(typeParam),
         diff = formParameters["diff"]?.split(',')?.mapNotNull { it.toIntOrNull() },
-        len = formParameters["len"]?.split(',')?.mapNotNull { it.toIntOrNull() },
+        len = requestedLengths,
         page = formParameters["page"]?.toIntOrNull() ?: 0,
         total = formParameters["total"]?.toIntOrNull() ?: 0,
         count = requestedCount,
