@@ -217,6 +217,8 @@ jib {
         ports = listOf("8080")
         volumes = listOf("/data")
         labels.put("org.opencontainers.image.source", "https://codeberg.org/qimiko/lychee")
+        labels.put("org.opencontainers.image.description", "1.9 GDPS Backend")
+        labels.put("org.opencontainers.image.licenses", "Apache-2.0")
     }
 }
 

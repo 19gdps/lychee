@@ -5,14 +5,14 @@ import dev.xyze.lychee.managers.AuthManager
 import dev.xyze.lychee.managers.UsersManager
 import io.ktor.server.auth.*
 import io.ktor.http.*
-import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.plugins.origin
 import dev.xyze.lychee.utils.WordFilter
+import io.ktor.server.request.ContentTransformationException
+import io.ktor.server.request.receive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 data class GJUserPrincipal(val userId: Int, val accountId: Int?, val permissions: Int)
@@ -20,7 +20,7 @@ data class GJUserPrincipal(val userId: Int, val accountId: Int?, val permissions
 data class GJAccountPrincipal(
     val accountId: Int,
     val permissions: Int,
-    @OptIn(ExperimentalUuidApi::class) val device: Uuid
+    val device: Uuid
 )
 
 class GJAuthenticationProvider internal constructor(config: Config) : AuthenticationProvider(config) {
@@ -28,8 +28,12 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
 
     override suspend fun onAuthenticate(context: AuthenticationContext): Unit = context(applicationData) {
         val call = context.call
-        val postParameters = runCatching { call.receiveNullable<Parameters>() }.getOrNull()
-        
+        val postParameters = try {
+            call.receive<Parameters?>()
+        } catch (_: ContentTransformationException) {
+            null
+        }
+
         var cause: AuthenticationFailedCause = AuthenticationFailedCause.InvalidCredentials
         var principal: GJUserPrincipal? = null
 
@@ -78,7 +82,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
         } else {
             if (gjp2 != null) {
                 val result = AuthManager.checkGJP2(accountId, gjp2)
-                if (result != null && result.userId != null) {
+                if (result?.userId != null) {
                     principal = GJUserPrincipal(result.userId, result.accountId, result.permissionLevel)
                 }
             } else {
@@ -87,7 +91,7 @@ class GJAuthenticationProvider internal constructor(config: Config) : Authentica
                 }
 
                 val result = AuthManager.checkSession(accountId, clientIp)
-                if (result != null && result.userId != null) {
+                if (result?.userId != null) {
                     principal = GJUserPrincipal(
                         result.userId, accountId, result.permissionLevel
                     )
