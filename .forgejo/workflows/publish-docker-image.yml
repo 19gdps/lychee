@@ -1,0 +1,31 @@
+name: Publish Docker Image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build-and-push-image:
+    runs-on: codeberg-small
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: lychee
+          POSTGRES_PASSWORD: lychee
+          POSTGRES_DB: lychee
+    env:
+      LYCHEE_CODEGEN_LOCAL_DB: "1"
+      LYCHEE_CODEGEN_LOCAL_DB_URL: jdbc:postgresql://postgres:5432/lychee
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 26
+          cache: 'gradle'
+      - run: ./gradlew --no-daemon jooqCodegen jib
+        env:
+          JIB_USER: ${{ secrets.REGISTRY_USER }}
+          JIB_TOKEN: ${{ secrets.REGISTRY_TOKEN }}

@@ -185,6 +185,36 @@ repositories {
     mavenCentral()
 }
 
+jib {
+    from {
+        image = "amazoncorretto:26-alpine"
+        platforms {
+            platform {
+                architecture = "arm64"
+                os = "linux"
+            }
+            platform {
+                architecture = "amd64"
+                os = "linux"
+            }
+        }
+    }
+    to {
+        image = "codeberg.org/qimiko/lychee"
+        tags = setOf(version.toString(), "latest")
+        auth {
+            username = providers.environmentVariable("JIB_USER").orNull
+            password = providers.environmentVariable("JIB_TOKEN").orNull
+        }
+    }
+    container {
+        mainClass = "io.ktor.server.netty.EngineMain"
+        ports = listOf("8080")
+        volumes = listOf("/data")
+        labels.put("org.opencontainers.image.source", "https://codeberg.org/qimiko/lychee")
+    }
+}
+
 dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.host.common)
