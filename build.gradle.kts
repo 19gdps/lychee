@@ -160,6 +160,11 @@ tasks.named("jooqCodegen") {
             .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// at some point I should fix the whole dependency thing, but it's annoying
+tasks.compileKotlin {
+    mustRunAfter("jooqCodegen")
+}
+
 sourceSets {
     this.main {
         kotlin.srcDir("${layout.buildDirectory.get()}/generated/sources/jooq/")
