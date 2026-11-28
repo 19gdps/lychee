@@ -200,7 +200,7 @@ jib {
         }
     }
     to {
-        image = "codeberg.org/qimiko/lychee"
+        image = "ghcr.io/qimiko/lychee"
         tags = setOf(version.toString(), "latest")
         auth {
             username = providers.environmentVariable("JIB_USER").orNull
