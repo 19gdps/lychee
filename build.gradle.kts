@@ -1,3 +1,4 @@
+import com.google.cloud.tools.jib.api.buildplan.ImageFormat
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.flywaydb.core.Flyway
 import org.jooq.meta.jaxb.MatcherTransformType
@@ -216,6 +217,7 @@ jib {
         mainClass = "io.ktor.server.netty.EngineMain"
         ports = listOf("8080")
         volumes = listOf("/data")
+        format = ImageFormat.OCI
         labels.put("org.opencontainers.image.source", "https://codeberg.org/qimiko/lychee")
         labels.put("org.opencontainers.image.description", "1.9 GDPS Backend")
         labels.put("org.opencontainers.image.licenses", "Apache-2.0")
