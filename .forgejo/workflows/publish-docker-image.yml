@@ -19,8 +19,8 @@ jobs:
       LYCHEE_CODEGEN_LOCAL_DB: "1"
       LYCHEE_CODEGEN_LOCAL_DB_URL: jdbc:postgresql://postgres:5432/lychee
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 26
