@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "dev.xyze.lychee"
-version = "1.4.0"
+version = "1.4.2"
 
 tasks.test {
     useJUnitPlatform()
