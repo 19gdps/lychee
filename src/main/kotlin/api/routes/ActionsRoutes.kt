@@ -52,7 +52,7 @@ fun getLandingScript(): String? {
 }
 
 fun getLandingImage(): ByteArray? {
-    return object {}.javaClass.classLoader.getResource("landing/lychee.png")?.readBytes()
+    return object {}.javaClass.classLoader.getResource("landing/lychee.webp")?.readBytes()
 }
 
 object VersionInfo {
