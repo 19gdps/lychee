@@ -15,9 +15,6 @@ jobs:
           POSTGRES_USER: lychee
           POSTGRES_PASSWORD: lychee
           POSTGRES_DB: lychee
-    env:
-      LYCHEE_CODEGEN_LOCAL_DB: "1"
-      LYCHEE_CODEGEN_LOCAL_DB_URL: jdbc:postgresql://postgres:5432/lychee
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -25,8 +22,10 @@ jobs:
           distribution: temurin
           java-version: 26
           cache: 'gradle'
-      - run: ./gradlew --no-daemon jooqCodegen jib
+      - run: ./gradlew jooqCodegen jib
         env:
+          LYCHEE_CODEGEN_LOCAL_DB: "1"
+          LYCHEE_CODEGEN_LOCAL_DB_URL: jdbc:postgresql://postgres:5432/lychee
           JIB_USER: ${{ secrets.REGISTRY_USER }}
           JIB_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
       - name: Trigger update
@@ -37,7 +36,7 @@ jobs:
           USER_NAME: ${{ secrets.DEPLOY_USER }}
         run: |
           mkdir -p ~/.ssh
-          echo "SSH_KEY" | base64 -d > ~/.ssh/id_ed25519
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           echo "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
           ssh "$USER_NAME@$HOST"
