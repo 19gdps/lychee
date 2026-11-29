@@ -206,7 +206,7 @@ jib {
     }
     to {
         image = "ghcr.io/qimiko/lychee"
-        tags = setOf(version.toString(), "latest")
+        tags = setOf("v$version", "latest")
         auth {
             username = providers.environmentVariable("JIB_USER").orNull
             password = providers.environmentVariable("JIB_TOKEN").orNull
