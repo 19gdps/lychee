@@ -173,7 +173,7 @@ fun Application.configureApiActions() {
                     ShortStatTypes.TOTAL_USERS -> if (plural) "users" else "user"
                     ShortStatTypes.TOTAL_ACCOUNTS -> if (plural) "accounts" else "account"
                     ShortStatTypes.STARS_COLLECTED -> if (plural) "stars collected" else "star collected"
-                    ShortStatTypes.DEMONS_COLLECTED -> if (plural) "demons collected" else "demon collected"
+                    ShortStatTypes.DEMONS_COLLECTED -> if (plural) "demons completed" else "demon completed"
                     ShortStatTypes.POINTS_COLLECTED -> if (plural) "points collected" else "point collected"
                 }
             }
