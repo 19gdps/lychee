@@ -1,4 +1,3 @@
-import com.google.cloud.tools.jib.api.buildplan.ImageFormat
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.flywaydb.core.Flyway
 import org.jooq.meta.jaxb.MatcherTransformType

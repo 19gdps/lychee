@@ -4,7 +4,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Instant
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -78,7 +77,6 @@ data class ApiStats(
 
 @Serializable
 data class ApiAction(
-    @OptIn(ExperimentalUuidApi::class)
     val id: Uuid,
     val onId: Int? = null,
     val type: String,

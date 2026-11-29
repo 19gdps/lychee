@@ -2,7 +2,6 @@ package dev.xyze.lychee.utils.webhook
 
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
@@ -53,7 +52,6 @@ data class SectionComponent(
     val accessory: BaseComponent,
     override val id: Int? = null,
 ) : BaseComponent() {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     override val type: Int = ComponentType.SECTION.value
 }
@@ -64,7 +62,6 @@ data class TextDisplayComponent(
     override val id: Int? = null,
 
 ) : BaseComponent() {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     override val type: Int = ComponentType.TEXT_DISPLAY.value
 }
@@ -77,7 +74,6 @@ data class ThumbnailComponent(
     override val id: Int? = null,
 
 ) : BaseComponent() {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     override val type: Int = ComponentType.THUMBNAIL.value
 }
@@ -89,7 +85,6 @@ data class SeparatorComponent(
     override val id: Int? = null,
 
 ) : BaseComponent() {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     override val type: Int = ComponentType.SEPARATOR.value
 }
@@ -102,7 +97,6 @@ data class ContainerComponent(
     val spoiler: Boolean? = null,
     override val id: Int? = null,
 ) : BaseComponent() {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     override val type: Int = ComponentType.CONTAINER.value
 }
@@ -119,11 +113,9 @@ data class ComponentsMessage(
     val components: List<BaseComponent>,
     val attachments: List<MessageAttachment>? = null,
 ) {
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val flags: Int = 1 shl 15
 
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     @SerialName("allowed_mentions")
     val allowedMentions: JsonElement = buildJsonObject {

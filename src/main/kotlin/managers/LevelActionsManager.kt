@@ -30,7 +30,6 @@ import org.jooq.postgres.extensions.types.Inet
 import java.net.InetAddress
 import java.time.OffsetDateTime
 import kotlin.time.toKotlinInstant
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.toKotlinUuid
 
 object LevelActionsManager {
@@ -505,7 +504,6 @@ object LevelActionsManager {
         )
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     context(application: ApplicationData)
     suspend fun getSends(page: Int, count: Int): Paginated<ApiSend> {
         val data = application.dsl.select(

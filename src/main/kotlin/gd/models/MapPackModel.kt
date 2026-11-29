@@ -2,7 +2,6 @@ package dev.xyze.lychee.gd.models
 
 import dev.xyze.lychee.api.models.ApiMapPack
 import kotlinx.serialization.*
-import dev.xyze.lychee.format.*
 
 private fun toColorComponents(x: Int): String {
 	val r = (x shr 16) and 0xFF
@@ -12,7 +11,6 @@ private fun toColorComponents(x: Int): String {
 }
 
 @Serializable
-@OptIn(ExperimentalSerializationApi::class)
 data class GJMapPack(
 	val packId: Int,
 	val packName: String,

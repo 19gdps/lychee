@@ -1,10 +1,8 @@
 package dev.xyze.lychee.api.models
 
 import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -12,20 +10,16 @@ data class ApiUser(
     val name: String,
     val id: Int,
     val deviceId: String? = null,
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val stars: Int = 0,
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val demons: Int = 0,
     val rank: Int = 0,
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val creatorPoints: Int = 0,
     val icon: Int,
     val color: Int,
     val color2: Int,
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val coins: Int = 0,
     val iconType: Int,
@@ -54,7 +48,6 @@ data class ApiUser(
 
 @Serializable
 data class ApiStatGain(
-    @OptIn(ExperimentalUuidApi::class)
     val id: Uuid,
     val stars: Int,
     val demons: Int,

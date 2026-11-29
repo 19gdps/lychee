@@ -9,8 +9,6 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.ApplicationConfigurationException
 import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.prometheusmetrics.PrometheusConfig
-import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import java.nio.file.Path
 import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
