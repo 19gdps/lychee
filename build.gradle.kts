@@ -205,8 +205,18 @@ jib {
         }
     }
     to {
+        val appVersion = project.version.toString()
+        val parts = appVersion.split(".")
+        val major = parts.getOrNull(0)
+        val minor = if (parts.size >= 2) "${parts[0]}.${parts[1]}" else null
+
         image = "ghcr.io/qimiko/lychee"
-        tags = setOf("v$version", "latest")
+        tags = buildSet {
+            add(appVersion)
+            if (major != null) add(major)
+            if (minor != null) add(minor)
+            add("latest")
+        }
         auth {
             username = providers.environmentVariable("JIB_USER").orNull
             password = providers.environmentVariable("JIB_TOKEN").orNull

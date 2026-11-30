@@ -16,13 +16,16 @@ jobs:
           POSTGRES_PASSWORD: lychee
           POSTGRES_DB: lychee
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 26
           cache: 'gradle'
-      - run: ./gradlew jooqCodegen jib
+      - name: Build and push Docker image
+        run: ./gradlew jooqCodegen jib
         env:
           LYCHEE_CODEGEN_LOCAL_DB: "1"
           LYCHEE_CODEGEN_LOCAL_DB_URL: jdbc:postgresql://postgres:5432/lychee
