@@ -364,7 +364,13 @@ fun Application.configureAccounts() {
         }
 
         post("/getAccountURL.php") {
-            call.respondText(assertGJNonNull(applicationData.generalConfig.serverUrl))
+            val serverUrl = applicationData.generalConfig.serverUrl
+            if (serverUrl == null) {
+                call.application.log.warn("getAccountURL.php: missing server url")
+                throw GJError(-6)
+            }
+
+            call.respondText(serverUrl)
         }
 
         authenticate("base") {
