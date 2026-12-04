@@ -11,4 +11,6 @@
     <logger name="io.netty" level="INFO"/>
 
     <logger name="org.jooq.Constants" level="WARN" />
+
+    <logger name="dev.xyze.lychee.captcha" level="INFO" />
 </configuration>

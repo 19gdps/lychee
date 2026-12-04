@@ -448,7 +448,7 @@ object AuthManager {
         install(HttpTimeout)
     }
 
-    private val logger = LoggerFactory.getLogger(AuthManager::class.java)
+    private val captchaLogger = LoggerFactory.getLogger("dev.xyze.lychee.captcha")
 
     context(application: ApplicationData)
     suspend fun validateCaptcha(inputResponse: String, remoteIp: InetAddress?, expectedAction: String?): Boolean {
@@ -456,6 +456,7 @@ object AuthManager {
                 ?: return true
 
         if (inputResponse.isEmpty()) {
+            captchaLogger.debug("Captcha rejected (action={}): Empty response token", expectedAction)
             return false
         }
 
@@ -472,11 +473,12 @@ object AuthManager {
         })
 
         if (!response.status.isSuccess()) {
-            logger.warn("Failed to make request to Cloudflare: {}", response)
+            captchaLogger.warn("Captcha error: Failed to make request to Cloudflare: {}", response)
             return false
         }
 
-        val responseJson = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        val responseBody = response.bodyAsText()
+        val responseJson = Json.parseToJsonElement(responseBody).jsonObject
         if (responseJson["success"]?.jsonPrimitive?.booleanOrNull == false) {
             val errorCodes = responseJson["error-codes"]?.jsonArray
                 ?.map { it.jsonPrimitive.content }
@@ -490,18 +492,35 @@ object AuthManager {
             )
 
             if (errorCodes != null && errorCodes.any { badErrorCodes.contains(it) }) {
-                logger.warn("Received bad unsuccessful response from Cloudflare: {}", errorCodes.joinToString())
+                captchaLogger.warn("Captcha error: Received bad unsuccessful response from Cloudflare: {}", errorCodes.joinToString())
             }
 
+            captchaLogger.debug(
+                "Captcha rejected (action={}, ip={}): siteverify unsuccessful: {}",
+                expectedAction, remoteIp?.hostAddress, responseBody
+            )
             return false
         }
 
         val expUrl = Url(application.generalConfig.toolsPageUrl)
         val responseHostname = responseJson["hostname"]?.jsonPrimitive?.content
         if (responseHostname != expUrl.host) {
+            captchaLogger.debug(
+                "Captcha rejected (action={}): Expected hostname {} does not match actual {}",
+                expectedAction, expUrl.host, responseHostname
+            )
             return false
         }
 
-        return responseJson["action"]?.jsonPrimitive?.content == expectedAction
+        val responseAction = responseJson["action"]?.jsonPrimitive?.content
+        if (responseAction != expectedAction) {
+            captchaLogger.debug(
+                "Captcha rejected (action={}): Action does not match actual {}",
+                expectedAction, responseAction
+            )
+            return false
+        }
+
+        return true
     }
 }
