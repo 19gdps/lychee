@@ -32,9 +32,8 @@ COPY --from=codegen /home/gradle/gen/build/generated/sources/jooq /home/gradle/s
 WORKDIR /home/gradle/src
 RUN gradle buildFatJar --no-daemon
 
-FROM amazoncorretto:26-alpine AS runtime
+FROM amazoncorretto:27-alpine AS runtime
 EXPOSE 8080
-RUN mkdir /app
 COPY --from=build /home/gradle/src/build/libs/*.jar /app/lychee.jar
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
@@ -44,6 +43,6 @@ VOLUME ["/data/"]
 
 ENTRYPOINT ["java", "-jar", "/app/lychee.jar"]
 
-LABEL org.opencontainers.image.source=https://codeberg.org/qimiko/lychee
+LABEL org.opencontainers.image.source="https://github.com/19gdps/lychee"
 LABEL org.opencontainers.image.description="1.9 GDPS backend server"
 LABEL org.opencontainers.image.licenses=Apache-2.0
